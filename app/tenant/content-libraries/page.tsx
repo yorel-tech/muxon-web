@@ -14,9 +14,11 @@ import type { ContentLibraryRow } from "@/types/content-library";
 import { isPlatformContentLibrary } from "@/types/content-library";
 import { formatDetailDate } from "@/components/entity-detail/DetailRow";
 import { useTenantId } from "@/lib/use-tenant-id";
+import { useCapabilities } from "@/lib/capabilities-context";
 
 export default function TenantContentLibrariesPage() {
   const { tenantId } = useTenantId();
+  const { can } = useCapabilities();
   const [libraries, setLibraries] = useState<ContentLibraryRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
@@ -131,7 +133,7 @@ export default function TenantContentLibrariesPage() {
           title="Content Libraries"
           description="Libraries shared by your provider and your tenant-owned libraries."
           actions={
-            tenantId ? (
+            tenantId && can("contentLibrary", "write") ? (
               <Button
                 type="button"
                 leftIcon={<Plus className="h-4 w-4" />}
