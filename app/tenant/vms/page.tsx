@@ -24,6 +24,7 @@ import type { ContentLibraryRow, ContentItemRow } from "@/types/content-library"
 import type { VmTemplateSpec } from "@/types/vm-template-spec";
 import { AttachIsoModal } from "@/components/vm/AttachIsoModal";
 import { PublishTemplateModal } from "@/components/vm/PublishTemplateModal";
+import { useCapabilities } from "@/lib/capabilities-context";
 
 interface VmRow {
   id: string;
@@ -144,6 +145,7 @@ function computeFromVmTemplate(templateSpec: VmTemplateSpec): ComputeSpec {
 
 function TenantVmsPageInner() {
   const { tenantId } = useTenantId();
+  const { can } = useCapabilities();
   const searchParams = useSearchParams();
   const [vms, setVms] = useState<VmRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -594,7 +596,7 @@ function TenantVmsPageInner() {
 
   const vmActionOptions = (row: VmRow): DropdownOption[] => {
     const opts: DropdownOption[] = [];
-    if ((row.status ?? "").toUpperCase() === "ACTIVE") {
+    if ((row.status ?? "").toUpperCase() === "ACTIVE" && can("vm", "consoleAccess")) {
       opts.push(
         {
           label: "View console",
@@ -619,16 +621,18 @@ function TenantVmsPageInner() {
         }
       );
     }
-    opts.push(
-      {
+    if (can("vm", "attachIso")) {
+      opts.push({
         label: "Attach ISO",
         onClick: () => setAttachIsoVm(row),
-      },
-      {
+      });
+    }
+    if (can("vm", "publishTemplate")) {
+      opts.push({
         label: "Publish as template",
         onClick: () => setPublishVm(row),
-      }
-    );
+      });
+    }
     return opts;
   };
 
@@ -638,12 +642,14 @@ function TenantVmsPageInner() {
       header: "",
       cell: (row) => (
         <div className="flex justify-start" onClick={(e) => e.stopPropagation()}>
-          <Dropdown
-            trigger={<RowActionsTrigger title="VM actions" />}
-            options={vmActionOptions(row)}
-            position="right"
-            usePortal
-          />
+          {vmActionOptions(row).length > 0 && (
+            <Dropdown
+              trigger={<RowActionsTrigger title="VM actions" />}
+              options={vmActionOptions(row)}
+              position="right"
+              usePortal
+            />
+          )}
         </div>
       ),
       sortable: false,
@@ -706,10 +712,12 @@ function TenantVmsPageInner() {
         <ContentPageHeader
           title="Virtual Machines"
           actions={
-            <Button onClick={handleOpenWizard} className="flex items-center gap-2">
-              <Plus size={18} />
-              Create VM
-            </Button>
+            can("vm", "create") ? (
+              <Button onClick={handleOpenWizard} className="flex items-center gap-2">
+                <Plus size={18} />
+                Create VM
+              </Button>
+            ) : undefined
           }
         />
 
@@ -1459,7 +1467,9 @@ function TenantVmsPageInner() {
               presentation="plain"
               columns={columns}
               data={vms}
-              emptyMessage="No VMs yet. Create one to get started."
+              emptyMessage={
+                can("vm", "create") ? "No VMs yet. Create one to get started." : "No VMs yet."
+              }
               overflowVisibleColumnKeys={["actions"]}
             />
           )}

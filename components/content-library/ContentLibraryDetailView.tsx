@@ -28,6 +28,7 @@ import type {
 } from "@/types/content-library";
 import { isPlatformContentLibrary, isRemoteContentLibrary } from "@/types/content-library";
 import { useContentItems, type ContentTypeTab } from "@/hooks/use-content-items";
+import { useCapabilities } from "@/lib/capabilities-context";
 
 const PER_PAGE = 20;
 
@@ -48,6 +49,7 @@ export function ContentLibraryDetailView({
   listHref,
 }: ContentLibraryDetailViewProps) {
   const params = useParams();
+  const { can } = useCapabilities();
   const libraryId = String(params?.id ?? "");
   const [library, setLibrary] = useState<ContentLibraryRow | null>(null);
   const [libLoading, setLibLoading] = useState(true);
@@ -162,11 +164,10 @@ export function ContentLibraryDetailView({
   const readOnlyPlatformInTenantUi =
     scope === "tenant" && !!library && isPlatformContentLibrary(library);
   const canWrite =
-    scope === "platform"
-      ? true // backend enforces CONTENT_LIBRARY_WRITE
-      : tenantOwned && !readOnlyPlatformInTenantUi;
+    can("contentLibrary", "write") &&
+    (scope === "platform" || (tenantOwned && !readOnlyPlatformInTenantUi));
 
-  const showDeployVm = scope === "tenant" && !!tenantId;
+  const showDeployVm = scope === "tenant" && !!tenantId && can("vm", "create");
 
   const openPanel = (item: ContentItemRow) => {
     setSelectedItem(item);

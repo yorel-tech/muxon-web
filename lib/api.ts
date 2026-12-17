@@ -19,6 +19,22 @@ export function triggerAuthCheck() {
   }
 }
 
+/** Shown when the API answers 403: the signed-in user lacks the permission. */
+export const FORBIDDEN_MESSAGE =
+  "You don't have permission to do this. Ask an administrator for access.";
+
+/** Error thrown for a non-OK API response; `status` is the HTTP status code. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly code: string | null = null
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 export interface ApiRequestOptions extends RequestInit {
   /**
    * Whether to require authentication. If true and no token is available,
@@ -190,8 +206,14 @@ export async function apiRequest<T = any>(
       throw new Error("Tenant context is no longer valid. Redirecting to tenant selection...");
     }
 
-    throw new Error(
-      `API request failed: ${response.status} ${response.statusText}${errorBodyText ? ` - ${errorBodyText}` : ""}`
+    if (response.status === 403) {
+      throw new ApiError(403, FORBIDDEN_MESSAGE, errorCode);
+    }
+
+    throw new ApiError(
+      response.status,
+      `API request failed: ${response.status} ${response.statusText}${errorBodyText ? ` - ${errorBodyText}` : ""}`,
+      errorCode
     );
   }
 
