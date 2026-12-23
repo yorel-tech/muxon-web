@@ -7,23 +7,16 @@ import { DataRegion } from "@/components/ui/organisms/data-region";
 import { LoadError } from "@/components/ui/molecules/load-error";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Dropdown, DropdownOption } from "@/components/ui/molecules/dropdown";
-import {
-  Users,
-  Plus,
-  Edit,
-  Trash2,
-  Shield,
-  UserPlus,
-  Eye,
-  RefreshCw,
-  Ban,
-  Loader2,
-} from "lucide-react";
+import { Trash2, UserPlus, Loader2 } from "lucide-react";
 import { RowActionsTrigger } from "@/components/DynamicContextMenu";
-import { apiGet, apiPost, apiPut, apiDelete } from "@/lib/api";
+import { AddUsersModal } from "@/components/users/AddUsersModal";
+import { Button } from "@/components/ui/atoms/button";
+import { apiGet, apiDelete } from "@/lib/api";
+import { useOpenFromQuery } from "@/lib/use-open-from-query";
 
 interface SystemUser {
   id: string;
+  externalId: string;
   name: string;
   email: string;
   role: string;
@@ -52,6 +45,8 @@ export default function UsersPage() {
   const [users, setUsers] = useState<SystemUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
+  useOpenFromQuery("add", () => setIsAdding(true));
 
   // Fetch users on mount
   useEffect(() => {
@@ -68,6 +63,7 @@ export default function UsersPage() {
       // Map API response to SystemUser interface
       const mappedUsers: SystemUser[] = apiUsersList.map((apiUser: ApiUser) => ({
         id: apiUser.user_id,
+        externalId: apiUser.external_id,
         name: apiUser.display_name || apiUser.username,
         email: apiUser.email,
         role: apiUser.role_name,
@@ -86,74 +82,25 @@ export default function UsersPage() {
     }
   };
 
-  const handleViewDetails = (user: SystemUser) => {
-    console.log("View details for:", user.id);
-    // Navigate to user details page
-  };
-
-  const handleEdit = (user: SystemUser) => {
-    console.log("Edit user:", user.id);
-    // Open edit modal
-  };
-
-  const handleResetPassword = async (user: SystemUser) => {
-    console.log("Reset password for:", user.id);
-    try {
-      await apiPost(`/api/v1/system-users/${user.id}/reset-password`, {});
-      alert("Password reset email sent successfully!");
-    } catch (error) {
-      console.error("Error resetting password:", error);
-      alert("Failed to reset password.");
-    }
-  };
-
-  const handleDisable = async (user: SystemUser) => {
-    console.log("Disable user:", user.id);
-    try {
-      await apiPut(`/api/v1/system-users/${user.id}`, { status: "inactive" });
-      await fetchUsers();
-    } catch (error) {
-      console.error("Error disabling user:", error);
-      alert("Failed to disable user.");
-    }
-  };
-
   const handleDelete = async (user: SystemUser) => {
-    if (window.confirm(`Are you sure you want to delete user "${user.name}"?`)) {
+    if (
+      window.confirm(
+        `Remove system access for "${user.name}"? Their account in the identity provider is kept.`
+      )
+    ) {
       try {
         await apiDelete(`/api/v1/system-users/${user.id}`);
         await fetchUsers();
       } catch (error) {
-        console.error("Error deleting user:", error);
-        alert("Failed to delete user.");
+        console.error("Error removing user:", error);
+        alert(error instanceof Error ? error.message : "Failed to remove user.");
       }
     }
   };
 
   const getContextMenuOptions = (user: SystemUser): DropdownOption[] => [
     {
-      label: "View Details",
-      icon: <Eye size={14} />,
-      onClick: () => handleViewDetails(user),
-    },
-    {
-      label: "Edit",
-      icon: <Edit size={14} />,
-      onClick: () => handleEdit(user),
-    },
-    {
-      label: "Reset Password",
-      icon: <RefreshCw size={14} />,
-      onClick: () => handleResetPassword(user),
-    },
-    {
-      label: "Disable",
-      icon: <Ban size={14} />,
-      variant: "warning",
-      onClick: () => handleDisable(user),
-    },
-    {
-      label: "Delete",
+      label: "Remove access",
       icon: <Trash2 size={14} />,
       variant: "danger",
       onClick: () => handleDelete(user),
@@ -217,10 +164,9 @@ export default function UsersPage() {
           title="System Users"
           description="Manage system-level users and their permissions"
           actions={
-            <button className="inline-flex h-9 items-center gap-2 rounded-lg bg-accent px-3.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover">
-              <UserPlus size={18} />
-              <span>Add User</span>
-            </button>
+            <Button onClick={() => setIsAdding(true)} leftIcon={<UserPlus size={16} />}>
+              Add User
+            </Button>
           }
         />
 
@@ -237,11 +183,18 @@ export default function UsersPage() {
               columns={userColumns}
               data={users}
               emptyMessage="No users found"
-              onRowClick={(row) => handleViewDetails(row)}
               overflowVisibleColumnKeys={["actions"]}
             />
           )}
         </DataRegion>
+        {isAdding && (
+          <AddUsersModal
+            scope={{ type: "system" }}
+            existingExternalIds={users.map((user) => user.externalId)}
+            onClose={() => setIsAdding(false)}
+            onAdded={fetchUsers}
+          />
+        )}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { apiGet } from "@/lib/api";
+import { apiGet, apiPut } from "@/lib/api";
 
 export interface IdpServer {
   id: string;
@@ -24,4 +24,32 @@ export async function fetchConfiguredIdp(): Promise<IdpServer | null> {
     enabled: idp.enabled ?? false,
     isSystem: true,
   };
+}
+
+/** What the backend sends instead of the client secret. Sending it back keeps the stored secret. */
+const MASKED_SECRET = "*****";
+
+export interface IdpSettings {
+  enabled?: boolean;
+  type?: string;
+  name?: string;
+  issuerUrl?: string;
+  clientId?: string;
+  clientSecret?: string;
+  scopes?: string;
+  autoProvisionUsers?: boolean;
+  jwksUri?: string;
+  userinfoEndpoint?: string;
+}
+
+export function fetchIdpSettings(): Promise<IdpSettings> {
+  return apiGet<IdpSettings>("/api/v1/system-settings/idp");
+}
+
+/** Saves the whole record, because the API resets `enabled` and `name` when they are left out. */
+export async function saveIdpSettings(settings: IdpSettings): Promise<void> {
+  await apiPut("/api/v1/system-settings/idp", {
+    ...settings,
+    clientSecret: settings.clientSecret || MASKED_SECRET,
+  });
 }

@@ -11,27 +11,19 @@ import {
   Globe,
   Database,
   Key,
-  RefreshCw,
   LogOut,
+  RefreshCw,
   Loader2,
-  Plus,
-  Edit,
-  Trash2,
-  Eye,
 } from "lucide-react";
-import { RowActionsTrigger } from "@/components/DynamicContextMenu";
 import { Button } from "@/components/ui/atoms/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/atoms/card";
 import { Input } from "@/components/ui/atoms/input";
 import { Label } from "@/components/ui/atoms/label";
 import { Switch } from "@/components/ui/atoms/switch";
 import { Toast } from "@/components/ui/molecules/toast";
-import { Table, Column } from "@/components/ui/organisms/table";
 import { ContentPageHeader } from "@/components/ui/organisms/content-page-header";
-import { Badge } from "@/components/ui/atoms/badge";
-import { Dropdown, DropdownOption } from "@/components/ui/molecules/dropdown";
+import { IdpTable } from "@/components/idp/IdpTable";
 import { LoadError } from "@/components/ui/molecules/load-error";
-import { apiPost, apiPut, apiDelete } from "@/lib/api";
 import { fetchConfiguredIdp, type IdpServer } from "@/lib/idp";
 import {
   changedSettings,
@@ -159,127 +151,12 @@ export default function SystemSettingsPage() {
     }
   };
 
-  // IDP Handlers
-  const handleViewIdpDetails = (idp: IdpServer) => {
-    console.log("View details for:", idp.id);
-  };
-
-  const handleEditIdp = (idp: IdpServer) => {
-    console.log("Edit IDP:", idp.id);
-  };
-
-  const handleSyncIdp = async (idp: IdpServer) => {
-    try {
-      await apiPost(`/api/v1/idps/${idp.id}/sync`, {});
-      await fetchIdpSettings();
-    } catch (error) {
-      console.error("Error syncing IDP:", error);
-      alert("Failed to sync IDP.");
-    }
-  };
-
-  const handleDisableIdp = async (idp: IdpServer) => {
-    try {
-      await apiPut(`/api/v1/idps/${idp.id}`, { enabled: false });
-      await fetchIdpSettings();
-    } catch (error) {
-      console.error("Error disabling IDP:", error);
-      alert("Failed to disable IDP.");
-    }
-  };
-
-  const handleDeleteIdp = async (idp: IdpServer) => {
-    if (window.confirm(`Are you sure you want to delete IDP "${idp.name}"?`)) {
-      try {
-        await apiDelete(`/api/v1/idps/${idp.id}`);
-        await fetchIdpSettings();
-      } catch (error) {
-        console.error("Error deleting IDP:", error);
-        alert("Failed to delete IDP.");
-      }
-    }
-  };
-
-  const getIdpContextMenuOptions = (idp: IdpServer): DropdownOption[] => [
-    {
-      label: "View Details",
-      icon: <Eye size={14} />,
-      onClick: () => handleViewIdpDetails(idp),
-    },
-    {
-      label: "Edit",
-      icon: <Edit size={14} />,
-      onClick: () => handleEditIdp(idp),
-    },
-    {
-      label: "Sync",
-      icon: <RefreshCw size={14} />,
-      onClick: () => handleSyncIdp(idp),
-    },
-    {
-      label: "Disable",
-      icon: <Trash2 size={14} />,
-      variant: "warning",
-      onClick: () => handleDisableIdp(idp),
-    },
-    {
-      label: "Delete",
-      icon: <Trash2 size={14} />,
-      variant: "danger",
-      onClick: () => handleDeleteIdp(idp),
-    },
-  ];
-
-  const idpColumns: Column<IdpServer>[] = [
-    {
-      key: "actions",
-      header: "",
-      cell: (row: IdpServer) => (
-        <div className="flex justify-start" onClick={(e) => e.stopPropagation()}>
-          <Dropdown
-            trigger={<RowActionsTrigger title="Actions" />}
-            options={getIdpContextMenuOptions(row)}
-            position="right"
-            usePortal={true}
-          />
-        </div>
-      ),
-      sortable: false,
-    },
-    {
-      key: "name",
-      header: "Name",
-      cell: (row: IdpServer) => (
-        <div className="flex items-center gap-2">
-          <span className="font-medium text-gray-900 dark:text-gray-100">{row.name}</span>
-        </div>
-      ),
-      sortable: true,
-    },
-    {
-      key: "protocol",
-      header: "Protocol",
-      cell: (row: IdpServer) => <Badge variant="default">{row.protocol || "N/A"}</Badge>,
-      sortable: true,
-    },
-    {
-      key: "enabled",
-      header: "Status",
-      cell: (row: IdpServer) => (
-        <Badge variant={row.enabled ? "success" : "default"}>
-          {row.enabled ? "Enabled" : "Disabled"}
-        </Badge>
-      ),
-      sortable: true,
-    },
-  ];
-
   const tabs = [
     { id: "general", label: "General", icon: <Globe size={18} /> },
     { id: "security", label: "Security", icon: <Shield size={18} /> },
     { id: "notifications", label: "Notifications", icon: <Bell size={18} /> },
     { id: "appearance", label: "Appearance", icon: <Palette size={18} /> },
-    { id: "idp", label: "Identity Providers", icon: <Shield size={18} /> },
+    { id: "idp", label: "Identity Provider", icon: <Shield size={18} /> },
   ];
 
   return (
@@ -657,15 +534,11 @@ export default function SystemSettingsPage() {
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="text-xl font-semibold text-gray-900">Identity Providers</h2>
+                  <h2 className="text-xl font-semibold text-gray-900">Identity Provider</h2>
                   <p className="text-sm text-gray-600 mt-1">
-                    Manage your identity providers for user authentication
+                    Where your users are managed and sign in
                   </p>
                 </div>
-                <button className="inline-flex h-9 items-center gap-2 rounded-lg bg-accent px-3.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover">
-                  <Plus size={18} />
-                  <span>Add Provider</span>
-                </button>
               </div>
             </CardHeader>
             <CardContent className="p-0">
@@ -680,13 +553,7 @@ export default function SystemSettingsPage() {
                   onRetry={fetchIdpSettings}
                 />
               ) : (
-                <Table
-                  columns={idpColumns}
-                  data={idpServers}
-                  emptyMessage="No IDP servers configured"
-                  onRowClick={(row) => handleViewIdpDetails(row)}
-                  overflowVisibleColumnKeys={["actions"]}
-                />
+                <IdpTable servers={idpServers} onChanged={fetchIdpSettings} />
               )}
             </CardContent>
           </Card>

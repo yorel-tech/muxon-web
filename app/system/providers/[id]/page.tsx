@@ -4,17 +4,7 @@ import { useState, useEffect, useCallback, use } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import {
-  Activity,
-  Server,
-  Cpu,
-  Database,
-  Settings,
-  FileText,
-  ArrowLeft,
-  Loader2,
-  HardDrive,
-} from "lucide-react";
+import { Activity, Server, Cpu, ArrowLeft, Loader2, HardDrive } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/atoms/card";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Button } from "@/components/ui/atoms/button";
@@ -379,60 +369,6 @@ export default function ProviderDetailsPage({ params }: ProviderDetailsPageProps
                       providerId={provider.id}
                       providerOffline={isProviderUnreachable(provider.status)}
                     />
-                  </CardContent>
-                </Card>
-              ),
-            },
-            {
-              id: "vms",
-              label: "VMs",
-              icon: <Database className="h-4 w-4" />,
-              content: (
-                <Card bordered>
-                  <CardHeader>
-                    <span className="font-semibold text-gray-900">VMs</span>
-                  </CardHeader>
-                  <CardContent className="pt-2">
-                    <div className="py-8 text-center text-gray-500">
-                      <Database className="h-10 w-10 mx-auto mb-2 text-gray-300" />
-                      <p className="text-sm">VM management coming soon</p>
-                    </div>
-                  </CardContent>
-                </Card>
-              ),
-            },
-            {
-              id: "settings",
-              label: "Settings",
-              icon: <Settings className="h-4 w-4" />,
-              content: (
-                <Card bordered>
-                  <CardHeader>
-                    <span className="font-semibold text-gray-900">Settings</span>
-                  </CardHeader>
-                  <CardContent className="pt-2">
-                    <div className="py-8 text-center text-gray-500">
-                      <Settings className="h-10 w-10 mx-auto mb-2 text-gray-300" />
-                      <p className="text-sm">Provider settings coming soon</p>
-                    </div>
-                  </CardContent>
-                </Card>
-              ),
-            },
-            {
-              id: "logs",
-              label: "Logs",
-              icon: <FileText className="h-4 w-4" />,
-              content: (
-                <Card bordered>
-                  <CardHeader>
-                    <span className="font-semibold text-gray-900">Logs</span>
-                  </CardHeader>
-                  <CardContent className="pt-2">
-                    <div className="py-8 text-center text-gray-500">
-                      <FileText className="h-10 w-10 mx-auto mb-2 text-gray-300" />
-                      <p className="text-sm">Provider logs coming soon</p>
-                    </div>
                   </CardContent>
                 </Card>
               ),

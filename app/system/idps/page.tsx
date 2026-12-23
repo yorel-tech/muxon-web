@@ -5,20 +5,10 @@ import { Table, Column } from "@/components/ui/organisms/table";
 import { ContentPageHeader } from "@/components/ui/organisms/content-page-header";
 import { DataRegion } from "@/components/ui/organisms/data-region";
 import { LoadError } from "@/components/ui/molecules/load-error";
-import { Badge } from "@/components/ui/atoms/badge";
-import { Dropdown, DropdownOption } from "@/components/ui/molecules/dropdown";
-import { Plus, Edit, Trash2, Eye, RefreshCw, Ban, Loader2 } from "lucide-react";
-import { RowActionsTrigger } from "@/components/DynamicContextMenu";
-import { apiGet, apiPost, apiPut, apiDelete } from "@/lib/api";
+import { Loader2 } from "lucide-react";
+import { IdpTable } from "@/components/idp/IdpTable";
 import { fetchConfiguredIdp, type IdpServer } from "@/lib/idp";
-
-interface IdpUser {
-  sub: string;
-  preferredUsername: string;
-  preferred_username?: string;
-  email: string;
-  name?: string;
-}
+import { fetchIdpUsers, type IdpUser } from "@/lib/users";
 
 export default function IdpsPage() {
   const [idpServers, setIdpServers] = useState<IdpServer[]>([]);
@@ -40,7 +30,7 @@ export default function IdpsPage() {
       const idp = await fetchConfiguredIdp();
       setIdpServers(idp ? [idp] : []);
       if (idp) {
-        await fetchIdpUsers(idp.id);
+        await loadUsers(idp.id);
       } else {
         setUsers([]);
       }
@@ -54,145 +44,15 @@ export default function IdpsPage() {
     }
   };
 
-  const fetchIdpUsers = async (idpId: string) => {
+  const loadUsers = async (idpId: string) => {
     try {
-      // Use the IDP's ID to fetch users (same logic as page.tsx)
-      const data = await apiGet(`/api/v1/idps/${idpId}/users`);
-      // Handle both array and wrapped response formats
-      // API returns OidcUserList with 'items' property
-      const usersList = Array.isArray(data) ? data : data.items || [];
-      // Map snake_case properties to camelCase if needed (same logic as page.tsx)
-      const mappedUsers = usersList.map((user: any) => ({
-        sub: user.sub,
-        preferredUsername: user.preferredUsername || user.preferred_username,
-        email: user.email,
-        name: user.name,
-      }));
-      setUsers(mappedUsers);
+      setUsers(await fetchIdpUsers(idpId));
     } catch (error) {
       console.error("Error fetching IDP users:", error);
       setUsersError(error instanceof Error ? error.message : "Unknown error");
       setUsers([]);
     }
   };
-
-  const handleViewDetails = (idp: IdpServer) => {
-    console.log("View details for:", idp.id);
-    // Navigate to IDP details page
-  };
-
-  const handleEdit = (idp: IdpServer) => {
-    console.log("Edit IDP:", idp.id);
-    // Open edit modal
-  };
-
-  const handleSync = async (idp: IdpServer) => {
-    console.log("Sync IDP:", idp.id);
-    try {
-      await apiPost(`/api/v1/idps/${idp.id}/sync`, {});
-      await fetchIdpData();
-    } catch (error) {
-      console.error("Error syncing IDP:", error);
-      alert("Failed to sync IDP.");
-    }
-  };
-
-  const handleDisable = async (idp: IdpServer) => {
-    console.log("Disable IDP:", idp.id);
-    try {
-      await apiPut(`/api/v1/idps/${idp.id}`, { enabled: false });
-      await fetchIdpData();
-    } catch (error) {
-      console.error("Error disabling IDP:", error);
-      alert("Failed to disable IDP.");
-    }
-  };
-
-  const handleDelete = async (idp: IdpServer) => {
-    if (window.confirm(`Are you sure you want to delete IDP "${idp.name}"?`)) {
-      try {
-        await apiDelete(`/api/v1/idps/${idp.id}`);
-        await fetchIdpData();
-      } catch (error) {
-        console.error("Error deleting IDP:", error);
-        alert("Failed to delete IDP.");
-      }
-    }
-  };
-
-  const getContextMenuOptions = (idp: IdpServer): DropdownOption[] => [
-    {
-      label: "View Details",
-      icon: <Eye size={14} />,
-      onClick: () => handleViewDetails(idp),
-    },
-    {
-      label: "Edit",
-      icon: <Edit size={14} />,
-      onClick: () => handleEdit(idp),
-    },
-    {
-      label: "Sync",
-      icon: <RefreshCw size={14} />,
-      onClick: () => handleSync(idp),
-    },
-    {
-      label: "Disable",
-      icon: <Ban size={14} />,
-      variant: "warning",
-      onClick: () => handleDisable(idp),
-    },
-    {
-      label: "Delete",
-      icon: <Trash2 size={14} />,
-      variant: "danger",
-      onClick: () => handleDelete(idp),
-    },
-  ];
-
-  const idpColumns: Column<IdpServer>[] = [
-    {
-      key: "actions",
-      header: "",
-      cell: (row: IdpServer) => (
-        <div className="flex justify-start" onClick={(e) => e.stopPropagation()}>
-          <Dropdown
-            trigger={<RowActionsTrigger title="Actions" />}
-            options={getContextMenuOptions(row)}
-            position="right"
-            usePortal={true}
-          />
-        </div>
-      ),
-      sortable: false,
-    },
-    {
-      key: "name",
-      header: "Name",
-      cell: (row: IdpServer) => (
-        <div className="flex items-center gap-2">
-          <span className="font-medium text-gray-900 dark:text-gray-100">{row.name}</span>
-        </div>
-      ),
-      sortable: true,
-    },
-    {
-      key: "protocol",
-      header: "Protocol",
-      cell: (row: IdpServer) => <Badge variant="default">{row.protocol || "N/A"}</Badge>,
-      sortable: true,
-    },
-    {
-      key: "enabled",
-      header: "Status",
-      cell: (row: IdpServer) => (
-        <Badge variant={row.enabled ? "success" : "default"}>
-          {row.enabled ? "Enabled" : "Disabled"}
-        </Badge>
-      ),
-      sortable: true,
-    },
-  ];
 
   const userColumns: Column<IdpUser>[] = [
     {
@@ -225,20 +85,12 @@ export default function IdpsPage() {
     <div className="min-h-screen bg-app">
       <div className="w-full min-w-0 py-8">
         <ContentPageHeader
-          title="Identity Providers"
-          description="Manage your identity providers for user authentication"
-          actions={
-            <button className="inline-flex h-9 items-center gap-2 rounded-lg bg-accent px-3.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover">
-              <Plus size={18} />
-              <span>Add Provider</span>
-            </button>
-          }
+          title="Identity Provider"
+          description="Where your users are managed and sign in"
         />
 
         <section className="mb-10">
-          <h2 className="mb-3 text-lg font-semibold text-[color:var(--text-primary)]">
-            Identity Provider Servers
-          </h2>
+          <h2 className="mb-3 text-lg font-semibold text-[color:var(--text-primary)]">Settings</h2>
           <DataRegion>
             {isLoading ? (
               <div className="flex items-center justify-center py-12">
@@ -247,14 +99,7 @@ export default function IdpsPage() {
             ) : loadError ? (
               <LoadError what="identity providers" message={loadError} onRetry={fetchIdpData} />
             ) : (
-              <Table
-                itemLabel="identity providers"
-                columns={idpColumns}
-                data={idpServers}
-                emptyMessage="No IDP servers configured"
-                onRowClick={(row) => handleViewDetails(row)}
-                overflowVisibleColumnKeys={["actions"]}
-              />
+              <IdpTable servers={idpServers} onChanged={fetchIdpData} />
             )}
           </DataRegion>
         </section>

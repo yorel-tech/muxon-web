@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { RowActionsTrigger } from "@/components/DynamicContextMenu";
 import { apiGet, apiPost } from "@/lib/api";
+import { useOpenFromQuery } from "@/lib/use-open-from-query";
 import { executeLinkAction } from "@/lib/api";
 import { buildRowActionOptions, normalizeEntityLinks, getNavigationPath } from "@/lib/hateoas";
 import { openTenantPortalInNewTab } from "@/lib/tenant-context";
@@ -96,6 +97,8 @@ export default function TenantsPage() {
     setCreateForm({ name: "", displayName: "", metadata: {} });
     setMetadataEntries([{ key: "", value: "" }]);
   };
+
+  useOpenFromQuery("add", handleOpenWizard);
 
   const handleCloseWizard = () => {
     if (!isSaving) {

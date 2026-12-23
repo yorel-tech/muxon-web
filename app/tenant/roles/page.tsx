@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Table, Column } from "@/components/ui/organisms/table";
 import { ContentPageHeader } from "@/components/ui/organisms/content-page-header";
+import { LoadError } from "@/components/ui/molecules/load-error";
 import { DataRegion } from "@/components/ui/organisms/data-region";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Loader2 } from "lucide-react";
@@ -18,28 +19,33 @@ interface RoleRow {
 export default function TenantRolesPage() {
   const [roles, setRoles] = useState<RoleRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const data = await apiGet<{ items?: RoleRow[] }>("/api/v1/roles");
+      const list = Array.isArray(data) ? data : (data?.items ?? []);
+      setRoles(
+        (list as RoleRow[]).map((r) => ({
+          id: String(r.id ?? r.name ?? ""),
+          name: String(r.name ?? r.id ?? ""),
+          description: r.description,
+          permissions: r.permissions ?? [],
+        }))
+      );
+    } catch (error) {
+      setRoles([]);
+      setLoadError(error instanceof Error ? error.message : "Unknown error");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        const data = await apiGet<{ items?: RoleRow[] }>("/api/v1/roles");
-        const list = Array.isArray(data) ? data : (data?.items ?? []);
-        setRoles(
-          (list as RoleRow[]).map((r) => ({
-            id: String(r.id ?? r.name ?? ""),
-            name: String(r.name ?? r.id ?? ""),
-            description: r.description,
-            permissions: r.permissions ?? [],
-          }))
-        );
-      } catch {
-        setRoles([]);
-      } finally {
-        setLoading(false);
-      }
-    };
     load();
-  }, []);
+  }, [load]);
 
   const columns: Column<RoleRow>[] = [
     {
@@ -88,6 +94,8 @@ export default function TenantRolesPage() {
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-8 w-8 animate-spin text-console-muted" />
             </div>
+          ) : loadError ? (
+            <LoadError what="roles" message={loadError} onRetry={load} />
           ) : (
             <Table
               itemLabel="roles"

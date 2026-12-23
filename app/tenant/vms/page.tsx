@@ -4,6 +4,7 @@ import { Suspense, useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import { Table, Column } from "@/components/ui/organisms/table";
 import { ContentPageHeader } from "@/components/ui/organisms/content-page-header";
+import { LoadError } from "@/components/ui/molecules/load-error";
 import { DataRegion } from "@/components/ui/organisms/data-region";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Button } from "@/components/ui/atoms/button";
@@ -149,6 +150,7 @@ function TenantVmsPageInner() {
   const searchParams = useSearchParams();
   const [vms, setVms] = useState<VmRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [grants, setGrants] = useState<TenantDatacenterGrant[]>([]);
   const [grantsLoading, setGrantsLoading] = useState(false);
@@ -178,6 +180,7 @@ function TenantVmsPageInner() {
       setLoading(false);
       return;
     }
+    setLoadError(null);
     try {
       const data = await apiGet<{ items?: unknown[]; total?: number }>(
         `/api/v1/tenants/${tenantId}/vms`
@@ -194,8 +197,9 @@ function TenantVmsPageInner() {
           createdAt: vm.createdAt as string,
         }))
       );
-    } catch {
+    } catch (error) {
       setVms([]);
+      setLoadError(error instanceof Error ? error.message : "Unknown error");
     } finally {
       setLoading(false);
     }
@@ -1462,6 +1466,8 @@ function TenantVmsPageInner() {
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-8 w-8 animate-spin text-console-muted" />
             </div>
+          ) : loadError ? (
+            <LoadError what="VMs" message={loadError} onRetry={loadVms} />
           ) : (
             <Table
               itemLabel="VMs"

@@ -6,9 +6,9 @@ import { Card, CardContent, CardHeader } from "@/components/ui/atoms/card";
 import { Table, Column } from "@/components/ui/organisms/table";
 import { Badge } from "@/components/ui/atoms/badge";
 import { motion } from "framer-motion";
-import { Loader2, RefreshCw, MoreHorizontal } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 import { AlertsCard, Alert } from "@/components/ui/organisms/alerts-card";
-import { QuickActions, defaultQuickActions } from "@/components/ui/organisms/quick-actions";
+import { QuickActions } from "@/components/ui/organisms/quick-actions";
 import { SummaryBand } from "@/components/ui/organisms/summary-band";
 import { LoadError } from "@/components/ui/molecules/load-error";
 import { formatDetailDate } from "@/components/entity-detail/DetailRow";
@@ -223,9 +223,6 @@ export default function SystemDashboardPage() {
                 className={`h-5 w-5 text-gray-600 dark:text-gray-400 ${overviewLoading ? "animate-spin" : ""}`}
               />
             </button>
-            <button className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
-              <MoreHorizontal className="h-5 w-5 text-gray-600 dark:text-gray-400" />
-            </button>
           </div>
         </div>
       </motion.div>
@@ -276,7 +273,7 @@ export default function SystemDashboardPage() {
         transition={{ duration: 0.5, delay: 0.4 }}
         className="mb-6"
       >
-        <QuickActions actions={defaultQuickActions} />
+        <QuickActions />
       </motion.div>
 
       {/* Recent Activity - Full Width */}

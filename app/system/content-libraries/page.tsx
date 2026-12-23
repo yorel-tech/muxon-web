@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Loader2, Plus } from "lucide-react";
 import { Table, Column } from "@/components/ui/organisms/table";
 import { ContentPageHeader } from "@/components/ui/organisms/content-page-header";
+import { LoadError } from "@/components/ui/molecules/load-error";
 import { DataRegion } from "@/components/ui/organisms/data-region";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Button } from "@/components/ui/atoms/button";
@@ -16,15 +17,18 @@ import { formatDetailDate } from "@/components/entity-detail/DetailRow";
 export default function SystemContentLibrariesPage() {
   const [libraries, setLibraries] = useState<ContentLibraryRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const data = await fetchPlatformContentLibraries(1, 200);
       setLibraries(data.items ?? []);
-    } catch {
+    } catch (error) {
       setLibraries([]);
+      setLoadError(error instanceof Error ? error.message : "Unknown error");
     } finally {
       setLoading(false);
     }
@@ -125,6 +129,8 @@ export default function SystemContentLibrariesPage() {
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-8 w-8 animate-spin text-console-muted" />
             </div>
+          ) : loadError ? (
+            <LoadError what="content libraries" message={loadError} onRetry={load} />
           ) : (
             <Table
               itemLabel="content libraries"

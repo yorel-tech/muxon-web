@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { forwardRef, useRef, useState } from "react";
-import { Bell, ChevronDown, LogOut, Settings, User } from "lucide-react";
+import { ChevronDown, LogOut, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth-context";
 import { BrandLockup } from "@/components/BrandLockup";
@@ -17,7 +17,6 @@ export interface HeaderProps {
   location?: { group?: string; item: NavItem } | null;
   /** Optional slot rendered between the logo and the right-side actions (e.g. a tenant switcher). */
   tenantSwitcher?: React.ReactNode;
-  notifications?: number;
   onSettingsClick?: () => void;
   onLogout?: () => void;
   className?: string;
@@ -29,7 +28,6 @@ export const Header = forwardRef<HTMLDivElement, HeaderProps>(
       variant = "core",
       location,
       tenantSwitcher,
-      notifications = 0,
       onSettingsClick,
       onLogout,
       className = "",
@@ -75,21 +73,8 @@ export const Header = forwardRef<HTMLDivElement, HeaderProps>(
             {tenantSwitcher}
           </div>
 
-          {/* Right: Notifications + User menu */}
+          {/* Right: User menu */}
           <div className="flex items-center gap-1">
-            {/* Notifications (future-ready) */}
-            <button
-              className="on-console-bar relative rounded-lg p-2 text-console-muted transition-colors hover:bg-sunken hover:text-content"
-              aria-label="Notifications"
-            >
-              <Bell size={18} />
-              {notifications > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 h-4 min-w-4 px-1 bg-danger rounded-full text-xs font-medium text-white flex items-center justify-center">
-                  {notifications > 99 ? "99+" : notifications}
-                </span>
-              )}
-            </button>
-
             {/* User profile menu */}
             {canShowUserMenu && (
               <div ref={userMenuRef} className="relative">
@@ -133,15 +118,6 @@ export const Header = forwardRef<HTMLDivElement, HeaderProps>(
                           <p className="text-xs text-console-muted truncate">{user?.email}</p>
                         </div>
                       )}
-                      <button
-                        className="flex items-center gap-2 w-full px-4 py-2 text-sm text-content hover:bg-sunken transition-colors"
-                        onClick={() => {
-                          setIsUserMenuOpen(false);
-                        }}
-                      >
-                        <User size={15} />
-                        Profile
-                      </button>
                       <button
                         className="flex items-center gap-2 w-full px-4 py-2 text-sm text-content hover:bg-sunken transition-colors"
                         onClick={() => {
