@@ -421,6 +421,37 @@
     padding-inline: var(--shell-gutter);
   }
 
+  /*
+   * Bars: the page header and the top of the drawer. They follow the surface by default, and
+   * Enterprise light paints them deep violet. `on-console-bar` remaps the tokens for content that
+   * sits directly on a bar, so menus that open from it keep the normal surface colors.
+   */
+  .console-bar {
+    background-color: var(--bar-bg, var(--shell-surface));
+    border-color: var(--bar-border, var(--data-separator));
+  }
+
+  html[data-edition="nexus"]:not(.dark),
+  html[data-edition="enterprise"]:not(.dark) {
+    --bar-bg: var(--color-primary-800);
+    --bar-border: var(--color-primary-700);
+  }
+
+  html[data-edition="nexus"]:not(.dark) .on-console-bar,
+  html[data-edition="enterprise"]:not(.dark) .on-console-bar {
+    --text-primary: #ffffff;
+    --text-secondary: #ede7fe;
+    --text-muted: #dcd0fd;
+    --content-surface: var(--bar-bg);
+    --control-border: #9f7cf6;
+    --surface-sunken: #5a30b8;
+    --focus-ring: #ffffff;
+    --color-accent: #c1abfb;
+    --accent-soft: #6d3fd9;
+    --accent-line: #9f7cf6;
+    --accent-ink: #ffffff;
+  }
+
   /* One look for every text control. Atoms use the class, and raw form elements inherit the edge. */
   .console-control {
     border: 1px solid var(--control-border);

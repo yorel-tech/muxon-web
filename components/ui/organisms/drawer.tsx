@@ -78,7 +78,7 @@ export function Drawer({ title, subtitle, actions, footer, onClose, children }: 
         transition={{ duration: 0.18, ease: "easeOut" }}
         className="absolute inset-y-0 right-0 flex w-full max-w-[520px] flex-col border-l border-panel bg-surface shadow-2xl focus:outline-none"
       >
-        <div className="flex items-start justify-between gap-4 border-b border-console-separator px-6 py-4">
+        <div className="console-bar on-console-bar flex items-start justify-between gap-4 border-b px-6 py-4">
           <div className="min-w-0">
             <h2 id={titleId} className="truncate text-lg font-semibold text-content">
               {title}

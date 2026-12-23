@@ -46,21 +46,15 @@ export const Header = forwardRef<HTMLDivElement, HeaderProps>(
     useOnClickOutside(userMenuRef, () => setIsUserMenuOpen(false));
 
     return (
-      <header
-        ref={ref}
-        className={cn(
-          "flex h-14 items-center border-b border-console-separator bg-surface",
-          className
-        )}
-      >
-        {isEnterprise && <DecoCorner />}
+      <header ref={ref} className={cn("flex h-14 items-center console-bar border-b", className)}>
+        {isEnterprise && <DecoCorner className="on-console-bar" />}
         <div
           className={cn(
             "relative flex w-full items-center justify-between gap-4 pl-5",
             isEnterprise ? "pr-[30px]" : "pr-4"
           )}
         >
-          <div className="flex min-w-0 items-center gap-5">
+          <div className="on-console-bar flex min-w-0 items-center gap-5">
             {isEnterprise ? (
               location && (
                 <p className="hidden truncate text-sm text-console-muted md:block">
@@ -85,7 +79,7 @@ export const Header = forwardRef<HTMLDivElement, HeaderProps>(
           <div className="flex items-center gap-1">
             {/* Notifications (future-ready) */}
             <button
-              className="relative rounded-lg p-2 text-console-muted transition-colors hover:bg-sunken hover:text-content"
+              className="on-console-bar relative rounded-lg p-2 text-console-muted transition-colors hover:bg-sunken hover:text-content"
               aria-label="Notifications"
             >
               <Bell size={18} />
@@ -101,7 +95,7 @@ export const Header = forwardRef<HTMLDivElement, HeaderProps>(
               <div ref={userMenuRef} className="relative">
                 <button
                   onClick={() => setIsUserMenuOpen((v) => !v)}
-                  className="flex h-9 items-center gap-2 rounded-lg px-2 transition-colors hover:bg-sunken"
+                  className="on-console-bar flex h-9 items-center gap-2 rounded-lg px-2 transition-colors hover:bg-sunken"
                   aria-label="User menu"
                   aria-expanded={isUserMenuOpen}
                 >
