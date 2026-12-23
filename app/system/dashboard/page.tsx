@@ -1,15 +1,21 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader } from "@/components/ui/atoms/card";
 import { Table, Column } from "@/components/ui/organisms/table";
 import { Badge } from "@/components/ui/atoms/badge";
 import { motion } from "framer-motion";
-import { Activity, CheckCircle2, RefreshCw, MoreHorizontal } from "lucide-react";
+import { Loader2, RefreshCw, MoreHorizontal } from "lucide-react";
 import { AlertsCard, Alert } from "@/components/ui/organisms/alerts-card";
 import { QuickActions, defaultQuickActions } from "@/components/ui/organisms/quick-actions";
 import { SummaryBand } from "@/components/ui/organisms/summary-band";
+import { LoadError } from "@/components/ui/molecules/load-error";
+import { formatDetailDate } from "@/components/entity-detail/DetailRow";
 import { apiGet } from "@/lib/api";
+import { isProviderUnreachable } from "@/lib/provider-status";
+import { providerTypeLabel } from "@/lib/provider-type";
+import type { Provider } from "@/types/provider";
 
 interface SystemOverviewResponse {
   datacenterCount?: number;
@@ -18,146 +24,55 @@ interface SystemOverviewResponse {
   vmCount?: number;
 }
 
-interface RecentActivity extends Record<string, any> {
+type JobStatus = "PENDING" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED";
+
+/** Background job as returned by `/api/v1/jobs`, newest first. */
+interface Job extends Record<string, any> {
   id: string;
-  type: string;
-  message: string;
-  time: string;
-  status: "success" | "error" | "warning";
-  [key: string]: any;
+  status: JobStatus;
+  entityType: string;
+  entityId: string;
+  taskCount: number;
+  tasksDone: number;
+  createdAt: string;
+  errorMessage?: string;
 }
 
-interface SystemHealth extends Record<string, any> {
-  component: string;
-  status: "healthy" | "degraded" | "down";
-  uptime: string;
-  [key: string]: any;
-}
+const RECENT_JOB_COUNT = 10;
 
-// Mock alerts data
-const mockAlerts: Alert[] = [
-  {
-    id: "1",
-    severity: "critical",
-    title: "Provider Unreachable",
-    message: "Provider 3 (AWS) is not accessible. Connection timeout.",
-    timestamp: "5 minutes ago",
-    source: "provider-3",
-    action: {
-      label: "View Provider",
-      onClick: () => console.log("Navigate to provider-3"),
-    },
-    dismissible: true,
-  },
-  {
-    id: "2",
-    severity: "warning",
-    title: "Capacity Warning",
-    message: "Datacenter 1 has reached 95% capacity. Consider scaling.",
-    timestamp: "15 minutes ago",
-    source: "datacenter-1",
-    action: {
-      label: "View Datacenter",
-      onClick: () => console.log("Navigate to datacenter-1"),
-    },
-    dismissible: true,
-  },
-  {
-    id: "3",
-    severity: "warning",
-    title: "High Memory Usage",
-    message: "Datacenter 2 memory usage is at 85%. Monitor closely.",
-    timestamp: "1 hour ago",
-    source: "datacenter-2",
-    dismissible: true,
-  },
-  {
-    id: "4",
-    severity: "info",
-    title: "Backup Completed",
-    message: "Daily backup job completed successfully.",
-    timestamp: "2 hours ago",
-    source: "system",
-    dismissible: true,
-  },
-];
-
-const mockActivity: RecentActivity[] = [
-  {
-    id: "1",
-    type: "VM",
-    message: "VM web-server-01 created successfully",
-    time: "2 minutes ago",
-    status: "success",
-  },
-  {
-    id: "2",
-    type: "User",
-    message: "New user alice@example.com added",
-    time: "15 minutes ago",
-    status: "success",
-  },
-  {
-    id: "3",
-    type: "Datacenter",
-    message: "Primary Datacenter connection restored",
-    time: "1 hour ago",
-    status: "success",
-  },
-  {
-    id: "4",
-    type: "System",
-    message: "Backup job completed",
-    time: "2 hours ago",
-    status: "success",
-  },
-  {
-    id: "5",
-    type: "Error",
-    message: "Failed to connect to AWS provider",
-    time: "3 hours ago",
-    status: "error",
-  },
-];
-
-const mockSystemHealth: SystemHealth[] = [
-  {
-    component: "API Server",
-    status: "healthy",
-    uptime: "99.9%",
-  },
-  {
-    component: "Database",
-    status: "healthy",
-    uptime: "99.8%",
-  },
-  {
-    component: "Redis Cache",
-    status: "healthy",
-    uptime: "99.9%",
-  },
-  {
-    component: "Message Queue",
-    status: "degraded",
-    uptime: "98.5%",
-  },
-];
-
-const getStatusColor = (status: string) => {
-  switch (status) {
-    case "healthy":
-      return "text-success-600 dark:text-success-400";
-    case "degraded":
-      return "text-warning-600 dark:text-warning-400";
-    case "down":
-      return "text-error-600 dark:text-error-400";
-    default:
-      return "text-console-muted";
-  }
+const JOB_STATUS_VARIANT: Record<JobStatus, "success" | "error" | "info" | "default"> = {
+  PENDING: "default",
+  RUNNING: "info",
+  COMPLETED: "success",
+  FAILED: "error",
+  CANCELLED: "default",
 };
 
+/** "CONTENT_LIBRARY" becomes "Content library"; short codes such as "VM" stay as they are. */
+function entityTypeLabel(type: string): string {
+  if (type.length <= 3) return type;
+  const words = type.replace(/_/g, " ").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : "Unknown error";
+}
+
+function SectionLoading() {
+  return (
+    <div className="flex items-center justify-center py-12">
+      <Loader2 className="h-6 w-6 animate-spin text-console-muted" />
+    </div>
+  );
+}
+
 export default function SystemDashboardPage() {
-  const [alerts, setAlerts] = useState<Alert[]>(mockAlerts);
+  const router = useRouter();
+  const [providers, setProviders] = useState<Provider[] | null>(null);
+  const [providersError, setProvidersError] = useState<string | null>(null);
+  const [jobs, setJobs] = useState<Job[] | null>(null);
+  const [jobsError, setJobsError] = useState<string | null>(null);
   const [overview, setOverview] = useState<SystemOverviewResponse | null>(null);
   const [overviewLoading, setOverviewLoading] = useState(true);
   const [overviewError, setOverviewError] = useState<string | null>(null);
@@ -176,61 +91,102 @@ export default function SystemDashboardPage() {
     }
   }, []);
 
-  useEffect(() => {
+  const loadProviders = useCallback(async () => {
+    setProvidersError(null);
+    try {
+      const data = await apiGet<{ items?: Provider[] }>("/api/v1/providers?perPage=200");
+      setProviders(data?.items ?? []);
+    } catch (e) {
+      setProviders(null);
+      setProvidersError(errorText(e));
+    }
+  }, []);
+
+  const loadJobs = useCallback(async () => {
+    setJobsError(null);
+    try {
+      const data = await apiGet<{ jobs?: Job[] }>(`/api/v1/jobs?size=${RECENT_JOB_COUNT}`);
+      setJobs(data?.jobs ?? []);
+    } catch (e) {
+      setJobs(null);
+      setJobsError(errorText(e));
+    }
+  }, []);
+
+  const loadAll = useCallback(() => {
     loadOverview();
-  }, [loadOverview]);
+    loadProviders();
+    loadJobs();
+  }, [loadOverview, loadProviders, loadJobs]);
 
-  const formatCount = (n: number | undefined) => (typeof n === "number" ? n.toLocaleString() : "0");
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
 
-  const handleDismissAlert = (alertId: string) => {
-    setAlerts((prev) => prev.filter((alert) => alert.id !== alertId));
-  };
+  const formatCount = (n: number | undefined) => (typeof n === "number" ? n.toLocaleString() : "—");
+
+  const alerts: Alert[] = (providers ?? [])
+    .filter((provider) => isProviderUnreachable(provider.status))
+    .map((provider) => ({
+      id: provider.id,
+      severity: "critical",
+      title: `${provider.name} is unreachable`,
+      message: "Muxon could not connect to this provider the last time it checked.",
+      timestamp: provider.updatedAt ? `Updated ${formatDetailDate(provider.updatedAt)}` : "",
+      source: providerTypeLabel(provider.type),
+      action: {
+        label: "View provider",
+        onClick: () => router.push(`/system/providers/${provider.id}`),
+      },
+      dismissible: false,
+    }));
 
   const handleAlertAction = (alertId: string) => {
-    const alert = alerts.find((a) => a.id === alertId);
-    alert?.action?.onClick();
+    alerts.find((a) => a.id === alertId)?.action?.onClick();
   };
 
-  const activityColumns: Column<RecentActivity>[] = [
+  const activityColumns: Column<Job>[] = [
     {
-      key: "type",
-      header: "Type",
-      cell: (row: RecentActivity) => <Badge variant="default">{row.type}</Badge>,
-      sortable: true,
-    },
-    {
-      key: "message",
-      header: "Activity",
-      cell: (row: RecentActivity) => (
-        <div className="max-w-md">
-          <p className="text-gray-900 dark:text-gray-100">{row.message}</p>
+      key: "entityType",
+      header: "Resource",
+      cell: (row: Job) => (
+        <div>
+          <p className="text-content">{entityTypeLabel(row.entityType)}</p>
+          <p className="font-mono text-xs text-console-muted">{row.entityId}</p>
         </div>
-      ),
-      sortable: true,
-    },
-    {
-      key: "time",
-      header: "Time",
-      cell: (row: RecentActivity) => (
-        <span className="text-sm text-gray-500 dark:text-gray-400">{row.time}</span>
       ),
       sortable: true,
     },
     {
       key: "status",
       header: "Status",
-      cell: (row: RecentActivity) => (
-        <div className="flex items-center gap-2">
-          {row.status === "success" && (
-            <CheckCircle2 className="h-4 w-4 text-success-600 dark:text-success-400" />
-          )}
-          {row.status === "error" && (
-            <MoreHorizontal className="h-4 w-4 text-error-600 dark:text-error-400" />
-          )}
-          {row.status === "warning" && (
-            <MoreHorizontal className="h-4 w-4 text-warning-600 dark:text-warning-400" />
+      cell: (row: Job) => (
+        <div className="max-w-md">
+          <Badge variant={JOB_STATUS_VARIANT[row.status] ?? "default"}>
+            {row.status.charAt(0) + row.status.slice(1).toLowerCase()}
+          </Badge>
+          {row.errorMessage && (
+            <p className="mt-1 break-words text-xs text-error-600">{row.errorMessage}</p>
           )}
         </div>
+      ),
+      sortable: true,
+    },
+    {
+      key: "tasksDone",
+      header: "Steps",
+      cell: (row: Job) => (
+        <span className="tabular-nums text-console-muted">
+          {row.taskCount > 0 ? `${row.tasksDone} of ${row.taskCount}` : "—"}
+        </span>
+      ),
+      sortable: false,
+    },
+    {
+      key: "createdAt",
+      header: "Started",
+      cell: (row: Job) => (
+        <span className="text-sm text-console-muted">{formatDetailDate(row.createdAt)}</span>
       ),
       sortable: true,
     },
@@ -260,7 +216,7 @@ export default function SystemDashboardPage() {
               type="button"
               title="Refresh"
               disabled={overviewLoading}
-              onClick={() => loadOverview()}
+              onClick={loadAll}
               className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
             >
               <RefreshCw
@@ -289,61 +245,29 @@ export default function SystemDashboardPage() {
         ]}
       />
 
-      {/* Main Content Grid */}
-      <div className="grid gap-6 lg:grid-cols-3 mb-6">
-        {/* Alerts Card - Spans 2/3 */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.2 }}
-          className="lg:col-span-2"
-        >
-          <AlertsCard alerts={alerts} onDismiss={handleDismissAlert} onAction={handleAlertAction} />
-        </motion.div>
-
-        {/* System Health Card - Spans 1/3, same height as Alerts */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.3 }}
-        >
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, delay: 0.2 }}
+        className="mb-6"
+      >
+        {providers ? (
+          <AlertsCard alerts={alerts} onAction={handleAlertAction} />
+        ) : (
           <Card>
             <CardHeader>
-              <h2 className="text-base font-semibold text-content">System Health</h2>
+              <h2 className="text-base font-semibold text-content">Alerts & Notifications</h2>
             </CardHeader>
             <CardContent className="p-0">
-              <div className="p-4 space-y-4">
-                {mockSystemHealth.map((item) => (
-                  <div
-                    key={item.component}
-                    className="flex items-center justify-between p-4 rounded-lg border border-panel"
-                  >
-                    <div className="flex items-center gap-3">
-                      <Activity className={`h-5 w-5 ${getStatusColor(item.status)}`} />
-                      <div>
-                        <p className="font-medium text-gray-900 dark:text-gray-100">
-                          {item.component}
-                        </p>
-                        <p className="text-sm text-gray-500 dark:text-gray-400">
-                          {item.status === "healthy" && "All systems operational"}
-                          {item.status === "degraded" && "Some issues detected"}
-                          {item.status === "down" && "Service unavailable"}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className={`text-sm font-semibold ${getStatusColor(item.status)}`}>
-                        {item.status}
-                      </p>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">{item.uptime}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              {providersError ? (
+                <LoadError what="alerts" message={providersError} onRetry={loadProviders} />
+              ) : (
+                <SectionLoading />
+              )}
             </CardContent>
           </Card>
-        </motion.div>
-      </div>
+        )}
+      </motion.div>
 
       {/* Quick Actions - Single Row */}
       <motion.div
@@ -366,12 +290,13 @@ export default function SystemDashboardPage() {
             <h2 className="text-base font-semibold text-content">Recent Activity</h2>
           </CardHeader>
           <CardContent className="p-0">
-            <Table
-              columns={activityColumns}
-              data={mockActivity}
-              emptyMessage="No recent activity"
-              onRowClick={(row) => console.log("Clicked row:", row)}
-            />
+            {jobs ? (
+              <Table columns={activityColumns} data={jobs} emptyMessage="No recent activity" />
+            ) : jobsError ? (
+              <LoadError what="recent activity" message={jobsError} onRetry={loadJobs} />
+            ) : (
+              <SectionLoading />
+            )}
           </CardContent>
         </Card>
       </motion.div>

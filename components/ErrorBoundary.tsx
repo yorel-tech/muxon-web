@@ -130,27 +130,6 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                   Reload Page
                 </Button>
               </div>
-
-              {/* Help Link */}
-              <div className="mt-6 pt-6 border-t border-gray-200">
-                <p className="text-sm text-gray-500">
-                  If this problem persists, please{" "}
-                  <a
-                    href="mailto:support@example.com"
-                    className="text-primary-600 hover:text-primary-700 underline"
-                  >
-                    contact support
-                  </a>{" "}
-                  or check our{" "}
-                  <a
-                    href="/docs/troubleshooting"
-                    className="text-primary-600 hover:text-primary-700 underline"
-                  >
-                    troubleshooting guide
-                  </a>
-                  .
-                </p>
-              </div>
             </CardContent>
           </Card>
         </div>

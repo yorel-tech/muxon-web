@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, use } from "react";
+import { useState, useEffect, useCallback, use } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -11,7 +11,6 @@ import {
   Database,
   Settings,
   FileText,
-  Plus,
   ArrowLeft,
   Loader2,
   HardDrive,
@@ -20,13 +19,33 @@ import { Card, CardContent, CardHeader } from "@/components/ui/atoms/card";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Button } from "@/components/ui/atoms/button";
 import { DynamicContextMenu } from "@/components/DynamicContextMenu";
-import { ActionButton } from "@/components/ActionButton";
 import { DetailRow, formatDetailDate } from "@/components/entity-detail/DetailRow";
 import { Tabs } from "@/components/ui/molecules/tabs";
 import { Provider, NodeCluster, Node } from "@/types/provider";
-import { executeLinkAction } from "@/lib/api";
-import { getMockClustersWithLinks, getMockNodesWithLinks } from "@/lib/mockData";
+import { LoadError } from "@/components/ui/molecules/load-error";
+import { ApiError, apiGet, executeLinkAction } from "@/lib/api";
+import { formatGb } from "@/lib/capacity";
+import { isProviderUnreachable, providerStatusDisplay } from "@/lib/provider-status";
+import { providerTypeLabel } from "@/lib/provider-type";
 import { ProviderStorageTabContent } from "@/app/system/storage-classes/components/ProviderStorageTabContent";
+
+/** Provider actions this page can carry out. Editing needs the form on the list page. */
+const PAGE_ACTIONS = ["sync", "test", "delete"];
+
+const NODE_STATUS_VARIANT = {
+  READY: "success",
+  DOWN: "error",
+  MAINTENANCE: "warning",
+  UNKNOWN: "default",
+} as const;
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : "Unknown error";
+}
+
+function listText(values?: string[]): string | undefined {
+  return values?.length ? values.join(", ") : undefined;
+}
 
 interface ProviderDetailsPageProps {
   params: Promise<{ id: string }>;
@@ -36,151 +55,83 @@ export default function ProviderDetailsPage({ params }: ProviderDetailsPageProps
   const { id: providerId } = use(params);
 
   const [provider, setProvider] = useState<Provider | null>(null);
-  const [clusters, setClusters] = useState<NodeCluster[]>([]);
-  const [nodes, setNodes] = useState<Node[]>([]);
+  // Null means the request failed, which must not look like an empty list.
+  const [clusters, setClusters] = useState<NodeCluster[] | null>([]);
+  const [clustersError, setClustersError] = useState<string | null>(null);
+  const [nodes, setNodes] = useState<Node[] | null>([]);
+  const [nodesError, setNodesError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false);
 
   const router = useRouter();
 
-  useEffect(() => {
-    let cancelled = false;
-    async function fetchProviderDetails() {
-      setIsLoading(true);
-      try {
-        const mockProviders: Partial<Provider>[] = [
-          {
-            id: "1",
-            name: "Production Proxmox",
-            type: "proxmox",
-            status: "online",
-            nodes: 3,
-            vms: 15,
-            region: "us-east",
-            endpoint: "https://proxmox.example.com:8006/api2/json",
-            lastSync: "2024-01-15T10:30:00Z",
-            description: "Main production cluster",
-            capabilities: { vmLifecycle: true, snapshots: true, backups: true },
-            _links: [],
-          },
-          {
-            id: "2",
-            name: "Development Libvirt",
-            type: "libvirt",
-            status: "offline",
-            nodes: 1,
-            vms: 5,
-            region: "us-west",
-            endpoint: "libvirt://system",
-            lastSync: "2024-01-14T15:45:00Z",
-            description: "Development environment",
-            capabilities: { vmLifecycle: true, snapshots: false, backups: false },
-            _links: [],
-          },
-          {
-            id: "3",
-            name: "Staging Proxmox",
-            type: "proxmox",
-            status: "degraded",
-            nodes: 2,
-            vms: 8,
-            region: "eu-central",
-            endpoint: "https://pve-staging.example.com:8006/api2/json",
-            lastSync: "2024-01-15T08:20:00Z",
-            description: "Staging environment for testing",
-            capabilities: { vmLifecycle: true, snapshots: true, backups: true },
-            _links: [],
-          },
-        ];
-
-        const found = mockProviders.find((p) => p.id === providerId);
-        if (!cancelled && found) {
-          setProvider(found as Provider);
-          if (found.type === "libvirt") {
-            setClusters(getMockClustersWithLinks());
-            setNodes(getMockNodesWithLinks());
-          } else {
-            setClusters([]);
-            setNodes([]);
-          }
-        }
-      } catch (error) {
-        console.error("Error fetching provider details:", error);
-      } finally {
-        if (!cancelled) setIsLoading(false);
-      }
+  const load = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    setNotFound(false);
+    try {
+      setProvider(await apiGet<Provider>(`/api/v1/providers/${providerId}`));
+    } catch (error) {
+      setProvider(null);
+      if (error instanceof ApiError && error.status === 404) setNotFound(true);
+      else setLoadError(errorText(error));
+      setIsLoading(false);
+      return;
     }
-    fetchProviderDetails();
-    return () => {
-      cancelled = true;
-    };
+
+    const [clusterResult, nodeResult] = await Promise.allSettled([
+      apiGet<{ items?: NodeCluster[] }>(
+        `/api/v1/providers/${providerId}/node-clusters?perPage=200`
+      ),
+      apiGet<{ items?: Node[] }>(`/api/v1/providers/${providerId}/nodes?perPage=200`),
+    ]);
+    if (clusterResult.status === "fulfilled") {
+      setClusters(clusterResult.value?.items ?? []);
+      setClustersError(null);
+    } else {
+      setClusters(null);
+      setClustersError(errorText(clusterResult.reason));
+    }
+    if (nodeResult.status === "fulfilled") {
+      // The nodes endpoint does not filter by the provider in its path yet, so do it here.
+      setNodes((nodeResult.value?.items ?? []).filter((node) => node.provider?.id === providerId));
+      setNodesError(null);
+    } else {
+      setNodes(null);
+      setNodesError(errorText(nodeResult.reason));
+    }
+    setIsLoading(false);
   }, [providerId]);
 
-  const handleAction = async (action: string, entity: Provider | NodeCluster | Node) => {
-    setActionLoading(`${entity.id}-${action}`);
-    try {
-      const link = entity._links?.find((l) => l.rel === action);
-      if (!link) return;
+  useEffect(() => {
+    load();
+  }, [load]);
 
-      if (link.method === "GET" && link.href.startsWith("/system/")) {
-        router.push(link.href);
+  const handleAction = async (action: string) => {
+    const link = provider?._links?.find((l) => l.rel === action);
+    if (!provider || !link) return;
+    if (action === "delete" && !window.confirm(`Delete provider "${provider.name}"?`)) return;
+
+    try {
+      const result = await executeLinkAction(link);
+      if (action === "delete") {
+        router.push("/system/providers");
         return;
       }
-
-      await executeLinkAction(
-        link,
-        link.method !== "GET" && link.method !== "DELETE" ? {} : undefined
-      );
-      alert(`${link.title || action} completed successfully`);
-      if (["sync", "delete", "enable", "disable"].includes(action)) {
-        const mockProviders = [
-          {
-            id: providerId,
-            name: provider?.name,
-            type: provider?.type,
-            status: provider?.status,
-            nodes: provider?.nodes,
-            vms: provider?.vms,
-            region: provider?.region,
-            endpoint: provider?.endpoint,
-            lastSync: provider?.lastSync,
-            description: provider?.description,
-            capabilities: provider?.capabilities,
-            _links: provider?._links ?? [],
-          },
-        ];
-        const found = mockProviders.find((p) => p.id === providerId);
-        if (found) setProvider(found as Provider);
+      if (action === "test") {
+        alert(
+          result?.success
+            ? "Connection succeeded"
+            : `Connection failed: ${result?.message ?? "no reason given"}`
+        );
+      } else {
+        alert("Inventory sync started. Refresh this page in a moment to see the result.");
       }
+      await load();
     } catch (error) {
       console.error(`Action ${action} failed:`, error);
-      alert(`Failed to ${action}: ${error instanceof Error ? error.message : "Unknown error"}`);
-    } finally {
-      setActionLoading(null);
-    }
-  };
-
-  const getStatusBadgeVariant = (status: Provider["status"]) => {
-    switch (status) {
-      case "online":
-        return "success";
-      case "offline":
-        return "error";
-      case "degraded":
-        return "warning";
-      default:
-        return "default";
-    }
-  };
-
-  const getTypeLabel = (type: Provider["type"]) => {
-    switch (type) {
-      case "proxmox":
-        return "Proxmox";
-      case "libvirt":
-        return "Libvirt";
-      default:
-        return type ?? "—";
+      alert(`Failed to ${action}: ${errorText(error)}`);
     }
   };
 
@@ -204,18 +155,26 @@ export default function ProviderDetailsPage({ params }: ProviderDetailsPageProps
         </Link>
         <Card>
           <CardContent className="p-8 text-center">
-            <p className="text-gray-900 font-medium">Provider not found</p>
-            <p className="text-sm text-gray-500 mt-2">
-              {"The provider you're looking for doesn't exist or has been deleted."}
-            </p>
-            <Button className="mt-4" onClick={() => router.push("/system/providers")}>
-              Back to Providers
-            </Button>
+            {notFound ? (
+              <>
+                <p className="text-gray-900 font-medium">Provider not found</p>
+                <p className="text-sm text-gray-500 mt-2">
+                  {"The provider you're looking for doesn't exist or has been deleted."}
+                </p>
+                <Button className="mt-4" onClick={() => router.push("/system/providers")}>
+                  Back to Providers
+                </Button>
+              </>
+            ) : (
+              <LoadError what="this provider" message={loadError} onRetry={load} />
+            )}
           </CardContent>
         </Card>
       </div>
     );
   }
+
+  const status = providerStatusDisplay(provider.status);
 
   return (
     <div className="min-h-screen bg-app">
@@ -248,7 +207,13 @@ export default function ProviderDetailsPage({ params }: ProviderDetailsPageProps
               </h1>
               {provider.description && <p className="text-gray-600 mt-1">{provider.description}</p>}
             </div>
-            <DynamicContextMenu entity={provider} onAction={handleAction} />
+            <DynamicContextMenu
+              entity={{
+                ...provider,
+                _links: (provider._links ?? []).filter((l) => PAGE_ACTIONS.includes(l.rel)),
+              }}
+              onAction={handleAction}
+            />
           </div>
         </motion.div>
 
@@ -268,62 +233,32 @@ export default function ProviderDetailsPage({ params }: ProviderDetailsPageProps
                   <CardContent className="pt-2">
                     <div className="space-y-0">
                       <DetailRow label="ID" value={provider.id} />
-                      <DetailRow label="Type" value={getTypeLabel(provider.type)} />
+                      <DetailRow label="Type" value={providerTypeLabel(provider.type)} />
                       <DetailRow
                         label="Status"
-                        value={
-                          provider.status ? (
-                            <Badge variant={getStatusBadgeVariant(provider.status)}>
-                              {provider.status}
-                            </Badge>
-                          ) : (
-                            "—"
-                          )
-                        }
+                        value={<Badge variant={status.variant}>{status.label}</Badge>}
                       />
-                      <DetailRow label="Region" value={provider.region ?? "—"} />
-                      <DetailRow label="Last sync" value={formatDetailDate(provider.lastSync)} />
-                      <DetailRow label="Nodes" value={provider.nodes ?? 0} />
-                      <DetailRow label="VMs" value={provider.vms ?? 0} />
+                      <DetailRow label="Endpoint" value={provider.endpoint} />
+                      <DetailRow label="Clusters" value={clusters?.length} />
+                      <DetailRow label="Nodes" value={nodes?.length} />
                       <DetailRow
-                        label="VM lifecycle"
-                        value={
-                          provider.capabilities?.vmLifecycle != null ? (
-                            <Badge
-                              variant={provider.capabilities.vmLifecycle ? "success" : "error"}
-                            >
-                              {provider.capabilities.vmLifecycle ? "Enabled" : "Disabled"}
-                            </Badge>
-                          ) : (
-                            "—"
-                          )
-                        }
+                        label="Storage classes"
+                        value={listText(provider.capabilities?.supportedStorageClasses)}
                       />
                       <DetailRow
-                        label="Snapshots"
-                        value={
-                          provider.capabilities?.snapshots != null ? (
-                            <Badge variant={provider.capabilities.snapshots ? "success" : "error"}>
-                              {provider.capabilities.snapshots ? "Enabled" : "Disabled"}
-                            </Badge>
-                          ) : (
-                            "—"
-                          )
-                        }
+                        label="Network types"
+                        value={listText(provider.capabilities?.supportedNetworkTypes)}
                       />
                       <DetailRow
-                        label="Backups"
-                        value={
-                          provider.capabilities?.backups != null ? (
-                            <Badge variant={provider.capabilities.backups ? "success" : "error"}>
-                              {provider.capabilities.backups ? "Enabled" : "Disabled"}
-                            </Badge>
-                          ) : (
-                            "—"
-                          )
-                        }
+                        label="CPU types"
+                        value={listText(provider.capabilities?.supportedCpuTypes)}
                       />
-                      <DetailRow label="Endpoint" value={provider.endpoint ?? "—"} />
+                      <DetailRow
+                        label="OS types"
+                        value={listText(provider.capabilities?.supportedOsTypes)}
+                      />
+                      <DetailRow label="Created" value={formatDetailDate(provider.createdAt)} />
+                      <DetailRow label="Updated" value={formatDetailDate(provider.updatedAt)} />
                     </div>
                   </CardContent>
                 </Card>
@@ -333,34 +268,33 @@ export default function ProviderDetailsPage({ params }: ProviderDetailsPageProps
               id: "clusters",
               label: "Clusters",
               icon: <Server className="h-4 w-4" />,
-              badge: clusters.length,
+              badge: clusters?.length,
               content: (
                 <Card bordered>
-                  <CardHeader className="flex flex-row items-center justify-between">
+                  <CardHeader>
                     <span className="font-semibold text-gray-900">Clusters</span>
-                    <ActionButton entity={provider} action="addCluster" size="sm">
-                      <Plus className="h-4 w-4 mr-1" /> Add Cluster
-                    </ActionButton>
                   </CardHeader>
                   <CardContent className="pt-2">
-                    {clusters.length === 0 ? (
+                    {!clusters ? (
+                      <LoadError what="clusters" message={clustersError} onRetry={load} />
+                    ) : clusters.length === 0 ? (
                       <div className="py-8 text-center text-gray-500">
                         <Server className="h-10 w-10 mx-auto mb-2 text-gray-300" />
-                        <p className="text-sm">No clusters configured</p>
+                        <p className="text-sm">No clusters found</p>
                       </div>
                     ) : (
                       <div className="space-y-4">
                         {clusters.map((cluster) => (
                           <div key={cluster.id} className="border border-gray-200 rounded-lg p-4">
-                            <div className="flex items-center justify-between">
-                              <div>
-                                <h4 className="font-medium text-gray-900">{cluster.name}</h4>
-                                {cluster.description && (
-                                  <p className="text-sm text-gray-600">{cluster.description}</p>
-                                )}
-                              </div>
-                              <DynamicContextMenu entity={cluster} onAction={handleAction} />
-                            </div>
+                            <h4 className="font-medium text-gray-900">{cluster.name}</h4>
+                            {cluster.description && (
+                              <p className="text-sm text-gray-600">{cluster.description}</p>
+                            )}
+                            {nodes && (
+                              <p className="mt-1 text-sm text-gray-500">
+                                Nodes: {nodes.filter((n) => n.cluster?.id === cluster.id).length}
+                              </p>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -373,64 +307,56 @@ export default function ProviderDetailsPage({ params }: ProviderDetailsPageProps
               id: "nodes",
               label: "Nodes",
               icon: <Cpu className="h-4 w-4" />,
-              badge: nodes.length,
+              badge: nodes?.length,
               content: (
                 <Card bordered>
-                  <CardHeader className="flex flex-row items-center justify-between">
+                  <CardHeader>
                     <span className="font-semibold text-gray-900">Nodes</span>
-                    <ActionButton entity={provider} action="addNode" size="sm">
-                      <Plus className="h-4 w-4 mr-1" /> Add Node
-                    </ActionButton>
                   </CardHeader>
                   <CardContent className="pt-2">
-                    {nodes.length === 0 ? (
+                    {!nodes ? (
+                      <LoadError what="nodes" message={nodesError} onRetry={load} />
+                    ) : nodes.length === 0 ? (
                       <div className="py-8 text-center text-gray-500">
                         <Cpu className="h-10 w-10 mx-auto mb-2 text-gray-300" />
-                        <p className="text-sm">No nodes configured</p>
+                        <p className="text-sm">No nodes found</p>
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {nodes.map((node) => (
                           <div key={node.id} className="border border-gray-200 rounded-lg p-4">
-                            <div className="flex items-center justify-between mb-2">
-                              <h4 className="font-medium text-gray-900">{node.name}</h4>
-                              <DynamicContextMenu entity={node} onAction={handleAction} />
-                            </div>
-                            <div className="space-y-0 text-sm">
-                              <DetailRow
-                                label="Status"
-                                value={
-                                  node.status ? (
-                                    <Badge
-                                      variant={
-                                        node.status === "online"
-                                          ? "success"
-                                          : node.status === "offline"
-                                            ? "error"
-                                            : "warning"
-                                      }
-                                    >
-                                      {node.status}
-                                    </Badge>
-                                  ) : (
-                                    "—"
-                                  )
-                                }
-                              />
-                              <DetailRow label="VMs" value={node.vms ?? 0} />
-                              <DetailRow
-                                label="CPU"
-                                value={node.cpu?.cores ? `${node.cpu.cores} cores` : "—"}
-                              />
-                              <DetailRow
-                                label="Memory"
-                                value={
-                                  node.memory
-                                    ? `${Math.round(node.memory.used / 1024)} / ${Math.round(node.memory.total / 1024)} GB`
-                                    : "—"
-                                }
-                              />
-                            </div>
+                            <h4 className="mb-2 font-medium text-gray-900">{node.name}</h4>
+                            <DetailRow
+                              label="Status"
+                              value={
+                                node.status && (
+                                  <Badge variant={NODE_STATUS_VARIANT[node.status] ?? "default"}>
+                                    {node.status.charAt(0) + node.status.slice(1).toLowerCase()}
+                                  </Badge>
+                                )
+                              }
+                            />
+                            <DetailRow label="Cluster" value={node.cluster?.name} />
+                            <DetailRow
+                              label="CPU"
+                              value={
+                                node.resources?.cpu?.total
+                                  ? `${node.resources.cpu.total} cores`
+                                  : undefined
+                              }
+                            />
+                            <DetailRow
+                              label="Memory"
+                              value={
+                                node.resources?.memory?.totalMb
+                                  ? formatGb(node.resources.memory.totalMb / 1024)
+                                  : undefined
+                              }
+                            />
+                            <DetailRow
+                              label="Last seen"
+                              value={formatDetailDate(node.lastSeenAt)}
+                            />
                           </div>
                         ))}
                       </div>
@@ -451,7 +377,7 @@ export default function ProviderDetailsPage({ params }: ProviderDetailsPageProps
                   <CardContent className="pt-2">
                     <ProviderStorageTabContent
                       providerId={provider.id}
-                      providerOffline={provider.status === "offline"}
+                      providerOffline={isProviderUnreachable(provider.status)}
                     />
                   </CardContent>
                 </Card>
