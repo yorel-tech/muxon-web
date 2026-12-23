@@ -7,6 +7,9 @@ import { Card, CardContent, CardHeader } from "@/components/ui/atoms/card";
 import { Button } from "@/components/ui/atoms/button";
 import { Input } from "@/components/ui/atoms/input";
 import { AddUsersModal } from "@/components/users/AddUsersModal";
+import { TemporaryAccessModal } from "@/components/users/TemporaryAccessModal";
+import { useAuth } from "@/lib/auth-context";
+import { useProductInfo } from "@/lib/product-info-context";
 import { Select } from "@/components/ui/atoms/select";
 import { fetchRoles, type Role } from "@/lib/users";
 import { LoadError } from "@/components/ui/molecules/load-error";
@@ -28,6 +31,7 @@ import {
   Database,
   Shield,
   UserPlus,
+  KeyRound,
   FileText,
   Plus,
   Settings,
@@ -333,6 +337,9 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
   const [tenantRoles, setTenantRoles] = useState<Role[]>([]);
   const [rolesError, setRolesError] = useState<string | null>(null);
   const [addUserModal, setAddUserModal] = useState(false);
+  const [temporaryAccessModal, setTemporaryAccessModal] = useState(false);
+  const { user: currentUser } = useAuth();
+  const { isEnterprise } = useProductInfo();
   const [addDatacenterModal, setAddDatacenterModal] = useState(false);
 
   // Add Datacenter wizard state
@@ -847,6 +854,8 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
     try {
       await apiPut(`/api/v1/tenants/${id}/users/${userRoleModal.user.user_id}`, {
         role_name: userRoleModal.newRole,
+        // Left out, the API would make a temporary role permanent.
+        expires_at: userRoleModal.user.expires_at ?? null,
       });
       setUserRoleModal(null);
       await fetchUsers();
@@ -978,6 +987,15 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
     },
   ];
 
+  const ownRole = userList?.items?.find(
+    (u) =>
+      !!currentUser &&
+      u.external_id === currentUser.id &&
+      (!u.expires_at || new Date(u.expires_at) > new Date())
+  );
+  // In Core a system administrator already has full access to every tenant.
+  const canGetTemporaryAccess = isEnterprise && !!currentUser && !!userList && !ownRole;
+
   const usersTotal = userList?.total ?? userList?.items?.length;
   const grantsTotal = grants?.total ?? grants?.items?.length;
   const vmsLimit = totalGrantLimit(grants?.items, "maxVms");
@@ -1052,14 +1070,31 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                 <Badge variant={getStatusVariant(tenant.status)}>{tenant.status}</Badge>
               )}
             </div>
-            <Button
-              variant="secondary"
-              onClick={() => openTenantPortalInNewTab(tenant)}
-              className="flex items-center gap-2"
-            >
-              <ExternalLink size={18} />
-              Go to Tenant Portal
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {ownRole?.expires_at && (
+                <span className="text-sm text-console-muted">
+                  Your {ownRole.role_name} access ends {formatDetailDate(ownRole.expires_at)}
+                </span>
+              )}
+              {canGetTemporaryAccess && (
+                <Button
+                  variant="secondary"
+                  onClick={() => setTemporaryAccessModal(true)}
+                  className="flex items-center gap-2"
+                >
+                  <KeyRound size={18} />
+                  Get temporary access
+                </Button>
+              )}
+              <Button
+                variant="secondary"
+                onClick={() => openTenantPortalInNewTab(tenant)}
+                className="flex items-center gap-2"
+              >
+                <ExternalLink size={18} />
+                Go to Tenant Portal
+              </Button>
+            </div>
           </div>
           {tenant.description && <p className="text-gray-600 mt-1">{tenant.description}</p>}
         </motion.div>
@@ -1309,6 +1344,12 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                               )}
                               {u.email && (
                                 <span className="text-sm text-gray-500 block">{u.email}</span>
+                              )}
+                              {u.expires_at && (
+                                <span className="text-sm text-gray-500 block">
+                                  {new Date(u.expires_at) > new Date() ? "Ends" : "Ended"}{" "}
+                                  {formatDetailDate(u.expires_at)}
+                                </span>
                               )}
                             </div>
                             <div className="flex items-center gap-1">
@@ -2034,6 +2075,16 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
           </motion.div>
         )}
       </AnimatePresence>
+
+      {temporaryAccessModal && currentUser && (
+        <TemporaryAccessModal
+          tenantId={id}
+          tenantName={tenant.displayName || tenant.name}
+          userId={currentUser.id}
+          onClose={() => setTemporaryAccessModal(false)}
+          onGranted={fetchUsers}
+        />
+      )}
 
       {addUserModal && (
         <AddUsersModal

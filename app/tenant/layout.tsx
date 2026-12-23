@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { AppShell } from "@/components/ui/organisms/app-shell";
+import { CapabilitiesProvider } from "@/lib/capabilities-context";
 import { TenantProvider, useTenant } from "@/lib/tenant-context";
 
 function TenantSwitcherSelect() {
@@ -43,7 +44,7 @@ function TenantShell({ children }: { children: React.ReactNode }) {
       tenantSwitcher={<TenantSwitcherSelect />}
       tenantIdForSidebarCounts={activeTenant?.id ?? null}
     >
-      {children}
+      <CapabilitiesProvider tenantId={activeTenant?.id}>{children}</CapabilitiesProvider>
     </AppShell>
   );
 }

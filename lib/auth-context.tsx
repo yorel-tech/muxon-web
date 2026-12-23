@@ -35,6 +35,8 @@ interface AuthContextType {
   isLoading: boolean;
   checkAuth: () => Promise<void>;
   user?: {
+    /** The identity provider's ID (`sub`). */
+    id: string;
     name: string;
     email: string;
     avatar?: string;
@@ -47,7 +49,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [user, setUser] = useState<{ name: string; email: string; avatar?: string }>();
+  const [user, setUser] = useState<AuthContextType["user"]>();
   const [userRole, setUserRole] = useState<"system" | "tenant">("tenant");
 
   const checkAuth = useCallback(async () => {
@@ -65,6 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setIsAuthenticated(true);
         const rawProfile = userData.profile as Record<string, unknown>;
         setUser({
+          id: userData.profile.sub,
           name: displayNameFromProfile(rawProfile),
           email: (typeof rawProfile.email === "string" ? rawProfile.email : "") || "",
           avatar: typeof rawProfile.picture === "string" ? rawProfile.picture : undefined,
