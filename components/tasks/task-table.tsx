@@ -107,9 +107,7 @@ const COLUMNS: Column<TaskRow>[] = [
     header: "Time taken",
     cell: (row) => (
       <span className="tabular-nums text-console-muted">
-        {row.durationMs === null
-          ? "—"
-          : `${formatDuration(row.durationMs)}${row.completedAt ? "" : " so far"}`}
+        {row.durationMs === null ? "—" : formatDuration(row.durationMs)}
       </span>
     ),
     sortable: true,
