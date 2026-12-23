@@ -10,21 +10,21 @@ export interface CapacityMeterProps {
   layout?: "inline" | "block";
 }
 
-/** Used share of a resource. Turns amber when it is nearly full. */
+/** Used share of a resource. Turns amber when it is nearly full. Shows no bar without a reading. */
 export function CapacityMeter({
   label,
-  used = 0,
+  used,
   total,
   format = formatNumber,
   layout = "block",
 }: CapacityMeterProps) {
-  if (!total) {
+  if (!total || used === undefined) {
     return layout === "inline" ? (
       <span className="text-console-muted">—</span>
     ) : (
       <div className="flex justify-between text-sm">
         <span className="font-medium text-content">{label}</span>
-        <span className="text-console-muted">Not set</span>
+        <span className="text-console-muted">{total ? "No reading yet" : "Not set"}</span>
       </div>
     );
   }

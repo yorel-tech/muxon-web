@@ -21,6 +21,8 @@ export type Column<T> = {
   sortable?: boolean;
   /** Value to sort by when it differs from `row[key]`. */
   sortValue?: (row: T) => string | number;
+  /** Starts hidden. The user can turn it on in the Columns menu. */
+  hiddenByDefault?: boolean;
 };
 
 /** Quick filter shown as a tab with a count above the rows. */
@@ -153,7 +155,9 @@ function TableComponent(
   );
   const [localQuery, setLocalQuery] = useState(filterQuery);
   const [segmentId, setSegmentId] = useState(segments?.[0]?.id);
-  const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(new Set());
+  const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(
+    () => new Set(columns.filter((column) => column.hiddenByDefault).map((column) => column.key))
+  );
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
   const selectAllRef = useRef<HTMLInputElement>(null);

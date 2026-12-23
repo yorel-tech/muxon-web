@@ -13,6 +13,29 @@ export interface DatacenterCapacity {
   usedStorageGb?: number;
 }
 
+/** Latest reading from the hypervisors. Totals are what the online nodes report. */
+export interface DatacenterUsage {
+  totalCpus?: number;
+  usedCpus?: number;
+  cpuUsedPercent?: number;
+  totalMemoryGb?: number;
+  usedMemoryGb?: number;
+  memoryUsedPercent?: number;
+  totalStorageGb?: number;
+  usedStorageGb?: number;
+  storageUsedPercent?: number;
+  measuredAt?: string;
+}
+
+export type DatacenterHealthStatus = "HEALTHY" | "DEGRADED" | "DOWN" | "MAINTENANCE" | "UNKNOWN";
+
+export interface DatacenterHealth {
+  status?: DatacenterHealthStatus;
+  nodeCount?: number;
+  readyNodeCount?: number;
+  lastSeenAt?: string;
+}
+
 /** Datacenter as returned by `/api/v1/datacenters` and `/api/v1/datacenters/{id}`. */
 export interface DatacenterDetail {
   id: string;
@@ -21,6 +44,9 @@ export interface DatacenterDetail {
   createdAt?: string;
   updatedAt?: string;
   capacity?: DatacenterCapacity;
+  /** Absent until the backend has read the provider. */
+  usage?: DatacenterUsage;
+  health?: DatacenterHealth;
   settings?: {
     providerType?: string;
     vmClasses?: string[];
