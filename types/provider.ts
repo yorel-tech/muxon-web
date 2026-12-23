@@ -8,21 +8,23 @@ export interface Link {
   reason?: string;
 }
 
+export type ProviderStatus = "ACTIVE" | "INACTIVE" | "ERROR" | "CONNECTING" | "DISCONNECTED";
+
+/** Provider as returned by `/api/v1/providers` and `/api/v1/providers/{id}`. */
 export interface Provider extends Record<string, any> {
   id: string;
   name: string;
-  type: "proxmox" | "libvirt";
-  status: "online" | "offline" | "degraded";
-  nodes?: number;
-  vms?: number;
-  region?: string;
+  type: string;
+  status: ProviderStatus;
   endpoint?: string;
-  lastSync?: string;
   description?: string;
+  createdAt?: string;
+  updatedAt?: string;
   capabilities?: {
-    vmLifecycle: boolean;
-    snapshots: boolean;
-    backups: boolean;
+    supportedCpuTypes?: string[];
+    supportedStorageClasses?: string[];
+    supportedNetworkTypes?: string[];
+    supportedOsTypes?: string[];
   };
   _links: Link[]; // HATEOAS links array
 }
@@ -31,37 +33,23 @@ export interface Provider extends Record<string, any> {
 export interface NodeCluster extends Record<string, any> {
   id: string;
   name: string;
-  providerId: string;
-  status: "online" | "offline" | "degraded";
-  nodes?: number;
-  vms?: number;
+  providerId?: string;
   description?: string;
-  _links: Link[];
 }
 
 export interface Node extends Record<string, any> {
   id: string;
   name: string;
-  clusterId?: string;
-  providerId: string;
-  status: "online" | "offline" | "maintenance";
-  cpu?: {
-    cores: number;
-    usage: number;
+  cluster?: { id: string; name?: string };
+  provider?: { id: string; name?: string };
+  role?: string;
+  status?: "UNKNOWN" | "READY" | "DOWN" | "MAINTENANCE";
+  resources?: {
+    cpu?: { total?: number; available?: number };
+    memory?: { totalMb?: number; availableMb?: number };
+    storage?: { totalGb?: number; availableGb?: number };
   };
-  memory?: {
-    total: number;
-    used: number;
-    available: number;
-  };
-  storage?: {
-    total: number;
-    used: number;
-    available: number;
-  };
-  vms?: number;
-  description?: string;
-  _links: Link[];
+  lastSeenAt?: string;
 }
 
 // Breadcrumb navigation interface

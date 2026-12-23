@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { Table, Column } from "@/components/ui/organisms/table";
 import { ContentPageHeader } from "@/components/ui/organisms/content-page-header";
 import { DataRegion } from "@/components/ui/organisms/data-region";
+import { LoadError } from "@/components/ui/molecules/load-error";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Button } from "@/components/ui/atoms/button";
 import { Input } from "@/components/ui/atoms/input";
@@ -23,6 +25,8 @@ import { DynamicContextMenu } from "@/components/DynamicContextMenu";
 import { ActionButton } from "@/components/ActionButton";
 import { fetchProvidersWithLinks, executeLinkAction, apiGet, apiPost } from "@/lib/api";
 import { usePermissions } from "@/hooks/usePermissions";
+import { providerStatusDisplay } from "@/lib/provider-status";
+import { providerTypeLabel } from "@/lib/provider-type";
 import { Provider } from "@/types/provider";
 
 function ProviderQuickActions({
@@ -68,8 +72,10 @@ function ProviderQuickActions({
 }
 
 export default function ProvidersPage() {
+  const router = useRouter();
   const [providers, setProviders] = useState<Provider[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   // Wizard state (add + edit)
@@ -104,11 +110,14 @@ export default function ProvidersPage() {
 
   const fetchProviders = async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const providersList = await fetchProvidersWithLinks();
       setProviders(providersList);
     } catch (error) {
       console.error("Error fetching providers:", error);
+      setProviders([]);
+      setLoadError(error instanceof Error ? error.message : "Unknown error");
     } finally {
       setIsLoading(false);
     }
@@ -173,30 +182,6 @@ export default function ProvidersPage() {
       alert(`Failed to ${action}: ${error instanceof Error ? error.message : "Unknown error"}`);
     } finally {
       setActionLoading(null);
-    }
-  };
-
-  const getStatusBadgeVariant = (status: Provider["status"]) => {
-    switch (status) {
-      case "online":
-        return "success";
-      case "offline":
-        return "error";
-      case "degraded":
-        return "warning";
-      default:
-        return "default";
-    }
-  };
-
-  const getTypeLabel = (type: Provider["type"]) => {
-    switch (type) {
-      case "proxmox":
-        return "Proxmox";
-      case "libvirt":
-        return "Libvirt";
-      default:
-        return type;
     }
   };
 
@@ -383,27 +368,17 @@ export default function ProvidersPage() {
     {
       key: "type",
       header: "Type",
-      cell: (row: Provider) => <Badge variant="info">{getTypeLabel(row.type)}</Badge>,
+      cell: (row: Provider) => <Badge variant="info">{providerTypeLabel(row.type)}</Badge>,
       sortable: true,
     },
     {
       key: "status",
       header: "Status",
       cell: (row: Provider) => (
-        <Badge variant={getStatusBadgeVariant(row.status)}>{row.status}</Badge>
+        <Badge variant={providerStatusDisplay(row.status).variant}>
+          {providerStatusDisplay(row.status).label}
+        </Badge>
       ),
-      sortable: true,
-    },
-    {
-      key: "nodes",
-      header: "Nodes",
-      cell: (row: Provider) => <span className="text-gray-600">{row.nodes ?? "-"}</span>,
-      sortable: true,
-    },
-    {
-      key: "vms",
-      header: "VMs",
-      cell: (row: Provider) => <span className="text-gray-600">{row.vms ?? "-"}</span>,
       sortable: true,
     },
     {
@@ -442,13 +417,15 @@ export default function ProvidersPage() {
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-8 w-8 animate-spin text-console-muted" />
             </div>
+          ) : loadError ? (
+            <LoadError what="providers" message={loadError} onRetry={fetchProviders} />
           ) : (
             <Table
               itemLabel="providers"
               columns={columns}
               data={providers}
               emptyMessage="No providers configured"
-              onRowClick={(row) => handleAction("viewDetails", row)}
+              onRowClick={(row) => router.push(`/system/providers/${row.id}`)}
               overflowVisibleColumnKeys={["actions", "quickActions"]}
             />
           )}

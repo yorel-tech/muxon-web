@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader } from "@/components/ui/atoms/card";
 import { Button } from "@/components/ui/atoms/button";
 import { Input } from "@/components/ui/atoms/input";
+import { LoadError } from "@/components/ui/molecules/load-error";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Table, Column } from "@/components/ui/organisms/table";
 import { Dropdown, DropdownOption } from "@/components/ui/molecules/dropdown";
@@ -113,6 +114,21 @@ interface ResourceLimits {
   maxVms?: number;
   maxVolumes?: number;
   maxLoadBalancers?: number;
+}
+
+/** Sum of a limit over all grants, or null when any grant leaves it unlimited. */
+function totalGrantLimit(
+  grants: TenantDatacenterGrant[] | undefined,
+  key: keyof ResourceLimits
+): number | null {
+  if (!grants?.length) return null;
+  let total = 0;
+  for (const grant of grants) {
+    const limit = grant.limits?.[key];
+    if (limit == null) return null;
+    total += limit;
+  }
+  return total;
 }
 
 /** DatacenterSettings override on grant (optional fields) */
@@ -300,6 +316,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
   const [grants, setGrants] = useState<TenantDatacenterGrantList | null>(null);
   const [settings, setSettings] = useState<TenantSettings | null>(null);
   const [userList, setUserList] = useState<UserListResponse | null>(null);
+  const [vmCount, setVmCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -361,7 +378,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
       const data = await apiGet(`/api/v1/tenants/${id}/datacenters?perPage=100`);
       setGrants(data as TenantDatacenterGrantList);
     } catch {
-      setGrants({ items: [], total: 0 });
+      setGrants(null);
     }
   };
 
@@ -379,7 +396,16 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
       const data = await apiGet(`/api/v1/tenants/${id}/users?perPage=100`);
       setUserList(data as UserListResponse);
     } catch {
-      setUserList({ items: [], total: 0 });
+      setUserList(null);
+    }
+  };
+
+  const fetchVmCount = async () => {
+    try {
+      const data = await apiGet<{ vmCount?: number }>(`/api/v1/tenants/${id}/overview`);
+      setVmCount(data?.vmCount ?? null);
+    } catch {
+      setVmCount(null);
     }
   };
 
@@ -395,6 +421,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
           fetchGrants().then(() => {}),
           fetchSettings().then(() => {}),
           fetchUsers().then(() => {}),
+          fetchVmCount(),
         ]);
       } catch (e) {
         if (!cancelled) {
@@ -931,18 +958,17 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
     },
   ];
 
-  const usersTotal = userList?.total ?? userList?.items?.length ?? 0;
-  const grantsTotal = grants?.total ?? grants?.items?.length ?? 0;
-  const limits = settings?.idp ? undefined : (grants?.items?.[0]?.limits ?? {}); // first grant limits for overview
-  const vmsUsed = 0; // placeholder until we have tenant VM count API
-  const vcpusUsed = 0;
-  const memoryUsedGb = 0;
-  const storageUsedGb = 0;
-  const vmsLimit = limits?.maxVms ?? 0;
-  const vcpusLimit = limits?.maxCpus ?? 0;
-  const memoryLimitGb = limits?.maxMemoryGb ?? 0;
-  const storageLimitGb = limits?.maxStorageGb ?? 0;
-  const quotaPct = vmsLimit > 0 ? Math.min(100, Math.round((vmsUsed / vmsLimit) * 100)) : 0;
+  const usersTotal = userList?.total ?? userList?.items?.length;
+  const grantsTotal = grants?.total ?? grants?.items?.length;
+  const vmsLimit = totalGrantLimit(grants?.items, "maxVms");
+  const vmQuotaPct =
+    vmCount !== null && vmsLimit ? Math.min(100, Math.round((vmCount / vmsLimit) * 100)) : null;
+  // The API reports no vCPU, memory or storage usage per tenant, so only the limits are shown.
+  const resourceLimits = [
+    { label: "vCPUs", limit: totalGrantLimit(grants?.items, "maxCpus") },
+    { label: "Memory (GB)", limit: totalGrantLimit(grants?.items, "maxMemoryGb") },
+    { label: "Storage (GB)", limit: totalGrantLimit(grants?.items, "maxStorageGb") },
+  ].filter((row) => row.limit !== null);
 
   if (loading) {
     return (
@@ -1036,7 +1062,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                         </div>
                         <div>
                           <p className="text-sm text-gray-500">Users</p>
-                          <p className="text-xl font-bold text-gray-900">{usersTotal}</p>
+                          <p className="text-xl font-bold text-gray-900">{usersTotal ?? "—"}</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-3 p-3 rounded-lg bg-gray-50">
@@ -1045,7 +1071,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                         </div>
                         <div>
                           <p className="text-sm text-gray-500">Datacenters</p>
-                          <p className="text-xl font-bold text-gray-900">{grantsTotal}</p>
+                          <p className="text-xl font-bold text-gray-900">{grantsTotal ?? "—"}</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-3 p-3 rounded-lg bg-gray-50">
@@ -1054,7 +1080,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                         </div>
                         <div>
                           <p className="text-sm text-gray-500">VMs</p>
-                          <p className="text-xl font-bold text-gray-900">{vmsUsed}</p>
+                          <p className="text-xl font-bold text-gray-900">{vmCount ?? "—"}</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-3 p-3 rounded-lg bg-gray-50">
@@ -1062,88 +1088,37 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                           <BarChart3 className="h-5 w-5 text-warning-600" />
                         </div>
                         <div>
-                          <p className="text-sm text-gray-500">Quota usage</p>
+                          <p className="text-sm text-gray-500">VM quota used</p>
                           <p className="text-xl font-bold text-gray-900">
-                            {vmsLimit > 0 ? `${quotaPct}%` : "—"}
+                            {vmQuotaPct !== null ? `${vmQuotaPct}%` : "—"}
                           </p>
                         </div>
                       </div>
                     </div>
-                    {(vmsLimit > 0 ||
-                      vcpusLimit > 0 ||
-                      memoryLimitGb > 0 ||
-                      storageLimitGb > 0) && (
+                    {(vmQuotaPct !== null || resourceLimits.length > 0) && (
                       <div className="mt-4 space-y-3 pt-4 border-t border-gray-100">
-                        {vmsLimit > 0 && (
+                        {vmQuotaPct !== null && (
                           <div>
                             <div className="flex justify-between text-sm mb-1">
                               <span className="font-medium text-gray-700">VMs</span>
                               <span className="text-gray-500">
-                                {vmsUsed} / {vmsLimit}
+                                {vmCount} / {vmsLimit}
                               </span>
                             </div>
                             <div className="w-full bg-gray-200 rounded-full h-2">
                               <div
                                 className="bg-primary-600 h-2 rounded-full"
-                                style={{ width: `${quotaPct}%` }}
+                                style={{ width: `${vmQuotaPct}%` }}
                               />
                             </div>
                           </div>
                         )}
-                        {vcpusLimit > 0 && (
-                          <div>
-                            <div className="flex justify-between text-sm mb-1">
-                              <span className="font-medium text-gray-700">vCPUs</span>
-                              <span className="text-gray-500">
-                                {vcpusUsed} / {vcpusLimit}
-                              </span>
-                            </div>
-                            <div className="w-full bg-gray-200 rounded-full h-2">
-                              <div
-                                className="bg-info-600 h-2 rounded-full"
-                                style={{
-                                  width: `${vcpusLimit ? Math.min(100, Math.round((vcpusUsed / vcpusLimit) * 100)) : 0}%`,
-                                }}
-                              />
-                            </div>
+                        {resourceLimits.map(({ label, limit }) => (
+                          <div key={label} className="flex justify-between text-sm">
+                            <span className="font-medium text-gray-700">{label}</span>
+                            <span className="text-gray-500">Limit {limit}</span>
                           </div>
-                        )}
-                        {memoryLimitGb > 0 && (
-                          <div>
-                            <div className="flex justify-between text-sm mb-1">
-                              <span className="font-medium text-gray-700">Memory (GB)</span>
-                              <span className="text-gray-500">
-                                {memoryUsedGb} / {memoryLimitGb}
-                              </span>
-                            </div>
-                            <div className="w-full bg-gray-200 rounded-full h-2">
-                              <div
-                                className="bg-success-600 h-2 rounded-full"
-                                style={{
-                                  width: `${memoryLimitGb ? Math.min(100, Math.round((memoryUsedGb / memoryLimitGb) * 100)) : 0}%`,
-                                }}
-                              />
-                            </div>
-                          </div>
-                        )}
-                        {storageLimitGb > 0 && (
-                          <div>
-                            <div className="flex justify-between text-sm mb-1">
-                              <span className="font-medium text-gray-700">Storage (GB)</span>
-                              <span className="text-gray-500">
-                                {storageUsedGb} / {storageLimitGb}
-                              </span>
-                            </div>
-                            <div className="w-full bg-gray-200 rounded-full h-2">
-                              <div
-                                className="bg-warning-600 h-2 rounded-full"
-                                style={{
-                                  width: `${storageLimitGb ? Math.min(100, Math.round((storageUsedGb / storageLimitGb) * 100)) : 0}%`,
-                                }}
-                              />
-                            </div>
-                          </div>
-                        )}
+                        ))}
                       </div>
                     )}
                   </CardContent>
@@ -1214,12 +1189,16 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                     </Button>
                   </CardHeader>
                   <CardContent className="p-0">
-                    <Table
-                      columns={grantColumns}
-                      data={grants?.items ?? []}
-                      emptyMessage="No datacenters assigned to this tenant."
-                      overflowVisibleColumnKeys={["actions"]}
-                    />
+                    {grants ? (
+                      <Table
+                        columns={grantColumns}
+                        data={grants.items ?? []}
+                        emptyMessage="No datacenters assigned to this tenant."
+                        overflowVisibleColumnKeys={["actions"]}
+                      />
+                    ) : (
+                      <LoadError what="this tenant's datacenters" onRetry={fetchGrants} />
+                    )}
                   </CardContent>
                 </Card>
               ),
@@ -1288,7 +1267,9 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                     </Button>
                   </CardHeader>
                   <CardContent className="pt-2">
-                    {!userList?.items?.length ? (
+                    {!userList ? (
+                      <LoadError what="this tenant's users" onRetry={fetchUsers} />
+                    ) : !userList.items?.length ? (
                       <p className="text-sm text-gray-500 py-4">No users in this tenant.</p>
                     ) : (
                       <ul className="divide-y divide-gray-100">

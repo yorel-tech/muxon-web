@@ -4,19 +4,13 @@ import { useState, useEffect } from "react";
 import { Table, Column } from "@/components/ui/organisms/table";
 import { ContentPageHeader } from "@/components/ui/organisms/content-page-header";
 import { DataRegion } from "@/components/ui/organisms/data-region";
+import { LoadError } from "@/components/ui/molecules/load-error";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Dropdown, DropdownOption } from "@/components/ui/molecules/dropdown";
 import { Plus, Edit, Trash2, Eye, RefreshCw, Ban, Loader2 } from "lucide-react";
 import { RowActionsTrigger } from "@/components/DynamicContextMenu";
 import { apiGet, apiPost, apiPut, apiDelete } from "@/lib/api";
-
-interface IdpServer {
-  id: string;
-  name: string;
-  protocol?: string;
-  enabled: boolean;
-  isSystem: boolean;
-}
+import { fetchConfiguredIdp, type IdpServer } from "@/lib/idp";
 
 interface IdpUser {
   sub: string;
@@ -26,13 +20,12 @@ interface IdpUser {
   name?: string;
 }
 
-const DEFAULT_IDP_ID = "62083d54-cb8c-521f-9374-65e9f21c8991";
-
 export default function IdpsPage() {
   const [idpServers, setIdpServers] = useState<IdpServer[]>([]);
   const [users, setUsers] = useState<IdpUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedIdp, setSelectedIdp] = useState<string>(DEFAULT_IDP_ID);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [usersError, setUsersError] = useState<string | null>(null);
 
   // Fetch IDP servers and users on mount
   useEffect(() => {
@@ -41,31 +34,21 @@ export default function IdpsPage() {
 
   const fetchIdpData = async () => {
     setIsLoading(true);
+    setLoadError(null);
+    setUsersError(null);
     try {
-      // Fetch IDP settings to get the configured IDP (same logic as page.tsx)
-      const idpData = await apiGet("/api/v1/system-settings/idp");
-      if (idpData && idpData.name) {
-        // Create IDP server entry from the configured IDP
-        const idpServer: IdpServer = {
-          id: DEFAULT_IDP_ID,
-          name: idpData.name,
-          protocol: idpData.type || "OIDC",
-          enabled: idpData.enabled || false,
-          isSystem: true,
-        };
-        setIdpServers([idpServer]);
-        setSelectedIdp(DEFAULT_IDP_ID);
-
-        // Fetch IDP users for the configured IDP
-        await fetchIdpUsers(DEFAULT_IDP_ID);
+      const idp = await fetchConfiguredIdp();
+      setIdpServers(idp ? [idp] : []);
+      if (idp) {
+        await fetchIdpUsers(idp.id);
       } else {
-        setIdpServers([]);
         setUsers([]);
       }
     } catch (error) {
       console.error("Error fetching IDP data:", error);
       setIdpServers([]);
       setUsers([]);
+      setLoadError(error instanceof Error ? error.message : "Unknown error");
     } finally {
       setIsLoading(false);
     }
@@ -88,6 +71,7 @@ export default function IdpsPage() {
       setUsers(mappedUsers);
     } catch (error) {
       console.error("Error fetching IDP users:", error);
+      setUsersError(error instanceof Error ? error.message : "Unknown error");
       setUsers([]);
     }
   };
@@ -260,6 +244,8 @@ export default function IdpsPage() {
               <div className="flex items-center justify-center py-12">
                 <Loader2 className="h-8 w-8 animate-spin text-console-muted" />
               </div>
+            ) : loadError ? (
+              <LoadError what="identity providers" message={loadError} onRetry={fetchIdpData} />
             ) : (
               <Table
                 itemLabel="identity providers"
@@ -280,6 +266,12 @@ export default function IdpsPage() {
               <div className="flex items-center justify-center py-12">
                 <Loader2 className="h-8 w-8 animate-spin text-console-muted" />
               </div>
+            ) : loadError || usersError ? (
+              <LoadError
+                what="identity provider users"
+                message={loadError ?? usersError}
+                onRetry={fetchIdpData}
+              />
             ) : (
               <Table columns={userColumns} data={users} emptyMessage="No users found" />
             )}

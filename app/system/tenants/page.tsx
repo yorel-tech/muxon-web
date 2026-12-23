@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Table, Column } from "@/components/ui/organisms/table";
 import { ContentPageHeader } from "@/components/ui/organisms/content-page-header";
 import { DataRegion } from "@/components/ui/organisms/data-region";
+import { LoadError } from "@/components/ui/molecules/load-error";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Dropdown, DropdownOption } from "@/components/ui/molecules/dropdown";
 import { Button } from "@/components/ui/atoms/button";
@@ -31,22 +32,9 @@ export interface Tenant extends Record<string, any> {
   id: string;
   name: string;
   displayName?: string;
-  slug?: string;
-  status: "active" | "inactive" | "suspended" | "pending";
-  users: number;
-  datacenters: number;
-  vms: number;
-  createdAt: string;
+  status: "active" | "inactive" | "suspended";
+  createdAt?: string;
   _links?: Link[];
-  settings: {
-    idpId?: string;
-    quotas: {
-      vms: number;
-      vcpus: number;
-      memory: number;
-      storage: number;
-    };
-  };
   [key: string]: any;
 }
 
@@ -63,6 +51,7 @@ export default function TenantsPage() {
   const router = useRouter();
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Add tenant wizard state
   const [isWizardOpen, setIsWizardOpen] = useState(false);
@@ -85,117 +74,16 @@ export default function TenantsPage() {
 
   const fetchTenants = async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
-      const data = await apiGet("/api/v1/tenants");
+      const data = await apiGet("/api/v1/tenants?perPage=200");
       const tenantsList = Array.isArray(data) ? data : data?.items || [];
 
-      // If API fails or returns empty, use mock data for testing
-      if (tenantsList.length === 0) {
-        setTenants([
-          {
-            id: "1",
-            name: "Acme Corporation",
-            slug: "acme-corp",
-            status: "active",
-            users: 12,
-            datacenters: 2,
-            vms: 15,
-            createdAt: "2024-01-15T10:00:00Z",
-            settings: {
-              idpId: "idp-1",
-              quotas: {
-                vms: 50,
-                vcpus: 200,
-                memory: 512,
-                storage: 2048,
-              },
-            },
-          },
-          {
-            id: "2",
-            name: "TechStart Inc",
-            slug: "techstart",
-            status: "active",
-            users: 5,
-            datacenters: 1,
-            vms: 8,
-            createdAt: "2024-02-01T14:30:00Z",
-            settings: {
-              idpId: "idp-1",
-              quotas: {
-                vms: 25,
-                vcpus: 100,
-                memory: 256,
-                storage: 1024,
-              },
-            },
-          },
-          {
-            id: "3",
-            name: "Globex Industries",
-            slug: "globex",
-            status: "active",
-            users: 23,
-            datacenters: 3,
-            vms: 42,
-            createdAt: "2023-11-20T09:15:00Z",
-            settings: {
-              idpId: "idp-2",
-              quotas: {
-                vms: 100,
-                vcpus: 500,
-                memory: 1024,
-                storage: 4096,
-              },
-            },
-          },
-          {
-            id: "4",
-            name: "Startup Labs",
-            slug: "startup-labs",
-            status: "pending",
-            users: 3,
-            datacenters: 0,
-            vms: 0,
-            createdAt: "2024-01-28T16:45:00Z",
-            settings: {
-              idpId: "idp-1",
-              quotas: {
-                vms: 10,
-                vcpus: 40,
-                memory: 128,
-                storage: 512,
-              },
-            },
-          },
-        ]);
-      } else {
-        setTenants(tenantsList.map((t: any) => ({ ...t, _links: normalizeEntityLinks(t) })));
-      }
+      setTenants(tenantsList.map((t: any) => ({ ...t, _links: normalizeEntityLinks(t) })));
     } catch (error) {
       console.error("Error fetching tenants:", error);
-      // Use mock data even on error for testing
-      setTenants([
-        {
-          id: "1",
-          name: "Acme Corporation",
-          slug: "acme-corp",
-          status: "active",
-          users: 12,
-          datacenters: 2,
-          vms: 15,
-          createdAt: "2024-01-15T10:00:00Z",
-          settings: {
-            idpId: "idp-1",
-            quotas: {
-              vms: 50,
-              vcpus: 200,
-              memory: 512,
-              storage: 2048,
-            },
-          },
-        },
-      ]);
+      setTenants([]);
+      setLoadError(error instanceof Error ? error.message : "Unknown error");
     } finally {
       setIsLoading(false);
     }
@@ -330,14 +218,13 @@ export default function TenantsPage() {
         return "warning";
       case "inactive":
         return "default";
-      case "pending":
-        return "info";
       default:
         return "default";
     }
   };
 
-  const formatDate = (dateString: string) => {
+  const formatDate = (dateString?: string) => {
+    if (!dateString) return "—";
     const date = new Date(dateString);
     return date.toLocaleDateString("en-US", {
       year: "numeric",
@@ -371,29 +258,17 @@ export default function TenantsPage() {
       sortable: true,
     },
     {
-      key: "users",
-      header: "Users",
-      cell: (row: Tenant) => <span className="text-gray-600">{row.users}</span>,
-      sortable: true,
-    },
-    {
-      key: "datacenters",
-      header: "DCs",
-      cell: (row: Tenant) => <span className="text-gray-600">{row.datacenters}</span>,
-      sortable: true,
-    },
-    {
-      key: "vms",
-      header: "VMs",
-      cell: (row: Tenant) => <span className="text-gray-600">{row.vms}</span>,
-      sortable: true,
-    },
-    {
       key: "status",
       header: "Status",
       cell: (row: Tenant) => (
         <Badge variant={getStatusBadgeVariant(row.status)}>{row.status}</Badge>
       ),
+      sortable: true,
+    },
+    {
+      key: "createdAt",
+      header: "Created",
+      cell: (row: Tenant) => <span className="text-gray-600">{formatDate(row.createdAt)}</span>,
       sortable: true,
     },
   ];
@@ -420,6 +295,8 @@ export default function TenantsPage() {
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-8 w-8 animate-spin text-console-muted" />
             </div>
+          ) : loadError ? (
+            <LoadError what="tenants" message={loadError} onRetry={fetchTenants} />
           ) : (
             <Table
               itemLabel="tenants"
