@@ -1,0 +1,9 @@
+.git
+.github
+.next
+.env
+.env*.local
+node_modules
+screenshots
+*.png
+!public/**
