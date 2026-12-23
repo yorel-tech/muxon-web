@@ -30,7 +30,7 @@ export const generateDefaultLinks = (provider: Partial<Provider>): Link[] => {
     },
     {
       rel: "testConnection",
-      href: `/api/v1/providers/${provider.id}/test-connection`,
+      href: `/api/v1/providers/${provider.id}/test`,
       method: "POST",
       title: "Test Connection",
       enabled: true,
