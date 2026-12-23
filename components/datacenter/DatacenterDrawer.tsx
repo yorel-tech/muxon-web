@@ -2,13 +2,14 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { Loader2, Maximize2 } from "lucide-react";
+import { HealthBadge, formatNodes } from "@/components/datacenter/HealthBadge";
 import { DetailRow, formatDetailDate } from "@/components/entity-detail/DetailRow";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Button } from "@/components/ui/atoms/button";
 import { CapacityMeter } from "@/components/ui/molecules/capacity-meter";
 import { Drawer } from "@/components/ui/organisms/drawer";
 import { apiGet } from "@/lib/api";
-import { formatGb } from "@/lib/capacity";
+import { formatGb, measuredCapacity } from "@/lib/capacity";
 import { providerTypeLabel } from "@/lib/provider-type";
 import type { DatacenterDetail } from "@/types/datacenter";
 
@@ -55,7 +56,7 @@ export function DatacenterDrawer({ id, onClose }: { id: string; onClose: () => v
   // The drawer and the full page share a URL, so only a document load leaves the drawer.
   const openFullPage = () => window.location.assign(`/system/datacenters/${id}`);
 
-  const capacity = datacenter?.capacity;
+  const capacity = datacenter && measuredCapacity(datacenter);
   const settings = datacenter?.settings;
 
   return (
@@ -64,6 +65,7 @@ export function DatacenterDrawer({ id, onClose }: { id: string; onClose: () => v
       subtitle={
         datacenter && (
           <span className="flex flex-wrap items-center gap-2">
+            <HealthBadge health={datacenter.health} />
             {settings?.providerType && (
               <Badge variant="info">{providerTypeLabel(settings.providerType)}</Badge>
             )}
@@ -128,6 +130,8 @@ export function DatacenterDrawer({ id, onClose }: { id: string; onClose: () => v
               label="Node cluster"
               value={datacenter.nodeCluster?.name ?? datacenter.nodeCluster?.id}
             />
+            <DetailRow label="Nodes ready" value={formatNodes(datacenter.health)} />
+            <DetailRow label="Usage read" value={formatDetailDate(datacenter.usage?.measuredAt)} />
             <DetailRow label="Fabric networks" value={datacenter.fabricNetworkCount} />
             <DetailRow label="Public IP pools" value={datacenter.publicIpPoolCount} />
             <DetailRow label="Created" value={formatDetailDate(datacenter.createdAt)} />
