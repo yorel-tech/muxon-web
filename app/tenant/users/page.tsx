@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Table, Column } from "@/components/ui/organisms/table";
 import { ContentPageHeader } from "@/components/ui/organisms/content-page-header";
+import { LoadError } from "@/components/ui/molecules/load-error";
 import { DataRegion } from "@/components/ui/organisms/data-region";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Loader2 } from "lucide-react";
@@ -21,30 +22,32 @@ interface TenantUserRow {
 export default function TenantUsersPage() {
   const [users, setUsers] = useState<TenantUserRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const current = await apiGet<{ id?: string }>("/api/v1/tenants/current");
+      const tenantId = (current as { id?: string })?.id;
+      if (tenantId) {
+        const data = await apiGet<{ items?: TenantUserRow[] }>(`/api/v1/tenants/${tenantId}/users`);
+        const list = Array.isArray(data) ? data : (data?.items ?? []);
+        setUsers(list);
+      } else {
+        setUsers([]);
+      }
+    } catch (error) {
+      setUsers([]);
+      setLoadError(error instanceof Error ? error.message : "Unknown error");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    const load = async () => {
-      setLoading(true);
-      try {
-        const current = await apiGet<{ id?: string }>("/api/v1/tenants/current").catch(() => ({}));
-        const tenantId = (current as { id?: string })?.id;
-        if (tenantId) {
-          const data = await apiGet<{ items?: TenantUserRow[] }>(
-            `/api/v1/tenants/${tenantId}/users`
-          );
-          const list = Array.isArray(data) ? data : (data?.items ?? []);
-          setUsers(list);
-        } else {
-          setUsers([]);
-        }
-      } catch {
-        setUsers([]);
-      } finally {
-        setLoading(false);
-      }
-    };
     load();
-  }, []);
+  }, [load]);
 
   const columns: Column<TenantUserRow>[] = [
     {
@@ -100,6 +103,8 @@ export default function TenantUsersPage() {
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-8 w-8 animate-spin text-console-muted" />
             </div>
+          ) : loadError ? (
+            <LoadError what="users" message={loadError} onRetry={load} />
           ) : (
             <Table
               itemLabel="users"

@@ -63,7 +63,7 @@ interface IdpUser {
 }
 
 interface RoleBindingCreateItem {
-  roleId: string;
+  roleName: string;
   subjectType: "user" | "group" | "service_account";
   subjectId: string;
   scopeType: "system" | "tenant" | "tenant_global";
@@ -133,7 +133,6 @@ export default function SystemDashboardPage() {
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const [isFetchingConfig, setIsFetchingConfig] = useState(false);
   const [isFetchingIdpServers, setIsFetchingIdpServers] = useState(false);
-  const [systemAdminRoleId, setSystemAdminRoleId] = useState<string | null>(null);
   const DEFAULT_IDP_ID = "62083d54-cb8c-521f-9374-65e9f21c8991";
 
   // Datacenter wizard state
@@ -302,8 +301,6 @@ export default function SystemDashboardPage() {
   // Fetch IDP users when system-users wizard is opened
   useEffect(() => {
     if (activeWizard === "system-users" && isBootstrapped) {
-      // Fetch system admin role ID
-      fetchSystemAdminRole();
       // Fetch existing system users to mark them as selected
       fetchExistingSystemUsers();
       // Fetch IDP users for the selected IDP
@@ -470,22 +467,6 @@ export default function SystemDashboardPage() {
     }
   };
 
-  const fetchSystemAdminRole = async () => {
-    try {
-      // Fetch roles to find the system:admin role UUID
-      const data = await apiGet("/api/v1/roles?scopeType=system");
-      const roles = Array.isArray(data) ? data : data?.items || [];
-      const systemAdminRole = roles.find((r: any) => r.name === "system:admin");
-      if (systemAdminRole) {
-        setSystemAdminRoleId(systemAdminRole.id);
-      } else {
-        console.error("System admin role not found");
-      }
-    } catch (error) {
-      console.error("Error fetching system admin role:", error);
-    }
-  };
-
   const toggleUserSelection = (userId: string) => {
     // Prevent deselecting existing system users
     if (existingSystemUserIds.has(userId)) {
@@ -539,11 +520,8 @@ export default function SystemDashboardPage() {
         const newUserIds = Array.from(selectedUserIds).filter(
           (id) => !existingSystemUserIds.has(id)
         );
-        if (!systemAdminRoleId) {
-          throw new Error("System admin role not found. Please refresh the page and try again.");
-        }
         const bindings: RoleBindingCreateItem[] = newUserIds.map((subjectId) => ({
-          roleId: systemAdminRoleId,
+          roleName: "system:admin",
           subjectType: "user",
           subjectId: subjectId,
           scopeType: "system",
