@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/atoms/card";
 import { motion } from "framer-motion";
 import { SlidersHorizontal, Cpu, Database, HardDrive, Activity, Loader2 } from "lucide-react";
+import { LoadError } from "@/components/ui/molecules/load-error";
 import { apiGet } from "@/lib/api";
 
 interface Quotas {
@@ -16,20 +17,25 @@ interface Quotas {
 export default function TenantAdministrationPage() {
   const [quotas, setQuotas] = useState<Quotas>({});
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const data = await apiGet<{ settings?: { quotas?: Quotas } }>("/api/v1/tenants/current");
+      setQuotas(data?.settings?.quotas ?? {});
+    } catch (error) {
+      setQuotas({});
+      setLoadError(error instanceof Error ? error.message : "Unknown error");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        const data = await apiGet<{ settings?: { quotas?: Quotas } }>("/api/v1/tenants/current");
-        setQuotas(data?.settings?.quotas ?? {});
-      } catch {
-        setQuotas({});
-      } finally {
-        setLoading(false);
-      }
-    };
     load();
-  }, []);
+  }, [load]);
 
   if (loading) {
     return (
@@ -37,6 +43,10 @@ export default function TenantAdministrationPage() {
         <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
       </div>
     );
+  }
+
+  if (loadError) {
+    return <LoadError what="your quotas" message={loadError} onRetry={load} />;
   }
 
   return (

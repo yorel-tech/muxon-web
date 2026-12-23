@@ -6,6 +6,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader } from "@/components/ui/atoms/card";
 import { Button } from "@/components/ui/atoms/button";
 import { Input } from "@/components/ui/atoms/input";
+import { AddUsersModal } from "@/components/users/AddUsersModal";
+import { Select } from "@/components/ui/atoms/select";
+import { fetchRoles, type Role } from "@/lib/users";
 import { LoadError } from "@/components/ui/molecules/load-error";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Table, Column } from "@/components/ui/organisms/table";
@@ -90,6 +93,7 @@ interface TenantSettings {
 
 interface TenantUser {
   user_id: string;
+  external_id?: string;
   username?: string;
   email?: string;
   display_name?: string;
@@ -326,6 +330,8 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
   const [userRoleModal, setUserRoleModal] = useState<{ user: TenantUser; newRole: string } | null>(
     null
   );
+  const [tenantRoles, setTenantRoles] = useState<Role[]>([]);
+  const [rolesError, setRolesError] = useState<string | null>(null);
   const [addUserModal, setAddUserModal] = useState(false);
   const [addDatacenterModal, setAddDatacenterModal] = useState(false);
 
@@ -851,6 +857,20 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
     }
   };
 
+  const loadTenantRoles = async () => {
+    setRolesError(null);
+    try {
+      setTenantRoles(await fetchRoles("tenant"));
+    } catch (e) {
+      setRolesError(e instanceof Error ? e.message : "Unknown error");
+    }
+  };
+
+  const openUserRole = (user: TenantUser) => {
+    setUserRoleModal({ user, newRole: user.role_name || "" });
+    loadTenantRoles();
+  };
+
   const handleRemoveUser = async (userId: string) => {
     if (!confirm("Remove this user from the tenant?")) return;
     setActionLoading(`del-${userId}`);
@@ -1295,9 +1315,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                               <Button
                                 variant="secondary"
                                 size="sm"
-                                onClick={() =>
-                                  setUserRoleModal({ user: u, newRole: u.role_name || "" })
-                                }
+                                onClick={() => openUserRole(u)}
                                 disabled={actionLoading !== null}
                               >
                                 Edit role
@@ -1985,11 +2003,21 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
               </p>
               <div className="space-y-2">
                 <label className="block text-sm font-medium text-gray-700">Role</label>
-                <Input
-                  value={userRoleModal.newRole}
-                  onChange={(e) => setUserRoleModal({ ...userRoleModal, newRole: e.target.value })}
-                  placeholder="e.g. tenant:admin"
-                />
+                {rolesError ? (
+                  <LoadError what="roles" message={rolesError} onRetry={loadTenantRoles} />
+                ) : (
+                  <Select
+                    aria-label="Role"
+                    fullWidth
+                    value={userRoleModal.newRole}
+                    onChange={(newRole) => setUserRoleModal({ ...userRoleModal, newRole })}
+                    placeholder="Choose a role"
+                    options={tenantRoles.map((role) => ({
+                      value: role.name,
+                      label: role.description ? `${role.description} (${role.name})` : role.name,
+                    }))}
+                  />
+                )}
               </div>
               <div className="flex justify-end gap-2 mt-6">
                 <Button variant="secondary" onClick={() => setUserRoleModal(null)}>
@@ -2007,43 +2035,14 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
         )}
       </AnimatePresence>
 
-      {/* Add user modal — placeholder: would need RoleBindingBulkCreate + listIdpUsers or picker */}
-      <AnimatePresence>
-        {addUserModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"
-            onClick={() => setAddUserModal(false)}
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="bg-surface rounded-xl border border-panel w-full max-w-md p-6"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-semibold">Add user</h3>
-                <button
-                  onClick={() => setAddUserModal(false)}
-                  className="p-1 rounded hover:bg-gray-100"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-              <p className="text-sm text-gray-500">
-                Add user flow: select from IDP users and assign role. Coming soon.
-              </p>
-              <div className="flex justify-end gap-2 mt-6">
-                <Button variant="secondary" onClick={() => setAddUserModal(false)}>
-                  Close
-                </Button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {addUserModal && (
+        <AddUsersModal
+          scope={{ type: "tenant", tenantId: id }}
+          existingExternalIds={(userList?.items ?? []).flatMap((u) => u.external_id ?? [])}
+          onClose={() => setAddUserModal(false)}
+          onAdded={fetchUsers}
+        />
+      )}
     </div>
   );
 }

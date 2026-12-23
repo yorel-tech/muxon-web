@@ -8,6 +8,7 @@ import { SummaryBand, type SummaryItem } from "@/components/ui/organisms/summary
 import { CapacityMeter } from "@/components/ui/molecules/capacity-meter";
 import { HealthBadge, formatNodes } from "@/components/datacenter/HealthBadge";
 import { ContentPageHeader } from "@/components/ui/organisms/content-page-header";
+import { LoadError } from "@/components/ui/molecules/load-error";
 import { DataRegion } from "@/components/ui/organisms/data-region";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Dropdown, DropdownOption } from "@/components/ui/molecules/dropdown";
@@ -17,6 +18,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Plus, X, Loader2, CheckCircle2, Trash2 } from "lucide-react";
 import { RowActionsTrigger } from "@/components/DynamicContextMenu";
 import { apiGet, apiPost } from "@/lib/api";
+import { useOpenFromQuery } from "@/lib/use-open-from-query";
 import { executeLinkAction } from "@/lib/api";
 import {
   buildRowActionOptions,
@@ -107,6 +109,7 @@ export default function DatacentersPage() {
   const router = useRouter();
   const [datacenters, setDatacenters] = useState<Datacenter[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const handleViewDetails = (row: Datacenter, event: React.MouseEvent) => {
     const href = `/system/datacenters/${row.id}`;
@@ -140,6 +143,7 @@ export default function DatacentersPage() {
 
   const fetchDatacenters = async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const data = await apiGet("/api/v1/datacenters?perPage=200");
       // API returns { total, page, perPage, items: [...] }
@@ -164,6 +168,7 @@ export default function DatacentersPage() {
     } catch (error) {
       console.error("Error fetching datacenters:", error);
       setDatacenters([]);
+      setLoadError(error instanceof Error ? error.message : "Unknown error");
     } finally {
       setIsLoading(false);
     }
@@ -265,6 +270,8 @@ export default function DatacentersPage() {
       setLoadingClusters(false);
     }
   };
+
+  useOpenFromQuery("add", handleOpenWizard);
 
   const handleCloseWizard = () => {
     setIsWizardOpen(false);
@@ -451,6 +458,8 @@ export default function DatacentersPage() {
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-8 w-8 animate-spin text-console-muted" />
             </div>
+          ) : loadError ? (
+            <LoadError what="datacenters" message={loadError} onRetry={fetchDatacenters} />
           ) : (
             <Table
               columns={columns}

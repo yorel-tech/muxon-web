@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Table, Column } from "@/components/ui/organisms/table";
 import { ContentPageHeader } from "@/components/ui/organisms/content-page-header";
+import { LoadError } from "@/components/ui/molecules/load-error";
 import { DataRegion } from "@/components/ui/organisms/data-region";
 import { Loader2 } from "lucide-react";
 import { apiGet } from "@/lib/api";
@@ -47,6 +48,7 @@ export default function TenantDatacentersPage() {
   const { tenantId, loading: tenantLoading, error: tenantError } = useTenantId();
   const [grants, setGrants] = useState<TenantDatacenterGrant[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!tenantId) {
@@ -55,6 +57,7 @@ export default function TenantDatacentersPage() {
       return;
     }
     setLoading(true);
+    setLoadError(null);
     try {
       const data = await apiGet<{ items?: TenantDatacenterGrant[] } | TenantDatacenterGrant[]>(
         `/api/v1/tenants/${tenantId}/datacenters?perPage=100`
@@ -62,8 +65,9 @@ export default function TenantDatacentersPage() {
       const list = Array.isArray(data) ? data : (data?.items ?? []);
       const withAccess = list.filter((g: TenantDatacenterGrant) => g.access !== false);
       setGrants(withAccess);
-    } catch {
+    } catch (error) {
       setGrants([]);
+      setLoadError(error instanceof Error ? error.message : "Unknown error");
     } finally {
       setLoading(false);
     }
@@ -122,6 +126,8 @@ export default function TenantDatacentersPage() {
             <div className="py-12 text-center text-sm text-console-muted">
               No tenant selected. Open the tenant portal from a tenant in the system area.
             </div>
+          ) : loadError ? (
+            <LoadError what="datacenters" message={loadError} onRetry={load} />
           ) : (
             <Table
               itemLabel="datacenters"
