@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { Table, Column } from "@/components/ui/organisms/table";
 import { ContentPageHeader } from "@/components/ui/organisms/content-page-header";
 import { DataRegion } from "@/components/ui/organisms/data-region";
+import { LoadError } from "@/components/ui/molecules/load-error";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Dropdown, DropdownOption } from "@/components/ui/molecules/dropdown";
 import {
@@ -26,7 +27,6 @@ interface SystemUser {
   name: string;
   email: string;
   role: string;
-  status: "active" | "inactive";
   createdAt: string;
 }
 
@@ -51,6 +51,7 @@ interface ApiUser {
 export default function UsersPage() {
   const [users, setUsers] = useState<SystemUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Fetch users on mount
   useEffect(() => {
@@ -59,8 +60,9 @@ export default function UsersPage() {
 
   const fetchUsers = async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
-      const data = await apiGet("/api/v1/system-users");
+      const data = await apiGet("/api/v1/system-users?perPage=200");
       const apiUsersList = Array.isArray(data) ? data : data?.items || [];
 
       // Map API response to SystemUser interface
@@ -69,64 +71,16 @@ export default function UsersPage() {
         name: apiUser.display_name || apiUser.username,
         email: apiUser.email,
         role: apiUser.role_name,
-        status: "active", // Default to active since API doesn't return status
         createdAt: apiUser.user_created_at
           ? new Date(apiUser.user_created_at).toLocaleDateString()
-          : "N/A",
+          : "—",
       }));
 
-      // If API fails or returns empty, use mock data for testing
-      if (mappedUsers.length === 0) {
-        setUsers([
-          {
-            id: "1",
-            name: "Alice Johnson",
-            email: "alice@example.com",
-            role: "System Admin",
-            status: "active",
-            createdAt: "2024-01-15",
-          },
-          {
-            id: "2",
-            name: "Bob Smith",
-            email: "bob@example.com",
-            role: "System Admin",
-            status: "active",
-            createdAt: "2024-01-10",
-          },
-          {
-            id: "3",
-            name: "Charlie Brown",
-            email: "charlie@example.com",
-            role: "System User",
-            status: "inactive",
-            createdAt: "2024-01-05",
-          },
-          {
-            id: "4",
-            name: "Diana Prince",
-            email: "diana@example.com",
-            role: "System User",
-            status: "active",
-            createdAt: "2024-01-03",
-          },
-        ]);
-      } else {
-        setUsers(mappedUsers);
-      }
+      setUsers(mappedUsers);
     } catch (error) {
       console.error("Error fetching users:", error);
-      // Use mock data even on error for testing
-      setUsers([
-        {
-          id: "1",
-          name: "Alice Johnson",
-          email: "alice@example.com",
-          role: "System Admin",
-          status: "active",
-          createdAt: "2024-01-15",
-        },
-      ]);
+      setUsers([]);
+      setLoadError(error instanceof Error ? error.message : "Unknown error");
     } finally {
       setIsLoading(false);
     }
@@ -247,14 +201,6 @@ export default function UsersPage() {
       sortable: true,
     },
     {
-      key: "status",
-      header: "Status",
-      cell: (row: SystemUser) => (
-        <Badge variant={row.status === "active" ? "success" : "default"}>{row.status}</Badge>
-      ),
-      sortable: true,
-    },
-    {
       key: "createdAt",
       header: "Created",
       cell: (row: SystemUser) => (
@@ -283,6 +229,8 @@ export default function UsersPage() {
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-8 w-8 animate-spin text-console-muted" />
             </div>
+          ) : loadError ? (
+            <LoadError what="users" message={loadError} onRetry={fetchUsers} />
           ) : (
             <Table
               itemLabel="users"

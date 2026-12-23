@@ -30,49 +30,42 @@ import { Table, Column } from "@/components/ui/organisms/table";
 import { ContentPageHeader } from "@/components/ui/organisms/content-page-header";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Dropdown, DropdownOption } from "@/components/ui/molecules/dropdown";
-import { apiGet, apiPost, apiPut, apiDelete } from "@/lib/api";
+import { LoadError } from "@/components/ui/molecules/load-error";
+import { apiPost, apiPut, apiDelete } from "@/lib/api";
+import { fetchConfiguredIdp, type IdpServer } from "@/lib/idp";
+import {
+  changedSettings,
+  fetchSystemSettings,
+  saveSystemSettings,
+  type SettingsSection,
+  type SystemSettings,
+} from "@/lib/system-settings";
 import { useProductInfo } from "@/lib/product-info-context";
 import { MUXON_UI_THEME_KEY } from "@/lib/edition-theme";
 
-interface IdpServer {
-  id: string;
-  name: string;
-  protocol?: string;
-  enabled: boolean;
-  isSystem: boolean;
+const LOCALES = [
+  { value: "en-US", label: "English" },
+  { value: "es-ES", label: "Español" },
+  { value: "fr-FR", label: "Français" },
+  { value: "de-DE", label: "Deutsch" },
+];
+
+const TIMEZONES = [
+  "UTC",
+  "America/New_York",
+  "America/Los_Angeles",
+  "Europe/London",
+  "Asia/Kolkata",
+].map((value) => ({ value, label: value.replace("_", " ") }));
+
+/** Keeps the saved value selectable even when it is not one of the usual choices. */
+function withCurrent(options: { value: string; label: string }[], current?: string) {
+  if (!current || options.some((o) => o.value === current)) return options;
+  return [{ value: current, label: current }, ...options];
 }
 
-interface Settings {
-  // General
-  siteName: string;
-  siteUrl: string;
-  language: string;
-  timezone: string;
-  dateFormat: string;
-  timeFormat: string;
-
-  // Security
-  sessionTimeout: string;
-  mfaEnabled: boolean;
-  passwordMinLength: string;
-  passwordRequireUppercase: boolean;
-  passwordRequireLowercase: boolean;
-  passwordRequireNumbers: boolean;
-  passwordRequireSpecialChars: boolean;
-
-  // Notifications
-  emailEnabled: boolean;
-  emailSmtpHost: string;
-  emailSmtpPort: string;
-  emailSmtpUser: string;
-  emailSmtpFrom: string;
-  slackEnabled: boolean;
-  slackWebhook: string;
-
-  // Appearance
-  theme: "light" | "dark";
-  primaryColor: string;
-  accentColor: string;
+function toNumber(value: string): number | undefined {
+  return value === "" ? undefined : Number(value);
 }
 
 export default function SystemSettingsPage() {
@@ -87,97 +80,83 @@ export default function SystemSettingsPage() {
   // IDP Settings State
   const [idpServers, setIdpServers] = useState<IdpServer[]>([]);
   const [isIdpLoading, setIsIdpLoading] = useState(true);
+  const [idpError, setIdpError] = useState<string | null>(null);
 
-  // Fetch IDP settings on mount
+  const [saved, setSaved] = useState<SystemSettings | null>(null);
+  const [settings, setSettings] = useState<SystemSettings | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  /** Kept in this browser, not in the system settings. */
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+
   useEffect(() => {
+    loadSettings();
     fetchIdpSettings();
   }, []);
 
   useEffect(() => {
     if (productInfoLoading) return;
     if (!isEnterprise) {
-      setSettings((s) => (s.theme !== "light" ? { ...s, theme: "light" } : s));
+      setTheme("light");
       return;
     }
     const pref = localStorage.getItem(MUXON_UI_THEME_KEY);
     if (pref === "dark" || pref === "light") {
-      setSettings((s) => ({ ...s, theme: pref }));
+      setTheme(pref);
     }
   }, [isEnterprise, productInfoLoading]);
 
   const fetchIdpSettings = async () => {
     setIsIdpLoading(true);
+    setIdpError(null);
     try {
-      const idpData = await apiGet("/api/v1/system-settings/idp");
-      const idpList = Array.isArray(idpData) ? idpData : idpData?.items || [];
-
-      if (idpList.length === 0) {
-        setIdpServers([
-          {
-            id: "1",
-            name: "Keycloak",
-            protocol: "OIDC",
-            enabled: true,
-            isSystem: true,
-          },
-        ]);
-      } else {
-        setIdpServers(idpList);
-      }
+      const idp = await fetchConfiguredIdp();
+      setIdpServers(idp ? [idp] : []);
     } catch (error) {
       console.error("Error fetching IDP settings:", error);
-      setIdpServers([
-        {
-          id: "1",
-          name: "Keycloak",
-          protocol: "OIDC",
-          enabled: true,
-          isSystem: true,
-        },
-      ]);
+      setIdpServers([]);
+      setIdpError(error instanceof Error ? error.message : "Unknown error");
     } finally {
       setIsIdpLoading(false);
     }
   };
 
-  const [settings, setSettings] = useState<Settings>({
-    // General Settings
-    siteName: "Muxon Cloud Platform",
-    siteUrl: "https://muxon.example.com",
-    language: "en",
-    timezone: "UTC",
-    dateFormat: "MM/DD/YYYY",
-    timeFormat: "12h",
+  const loadSettings = async () => {
+    setLoadError(null);
+    try {
+      const data = await fetchSystemSettings();
+      setSaved(data);
+      setSettings(data);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "Unknown error");
+    }
+  };
 
-    // Security Settings
-    sessionTimeout: "30",
-    mfaEnabled: false,
-    passwordMinLength: "12",
-    passwordRequireUppercase: true,
-    passwordRequireLowercase: true,
-    passwordRequireNumbers: true,
-    passwordRequireSpecialChars: true,
+  const changes = saved && settings ? changedSettings(saved, settings) : {};
+  const hasChanges = Object.keys(changes).length > 0;
 
-    // Notification Settings
-    emailEnabled: true,
-    emailSmtpHost: "smtp.example.com",
-    emailSmtpPort: "587",
-    emailSmtpUser: "notifications@muxon.com",
-    emailSmtpFrom: "Muxon <noreply@muxon.com>",
-    slackEnabled: false,
-    slackWebhook: "",
+  const update = <S extends SettingsSection>(section: S, patch: Partial<SystemSettings[S]>) =>
+    setSettings((s) => s && { ...s, [section]: { ...s[section], ...patch } });
 
-    // Appearance Settings
-    theme: "light",
-    primaryColor: "#0EA5E9",
-    accentColor: "#8B5CF6",
-  });
-
-  const handleSave = () => {
+  const notify = (message: string, variant: "success" | "error") => {
+    setToastMessage(message);
+    setToastVariant(variant);
     setShowToast(true);
-    setToastMessage("Settings saved successfully");
-    setToastVariant("success");
     setTimeout(() => setShowToast(false), 3000);
+  };
+
+  const handleSave = async () => {
+    setIsSaving(true);
+    try {
+      const data = await saveSystemSettings(changes);
+      setSaved(data);
+      setSettings(data);
+      notify("Settings saved successfully", "success");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Failed to save settings", "error");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   // IDP Handlers
@@ -309,8 +288,12 @@ export default function SystemSettingsPage() {
         title="System Settings"
         description="Configure platform-wide settings and preferences"
         actions={
-          <Button onClick={handleSave} leftIcon={<Save size={16} />}>
-            Save Changes
+          <Button
+            onClick={handleSave}
+            disabled={!hasChanges || isSaving}
+            leftIcon={<Save size={16} />}
+          >
+            {isSaving ? "Saving…" : "Save Changes"}
           </Button>
         }
       />
@@ -344,7 +327,17 @@ export default function SystemSettingsPage() {
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.3 }}
       >
-        {activeTab === "general" && (
+        {activeTab !== "idp" &&
+          !settings &&
+          (loadError ? (
+            <LoadError what="system settings" message={loadError} onRetry={loadSettings} />
+          ) : (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-8 w-8 animate-spin text-console-muted" />
+            </div>
+          ))}
+
+        {activeTab === "general" && settings && (
           <Card>
             <CardHeader>General Settings</CardHeader>
             <CardContent className="space-y-6">
@@ -353,18 +346,9 @@ export default function SystemSettingsPage() {
                   <Label htmlFor="siteName">Site Name</Label>
                   <Input
                     id="siteName"
-                    value={settings.siteName}
-                    onChange={(e) => setSettings({ ...settings, siteName: e.target.value })}
+                    value={settings.general.name ?? ""}
+                    onChange={(e) => update("general", { name: e.target.value })}
                     placeholder="Enter site name"
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="siteUrl">Site URL</Label>
-                  <Input
-                    id="siteUrl"
-                    value={settings.siteUrl}
-                    onChange={(e) => setSettings({ ...settings, siteUrl: e.target.value })}
-                    placeholder="https://example.com"
                   />
                 </div>
               </div>
@@ -373,56 +357,30 @@ export default function SystemSettingsPage() {
                   <Label htmlFor="language">Language</Label>
                   <select
                     id="language"
-                    value={settings.language}
-                    onChange={(e) => setSettings({ ...settings, language: e.target.value })}
+                    value={settings.general.defaultLocale ?? ""}
+                    onChange={(e) => update("general", { defaultLocale: e.target.value })}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500"
                   >
-                    <option value="en">English</option>
-                    <option value="es">Español</option>
-                    <option value="fr">Français</option>
-                    <option value="de">Deutsch</option>
+                    {withCurrent(LOCALES, settings.general.defaultLocale).map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>
                   <Label htmlFor="timezone">Timezone</Label>
                   <select
                     id="timezone"
-                    value={settings.timezone}
-                    onChange={(e) => setSettings({ ...settings, timezone: e.target.value })}
+                    value={settings.general.defaultTimezone ?? ""}
+                    onChange={(e) => update("general", { defaultTimezone: e.target.value })}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500"
                   >
-                    <option value="UTC">UTC</option>
-                    <option value="America/New_York">America/New York</option>
-                    <option value="America/Los_Angeles">America/Los Angeles</option>
-                    <option value="Europe/London">Europe/London</option>
-                    <option value="Asia/Kolkata">Asia/Kolkata</option>
-                  </select>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                  <Label htmlFor="dateFormat">Date Format</Label>
-                  <select
-                    id="dateFormat"
-                    value={settings.dateFormat}
-                    onChange={(e) => setSettings({ ...settings, dateFormat: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500"
-                  >
-                    <option value="MM/DD/YYYY">MM/DD/YYYY</option>
-                    <option value="DD/MM/YYYY">DD/MM/YYYY</option>
-                    <option value="YYYY-MM-DD">YYYY-MM-DD</option>
-                  </select>
-                </div>
-                <div>
-                  <Label htmlFor="timeFormat">Time Format</Label>
-                  <select
-                    id="timeFormat"
-                    value={settings.timeFormat}
-                    onChange={(e) => setSettings({ ...settings, timeFormat: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500"
-                  >
-                    <option value="12h">12-hour</option>
-                    <option value="24h">24-hour</option>
+                    {withCurrent(TIMEZONES, settings.general.defaultTimezone).map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -430,23 +388,11 @@ export default function SystemSettingsPage() {
           </Card>
         )}
 
-        {activeTab === "security" && (
+        {activeTab === "security" && settings && (
           <Card>
             <CardHeader>Security Settings</CardHeader>
             <CardContent className="space-y-6">
               <div className="space-y-4">
-                <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                  <div>
-                    <h3 className="font-medium text-gray-900">Multi-Factor Authentication</h3>
-                    <p className="text-sm text-gray-600">
-                      Require additional verification for user logins
-                    </p>
-                  </div>
-                  <Switch
-                    checked={settings.mfaEnabled}
-                    onChange={(checked) => setSettings({ ...settings, mfaEnabled: checked })}
-                  />
-                </div>
                 <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
                   <div>
                     <h3 className="font-medium text-gray-900">Session Timeout</h3>
@@ -454,8 +400,10 @@ export default function SystemSettingsPage() {
                   </div>
                   <Input
                     type="number"
-                    value={settings.sessionTimeout}
-                    onChange={(e) => setSettings({ ...settings, sessionTimeout: e.target.value })}
+                    value={settings.security.sessionTimeoutMinutes ?? ""}
+                    onChange={(e) =>
+                      update("security", { sessionTimeoutMinutes: toNumber(e.target.value) })
+                    }
                     className="w-24"
                   />
                 </div>
@@ -468,9 +416,9 @@ export default function SystemSettingsPage() {
                     <span className="text-sm text-gray-700">Minimum Length</span>
                     <Input
                       type="number"
-                      value={settings.passwordMinLength}
+                      value={settings.security.passwordMinLength ?? ""}
                       onChange={(e) =>
-                        setSettings({ ...settings, passwordMinLength: e.target.value })
+                        update("security", { passwordMinLength: toNumber(e.target.value) })
                       }
                       className="w-24"
                     />
@@ -478,37 +426,33 @@ export default function SystemSettingsPage() {
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-gray-700">Require Uppercase</span>
                     <Switch
-                      checked={settings.passwordRequireUppercase}
+                      checked={settings.security.passwordRequireUppercase ?? false}
                       onChange={(checked) =>
-                        setSettings({ ...settings, passwordRequireUppercase: checked })
+                        update("security", { passwordRequireUppercase: checked })
                       }
                     />
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-gray-700">Require Lowercase</span>
                     <Switch
-                      checked={settings.passwordRequireLowercase}
+                      checked={settings.security.passwordRequireLowercase ?? false}
                       onChange={(checked) =>
-                        setSettings({ ...settings, passwordRequireLowercase: checked })
+                        update("security", { passwordRequireLowercase: checked })
                       }
                     />
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-gray-700">Require Numbers</span>
                     <Switch
-                      checked={settings.passwordRequireNumbers}
-                      onChange={(checked) =>
-                        setSettings({ ...settings, passwordRequireNumbers: checked })
-                      }
+                      checked={settings.security.passwordRequireDigit ?? false}
+                      onChange={(checked) => update("security", { passwordRequireDigit: checked })}
                     />
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-gray-700">Require Special Characters</span>
                     <Switch
-                      checked={settings.passwordRequireSpecialChars}
-                      onChange={(checked) =>
-                        setSettings({ ...settings, passwordRequireSpecialChars: checked })
-                      }
+                      checked={settings.security.passwordRequireSymbol ?? false}
+                      onChange={(checked) => update("security", { passwordRequireSymbol: checked })}
                     />
                   </div>
                 </div>
@@ -517,7 +461,7 @@ export default function SystemSettingsPage() {
           </Card>
         )}
 
-        {activeTab === "notifications" && (
+        {activeTab === "notifications" && settings && (
           <Card>
             <CardHeader>Notification Settings</CardHeader>
             <CardContent className="space-y-6">
@@ -531,18 +475,16 @@ export default function SystemSettingsPage() {
                     <div className="flex items-center justify-between">
                       <span className="text-sm text-gray-700">Enable Email</span>
                       <Switch
-                        checked={settings.emailEnabled}
-                        onChange={(checked) => setSettings({ ...settings, emailEnabled: checked })}
+                        checked={settings.notifications.smtpEnabled ?? false}
+                        onChange={(checked) => update("notifications", { smtpEnabled: checked })}
                       />
                     </div>
                     <div>
                       <Label htmlFor="emailSmtpHost">SMTP Host</Label>
                       <Input
                         id="emailSmtpHost"
-                        value={settings.emailSmtpHost}
-                        onChange={(e) =>
-                          setSettings({ ...settings, emailSmtpHost: e.target.value })
-                        }
+                        value={settings.notifications.smtpHost ?? ""}
+                        onChange={(e) => update("notifications", { smtpHost: e.target.value })}
                         placeholder="smtp.example.com"
                       />
                     </div>
@@ -550,9 +492,10 @@ export default function SystemSettingsPage() {
                       <Label htmlFor="emailSmtpPort">SMTP Port</Label>
                       <Input
                         id="emailSmtpPort"
-                        value={settings.emailSmtpPort}
+                        type="number"
+                        value={settings.notifications.smtpPort ?? ""}
                         onChange={(e) =>
-                          setSettings({ ...settings, emailSmtpPort: e.target.value })
+                          update("notifications", { smtpPort: toNumber(e.target.value) })
                         }
                         placeholder="587"
                       />
@@ -561,10 +504,8 @@ export default function SystemSettingsPage() {
                       <Label htmlFor="emailSmtpUser">SMTP User</Label>
                       <Input
                         id="emailSmtpUser"
-                        value={settings.emailSmtpUser}
-                        onChange={(e) =>
-                          setSettings({ ...settings, emailSmtpUser: e.target.value })
-                        }
+                        value={settings.notifications.smtpUsername ?? ""}
+                        onChange={(e) => update("notifications", { smtpUsername: e.target.value })}
                         placeholder="notifications@example.com"
                       />
                     </div>
@@ -572,11 +513,10 @@ export default function SystemSettingsPage() {
                       <Label htmlFor="emailSmtpFrom">From Address</Label>
                       <Input
                         id="emailSmtpFrom"
-                        value={settings.emailSmtpFrom}
-                        onChange={(e) =>
-                          setSettings({ ...settings, emailSmtpFrom: e.target.value })
-                        }
-                        placeholder="Muxon <noreply@muxon.com>"
+                        type="email"
+                        value={settings.notifications.smtpFromEmail ?? ""}
+                        onChange={(e) => update("notifications", { smtpFromEmail: e.target.value })}
+                        placeholder="noreply@example.com"
                       />
                     </div>
                   </div>
@@ -591,16 +531,18 @@ export default function SystemSettingsPage() {
                     <div className="flex items-center justify-between">
                       <span className="text-sm text-gray-700">Enable Slack</span>
                       <Switch
-                        checked={settings.slackEnabled}
-                        onChange={(checked) => setSettings({ ...settings, slackEnabled: checked })}
+                        checked={settings.notifications.webhookEnabled ?? false}
+                        onChange={(checked) => update("notifications", { webhookEnabled: checked })}
                       />
                     </div>
                     <div>
                       <Label htmlFor="slackWebhook">Webhook URL</Label>
                       <Input
                         id="slackWebhook"
-                        value={settings.slackWebhook}
-                        onChange={(e) => setSettings({ ...settings, slackWebhook: e.target.value })}
+                        value={settings.notifications.slackWebhookUrl ?? ""}
+                        onChange={(e) =>
+                          update("notifications", { slackWebhookUrl: e.target.value })
+                        }
                         placeholder="https://hooks.slack.com/services/..."
                       />
                     </div>
@@ -611,7 +553,7 @@ export default function SystemSettingsPage() {
           </Card>
         )}
 
-        {activeTab === "appearance" && (
+        {activeTab === "appearance" && settings && (
           <Card>
             <CardHeader>Appearance Settings</CardHeader>
             <CardContent className="space-y-6">
@@ -629,14 +571,14 @@ export default function SystemSettingsPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        setSettings({ ...settings, theme: "light" });
+                        setTheme("light");
                         if (isEnterprise && typeof document !== "undefined") {
                           localStorage.setItem(MUXON_UI_THEME_KEY, "light");
                           document.documentElement.classList.remove("dark");
                         }
                       }}
                       className={`px-4 py-2 rounded-md border-2 transition-colors ${
-                        settings.theme === "light"
+                        theme === "light"
                           ? "border-primary-500 bg-primary-500 text-white"
                           : "border-gray-300 hover:border-gray-400 text-[color:var(--text-primary)]"
                       }`}
@@ -647,7 +589,7 @@ export default function SystemSettingsPage() {
                       type="button"
                       onClick={() => {
                         if (!isEnterprise) return;
-                        setSettings({ ...settings, theme: "dark" });
+                        setTheme("dark");
                         if (typeof document !== "undefined") {
                           localStorage.setItem(MUXON_UI_THEME_KEY, "dark");
                           document.documentElement.classList.add("dark");
@@ -656,7 +598,7 @@ export default function SystemSettingsPage() {
                       disabled={!isEnterprise}
                       title={!isEnterprise ? "Dark theme requires Enterprise edition" : undefined}
                       className={`px-4 py-2 rounded-md border-2 transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                        settings.theme === "dark"
+                        theme === "dark"
                           ? "border-primary-500 bg-primary-500 text-white"
                           : "border-gray-300 hover:border-gray-400 text-[color:var(--text-primary)]"
                       }`}
@@ -672,35 +614,35 @@ export default function SystemSettingsPage() {
                     <Input
                       id="primaryColor"
                       type="color"
-                      value={settings.primaryColor}
-                      onChange={(e) => setSettings({ ...settings, primaryColor: e.target.value })}
+                      value={settings.appearance.primaryColor ?? "#000000"}
+                      onChange={(e) => update("appearance", { primaryColor: e.target.value })}
                       className="w-16 h-10"
                       placeholder="#3b82f6"
                     />
                     <div className="w-16 h-10 rounded border border-gray-300 flex items-center justify-center">
                       <div
                         className="w-8 h-8 rounded"
-                        style={{ backgroundColor: settings.primaryColor }}
+                        style={{ backgroundColor: settings.appearance.primaryColor }}
                       />
                     </div>
                   </div>
                 </div>
 
                 <div>
-                  <Label htmlFor="accentColor">Accent Color</Label>
+                  <Label htmlFor="secondaryColor">Secondary Color</Label>
                   <div className="flex items-center gap-4">
                     <Input
-                      id="accentColor"
+                      id="secondaryColor"
                       type="color"
-                      value={settings.accentColor}
-                      onChange={(e) => setSettings({ ...settings, accentColor: e.target.value })}
+                      value={settings.appearance.secondaryColor ?? "#000000"}
+                      onChange={(e) => update("appearance", { secondaryColor: e.target.value })}
                       className="w-16 h-10"
                       placeholder="#8b5cf6"
                     />
                     <div className="w-16 h-10 rounded border border-gray-300 flex items-center justify-center">
                       <div
                         className="w-8 h-8 rounded"
-                        style={{ backgroundColor: settings.accentColor }}
+                        style={{ backgroundColor: settings.appearance.secondaryColor }}
                       />
                     </div>
                   </div>
@@ -731,6 +673,12 @@ export default function SystemSettingsPage() {
                 <div className="flex items-center justify-center py-12">
                   <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
                 </div>
+              ) : idpError ? (
+                <LoadError
+                  what="identity providers"
+                  message={idpError}
+                  onRetry={fetchIdpSettings}
+                />
               ) : (
                 <Table
                   columns={idpColumns}
