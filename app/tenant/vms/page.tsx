@@ -34,6 +34,8 @@ interface VmRow {
   flavor?: string;
   image?: string;
   datacenter?: string;
+  node?: string;
+  ipAddresses?: string[];
   createdAt?: string;
 }
 
@@ -103,6 +105,8 @@ interface VmCreateForm {
   compute_profile_id?: string;
   content_item_id?: string;
   iso_content_item_ids?: string[];
+  /** First-boot user for Linux images with cloud-init. */
+  login?: { username: string; password: string; sshKey: string };
 }
 
 const WIZARD_STEPS = [
@@ -216,6 +220,8 @@ function TenantVmsPageInner() {
           flavor: (vm.flavor as string) ?? (vm.vmClass as string),
           image: (vm.image as string) ?? (vm.imageId as string),
           datacenter: (vm.datacenterId as string) ?? (vm.datacenter as string),
+          node: vm.node_name as string | undefined,
+          ipAddresses: (vm.ip_addresses as string[] | undefined) ?? [],
           createdAt: vm.createdAt as string,
         }))
       );
@@ -561,6 +567,36 @@ function TenantVmsPageInner() {
     return null;
   }
 
+  function validateLogin(): string | null {
+    const { username = "", password = "", sshKey = "" } = createForm.login ?? {};
+    if (createForm.spec.os?.type !== "linux" || (!username && !password && !sshKey)) return null;
+    if (!username.trim()) return "Enter a username for the login.";
+    if (!password && !sshKey.trim()) return "Enter a password or an SSH public key for the login.";
+    return null;
+  }
+
+  /** The guest customization to send, or nothing when no login was asked for. */
+  function loginCustomization() {
+    const login = createForm.login;
+    if (createForm.spec.os?.type !== "linux" || !login?.username.trim()) return {};
+    return {
+      customization: {
+        osFamily: "linux",
+        linux: {
+          users: [
+            {
+              name: login.username.trim(),
+              password: login.password || undefined,
+              sshAuthorizedKeys: login.sshKey.trim() ? [login.sshKey.trim()] : undefined,
+              shell: "/bin/bash",
+              sudo: "ALL=(ALL) NOPASSWD:ALL",
+            },
+          ],
+        },
+      },
+    };
+  }
+
   function validateTemplateStep(): string | null {
     if (!useFromTemplate) return null;
     if (!templateLibraryId) return "Select a content library for the template.";
@@ -594,13 +630,23 @@ function TenantVmsPageInner() {
         setCreateError(err);
         return;
       }
+    } else if (wizardStep === 5) {
+      const err = validateLogin();
+      if (err) {
+        setCreateError(err);
+        return;
+      }
     }
     setWizardStep((s) => Math.min(s + 1, WIZARD_STEPS.length - 1));
   };
 
   const handleCreateVm = async () => {
     const err =
-      validateBasics() ?? validateTemplateStep() ?? validateCompute() ?? validateStorage();
+      validateBasics() ??
+      validateTemplateStep() ??
+      validateCompute() ??
+      validateStorage() ??
+      validateLogin();
     if (err) {
       setCreateError(err);
       return;
@@ -623,6 +669,7 @@ function TenantVmsPageInner() {
         ...(createForm.iso_content_item_ids && createForm.iso_content_item_ids.length > 0
           ? { iso_content_item_ids: createForm.iso_content_item_ids }
           : {}),
+        ...loginCustomization(),
         spec: {
           compute: createForm.spec.compute,
           storage: createForm.spec.storage,
@@ -749,6 +796,18 @@ function TenantVmsPageInner() {
         <span className="text-gray-600 dark:text-gray-400 text-sm">{row.datacenter ?? "—"}</span>
       ),
       sortable: true,
+    },
+    {
+      key: "node",
+      header: "Node",
+      cell: (row) => <span className="text-sm">{row.node || "—"}</span>,
+      sortable: true,
+    },
+    {
+      key: "ipAddresses",
+      header: "IP address",
+      cell: (row) => <span className="text-sm">{row.ipAddresses?.join(", ") || "—"}</span>,
+      sortable: false,
     },
     {
       key: "createdAt",
@@ -1488,6 +1547,47 @@ function TenantVmsPageInner() {
                     fullWidth
                     disabled={createSubmitting}
                   />
+                  {createForm.spec.os?.type === "linux" && (
+                    <div className="space-y-3 border-t border-gray-200 pt-4 dark:border-gray-700">
+                      <div>
+                        <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                          Login (optional)
+                        </p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400">
+                          Creates a user with sudo on first boot, for images with cloud-init. The
+                          password works on the console; use an SSH key to sign in over the network.
+                        </p>
+                      </div>
+                      {(
+                        [
+                          ["username", "Username", "text"],
+                          ["password", "Password", "password"],
+                          ["sshKey", "SSH public key", "text"],
+                        ] as const
+                      ).map(([field, label, type]) => (
+                        <Input
+                          key={field}
+                          label={label}
+                          type={type}
+                          value={createForm.login?.[field] ?? ""}
+                          onChange={(e) =>
+                            setCreateForm((f) => ({
+                              ...f,
+                              login: {
+                                username: "",
+                                password: "",
+                                sshKey: "",
+                                ...f.login,
+                                [field]: e.target.value,
+                              },
+                            }))
+                          }
+                          fullWidth
+                          disabled={createSubmitting}
+                        />
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
