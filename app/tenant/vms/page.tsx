@@ -65,6 +65,16 @@ interface NicSpec {
 interface ComputeSpec {
   cpus: number;
   memorySizeMb: number;
+  nestedVirtualization?: boolean;
+}
+/** Preset size (GET /api/v1/tenants/{id}/compute-profiles) */
+interface ComputeProfile {
+  id: string;
+  name: string;
+  spec?: {
+    cpu?: { cores: number; sockets?: number; threads?: number; type?: string };
+    memory?: { sizeMb: number };
+  };
 }
 interface StorageSpec {
   disks: DiskSpec[];
@@ -89,6 +99,8 @@ interface VmCreateForm {
   description?: string;
   tenant_datacenter_grant_id: string;
   spec: VmSpec;
+  /** Preset the size was taken from; unset for a custom size. */
+  compute_profile_id?: string;
   content_item_id?: string;
   iso_content_item_ids?: string[];
 }
@@ -144,6 +156,15 @@ function computeFromVmTemplate(templateSpec: VmTemplateSpec): ComputeSpec {
   };
 }
 
+function computeFromProfile(profile: ComputeProfile, current: ComputeSpec): ComputeSpec {
+  const cpu = profile.spec?.cpu;
+  return {
+    cpus: cpu ? cpu.cores * (cpu.sockets ?? 1) * (cpu.threads ?? 1) : current.cpus,
+    memorySizeMb: profile.spec?.memory?.sizeMb ?? current.memorySizeMb,
+    nestedVirtualization: cpu?.type === "HOST_PASSTHROUGH" || current.nestedVirtualization,
+  };
+}
+
 function TenantVmsPageInner() {
   const { tenantId } = useTenantId();
   const { can } = useCapabilities();
@@ -157,6 +178,7 @@ function TenantVmsPageInner() {
   const [storageClasses, setStorageClasses] = useState<string[]>([]);
   const [storageClassesLoading, setStorageClassesLoading] = useState(false);
   const [storageClassesError, setStorageClassesError] = useState<string | null>(null);
+  const [computeProfiles, setComputeProfiles] = useState<ComputeProfile[]>([]);
   const [wizardStep, setWizardStep] = useState(0);
   const [createForm, setCreateForm] = useState<VmCreateForm>(() => defaultCreateForm(""));
   const [createSubmitting, setCreateSubmitting] = useState(false);
@@ -345,6 +367,32 @@ function TenantVmsPageInner() {
     void loadStorageClasses(createForm.tenant_datacenter_grant_id);
   }, [createModalOpen, createForm.tenant_datacenter_grant_id, loadStorageClasses]);
 
+  // Presets are optional: if they cannot be loaded, the wizard still offers a custom size.
+  useEffect(() => {
+    const grantId = createForm.tenant_datacenter_grant_id;
+    if (!createModalOpen || !tenantId || !grantId) {
+      setComputeProfiles([]);
+      return;
+    }
+    let cancelled = false;
+    apiGet<ComputeProfile[]>(
+      `/api/v1/tenants/${tenantId}/compute-profiles?tenantDatacenterGrantId=${grantId}`
+    )
+      .catch(() => [])
+      .then((profiles) => {
+        if (cancelled) return;
+        setComputeProfiles(profiles);
+        setCreateForm((f) =>
+          f.compute_profile_id && !profiles.some((p) => p.id === f.compute_profile_id)
+            ? { ...f, compute_profile_id: undefined }
+            : f
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [createModalOpen, tenantId, createForm.tenant_datacenter_grant_id]);
+
   useEffect(() => {
     if (!createModalOpen || !tenantId) return;
     setClLoading(true);
@@ -422,6 +470,7 @@ function TenantVmsPageInner() {
           if (f.content_item_id !== itemId) return f;
           return {
             ...f,
+            compute_profile_id: undefined,
             spec: {
               ...f.spec,
               compute: computeFromVmTemplate(templateSpec),
@@ -567,6 +616,9 @@ function TenantVmsPageInner() {
         name: createForm.name.trim(),
         description: createForm.description?.trim() || undefined,
         tenant_datacenter_grant_id: createForm.tenant_datacenter_grant_id,
+        ...(createForm.compute_profile_id
+          ? { compute_profile_id: createForm.compute_profile_id }
+          : {}),
         ...(createForm.content_item_id ? { content_item_id: createForm.content_item_id } : {}),
         ...(createForm.iso_content_item_ids && createForm.iso_content_item_ids.length > 0
           ? { iso_content_item_ids: createForm.iso_content_item_ids }
@@ -951,6 +1003,45 @@ function TenantVmsPageInner() {
               {/* Step 2: Compute */}
               {wizardStep === 2 && (
                 <div className="space-y-4">
+                  {computeProfiles.length > 0 && (
+                    <div>
+                      <label
+                        htmlFor="vm-size"
+                        className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300"
+                      >
+                        Size
+                      </label>
+                      <select
+                        id="vm-size"
+                        className="w-full rounded-md border border-panel bg-surface px-4 py-2 text-gray-900 focus:border-primary-500 focus:ring-primary-500 dark:border-panel dark:bg-surface dark:text-gray-100"
+                        value={createForm.compute_profile_id ?? ""}
+                        onChange={(e) => {
+                          const profile = computeProfiles.find((p) => p.id === e.target.value);
+                          setCreateForm((f) => ({
+                            ...f,
+                            compute_profile_id: profile?.id,
+                            spec: profile
+                              ? {
+                                  ...f.spec,
+                                  compute: computeFromProfile(profile, f.spec.compute),
+                                }
+                              : f.spec,
+                          }));
+                        }}
+                        disabled={createSubmitting}
+                      >
+                        <option value="">Custom</option>
+                        {computeProfiles.map((p) => {
+                          const size = computeFromProfile(p, createForm.spec.compute);
+                          return (
+                            <option key={p.id} value={p.id}>
+                              {p.name} ({size.cpus} CPU, {size.memorySizeMb / 1024} GB)
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+                  )}
                   <Input
                     label="CPUs"
                     type="number"
@@ -958,6 +1049,7 @@ function TenantVmsPageInner() {
                     onChange={(e) =>
                       setCreateForm((f) => ({
                         ...f,
+                        compute_profile_id: undefined,
                         spec: {
                           ...f.spec,
                           compute: {
@@ -977,6 +1069,7 @@ function TenantVmsPageInner() {
                     onChange={(e) =>
                       setCreateForm((f) => ({
                         ...f,
+                        compute_profile_id: undefined,
                         spec: {
                           ...f.spec,
                           compute: {
@@ -995,6 +1088,31 @@ function TenantVmsPageInner() {
                   <p className="text-xs text-gray-500 dark:text-gray-400">
                     CPUs: 1–128. Memory: 512 MB–1 TB.
                   </p>
+                  <label className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={createForm.spec.compute.nestedVirtualization ?? false}
+                      onChange={(e) => {
+                        const nestedVirtualization = e.target.checked;
+                        setCreateForm((f) => ({
+                          ...f,
+                          spec: {
+                            ...f.spec,
+                            compute: { ...f.spec.compute, nestedVirtualization },
+                          },
+                        }));
+                      }}
+                      disabled={createSubmitting}
+                    />
+                    <span>
+                      <span className="font-medium">Nested virtualization</span>
+                      <span className="block text-xs text-gray-500 dark:text-gray-400">
+                        Lets this VM run its own virtual machines. It can then only live-migrate
+                        between hosts with matching CPUs.
+                      </span>
+                    </span>
+                  </label>
                 </div>
               )}
 
@@ -1405,6 +1523,7 @@ function TenantVmsPageInner() {
                     <span className="font-medium text-gray-700 dark:text-gray-300">Compute:</span>{" "}
                     {createForm.spec.compute.cpus} CPUs, {createForm.spec.compute.memorySizeMb} MB
                     RAM
+                    {createForm.spec.compute.nestedVirtualization && ", nested virtualization"}
                   </p>
                   <p>
                     <span className="font-medium text-gray-700 dark:text-gray-300">Storage:</span>{" "}
