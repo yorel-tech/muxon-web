@@ -69,7 +69,7 @@ export default function StorageOverrideList() {
         <button
           type="button"
           onClick={handleCreate}
-          className="flex items-center gap-2 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors font-medium"
+          className="inline-flex h-9 items-center gap-2 rounded-lg bg-accent px-3.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
         >
           <Plus className="h-4 w-4" />
           Create override
@@ -115,7 +115,7 @@ export default function StorageOverrideList() {
                       onClick={() => handleDelete(row)}
                       aria-label="Delete"
                     >
-                      <Trash2 className="h-4 w-4 text-red-600" />
+                      <Trash2 className="h-4 w-4 text-error-600" />
                     </Button>
                   </div>
                 </div>

@@ -6,9 +6,9 @@
  */
 export function DetailRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="flex flex-wrap gap-x-2 py-1.5 border-b border-gray-100 last:border-0">
-      <span className="text-sm font-medium text-gray-500 min-w-[140px]">{label}</span>
-      <span className="text-sm text-gray-900">{value ?? "—"}</span>
+    <div className="flex gap-x-4 border-b border-console-separator py-2.5 last:border-0">
+      <span className="w-36 shrink-0 text-sm text-console-muted">{label}</span>
+      <span className="min-w-0 flex-1 break-words text-sm text-content">{value ?? "—"}</span>
     </div>
   );
 }

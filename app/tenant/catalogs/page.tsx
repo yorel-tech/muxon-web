@@ -76,7 +76,7 @@ export default function TenantCatalogsPage() {
             </div>
           ) : (
             <Table
-              presentation="plain"
+              itemLabel="catalogs"
               columns={columns}
               data={catalogs}
               emptyMessage="No catalogs available"

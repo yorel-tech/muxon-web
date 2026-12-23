@@ -271,7 +271,7 @@ export default function UsersPage() {
           title="System Users"
           description="Manage system-level users and their permissions"
           actions={
-            <button className="flex items-center gap-2 rounded-lg bg-primary-600 px-4 py-2 font-medium text-white transition-colors hover:bg-primary-700">
+            <button className="inline-flex h-9 items-center gap-2 rounded-lg bg-accent px-3.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover">
               <UserPlus size={18} />
               <span>Add User</span>
             </button>
@@ -285,7 +285,7 @@ export default function UsersPage() {
             </div>
           ) : (
             <Table
-              presentation="plain"
+              itemLabel="users"
               columns={userColumns}
               data={users}
               emptyMessage="No users found"

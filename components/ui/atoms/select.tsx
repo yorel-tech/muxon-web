@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "framer-motion";
 import { forwardRef, useState, type ReactNode, type ChangeEvent, type FocusEvent } from "react";
 import { ChevronDown, Check } from "lucide-react";
 
@@ -32,9 +31,9 @@ export interface SelectProps {
 }
 
 const sizeStyles: Record<string, string> = {
-  sm: "px-3 py-1.5 text-sm",
-  md: "px-4 py-2 text-base",
-  lg: "px-5 py-2.5 text-lg",
+  sm: "h-8 px-3 text-sm",
+  md: "h-9 px-3 text-sm",
+  lg: "h-10 px-3.5 text-base",
 };
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(
@@ -65,9 +64,11 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
 
     return (
       <div className={`${fullWidth ? "w-full" : ""}`}>
-        {label && <label className="block text-sm font-medium text-gray-700 mb-1.5">{label}</label>}
+        {label && (
+          <label className="block text-sm font-medium text-content-secondary mb-1.5">{label}</label>
+        )}
         <div className="relative">
-          <motion.select
+          <select
             ref={ref}
             disabled={disabled}
             value={value}
@@ -84,17 +85,12 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             aria-label={ariaLabel}
             aria-invalid={ariaInvalid || !!error}
             className={`
-            w-full appearance-none rounded-md border
-            ${error ? "border-error-500 focus:ring-error-500" : "border-gray-300 focus:ring-primary-500"}
+            console-control w-full appearance-none rounded-lg transition-shadow duration-150
             ${sizeStyles[size]}
-            focus:outline-none focus:ring-2 focus:ring-offset-2
-            ${disabled ? "opacity-50 cursor-not-allowed bg-gray-50" : "bg-white"}
+            ${disabled ? "opacity-50 cursor-not-allowed" : ""}
             pr-10
             ${className}
           `}
-            initial={{ opacity: 0, x: -10 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.2 }}
           >
             {placeholder && (
               <option value="" disabled>
@@ -106,14 +102,14 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
                 {option.label}
               </option>
             ))}
-          </motion.select>
+          </select>
           <ChevronDown
-            className={`absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none transition-transform ${isOpen ? "rotate-180" : ""}`}
+            className={`absolute right-3 top-1/2 -translate-y-1/2 text-console-muted pointer-events-none transition-transform ${isOpen ? "rotate-180" : ""}`}
             size={size === "lg" ? 20 : 16}
           />
         </div>
         {helperText && (
-          <p className={`mt-1.5 text-sm ${error ? "text-error-600" : "text-gray-500"}`}>
+          <p className={`mt-1.5 text-sm ${error ? "text-error-600" : "text-console-muted"}`}>
             {helperText}
           </p>
         )}

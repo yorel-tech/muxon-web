@@ -27,11 +27,11 @@ export const Label = forwardRef<HTMLLabelElement, LabelProps>(
       <label
         ref={ref}
         htmlFor={htmlFor}
-        className={`block text-sm font-medium ${disabled ? "text-gray-400" : error ? "text-error-600" : "text-gray-700"} ${className}`}
+        className={`mb-1.5 block text-sm font-medium ${disabled ? "text-gray-400" : error ? "text-error-600" : "text-gray-700"} ${className}`}
       >
         {children}
         {required && (
-          <span className="text-error-500 ml-1" aria-label="required">
+          <span className="text-error-600 ml-1" aria-label="required">
             *
           </span>
         )}

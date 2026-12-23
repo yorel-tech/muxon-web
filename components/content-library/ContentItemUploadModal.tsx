@@ -440,7 +440,7 @@ export function ContentItemUploadModal({
                 ))}
               </select>
             </div>
-            {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+            {error && <p className="text-sm text-error-600 dark:text-error-400">{error}</p>}
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="secondary" onClick={handleClose}>
                 Cancel
@@ -499,7 +499,7 @@ export function ContentItemUploadModal({
         {/* Error Step */}
         {step === "error" && (
           <div className="space-y-3">
-            <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+            <p className="text-sm text-error-600 dark:text-error-400">{error}</p>
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={() => setStep("wizard")}>
                 Back

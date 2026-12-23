@@ -37,13 +37,13 @@ export function UploadProgressBar({
         <div
           className={cn(
             "h-full rounded-full transition-all duration-300",
-            error ? "bg-red-500" : "bg-primary-600"
+            error ? "bg-error-500" : "bg-primary-600"
           )}
           style={{ width: `${pct}%` }}
         />
       </div>
       {message && <p className="text-xs text-gray-500 dark:text-gray-400">{message}</p>}
-      {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+      {error && <p className="text-sm text-error-600 dark:text-error-400">{error}</p>}
       {onCancel && (
         <Button
           type="button"

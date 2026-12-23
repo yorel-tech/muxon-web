@@ -69,12 +69,12 @@ export function ContentPageHeader({
   return (
     <div
       className={cn(
-        "mb-8 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between",
+        "mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between",
         className
       )}
     >
       <div className="flex min-w-0 items-center gap-1">
-        <h1 className="text-3xl font-bold text-[color:var(--text-primary)]">{title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-content">{title}</h1>
         {hasDescription ? (
           <div
             ref={rootRef}
@@ -88,7 +88,7 @@ export function ContentPageHeader({
             <button
               ref={buttonRef}
               type="button"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full text-console-muted hover:bg-console-hover hover:text-[color:var(--text-primary)]"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-console-muted hover:bg-console-hover hover:text-[color:var(--text-primary)]"
               aria-label={`About ${title}`}
               aria-expanded={open}
               aria-controls={descriptionId}
@@ -110,7 +110,7 @@ export function ContentPageHeader({
               }}
               onKeyDown={onKeyDown}
             >
-              <Info className="h-5 w-5" aria-hidden />
+              <Info className="h-4 w-4" aria-hidden />
             </button>
             <div
               className={cn(
@@ -122,7 +122,7 @@ export function ContentPageHeader({
               <div
                 id={descriptionId}
                 role="tooltip"
-                className="w-max max-w-[min(20rem,calc(100vw-2.5rem))] rounded-md border border-console-control bg-console-surface px-3 py-2 text-left text-sm font-normal leading-relaxed text-[color:var(--text-primary)] shadow-md"
+                className="w-max max-w-[min(20rem,calc(100vw-2.5rem))] rounded-md border border-console-separator bg-console-surface px-3 py-2 text-left text-sm font-normal leading-relaxed text-[color:var(--text-primary)] shadow-md"
               >
                 {descriptionText}
               </div>

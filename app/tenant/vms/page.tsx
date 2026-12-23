@@ -736,7 +736,7 @@ function TenantVmsPageInner() {
             </div>
 
             {createError && (
-              <div className="rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 px-4 py-2 text-sm text-red-800 dark:text-red-200 mb-4">
+              <div className="rounded-lg bg-error-50 dark:bg-error-900/20 border border-error-200 dark:border-error-800 px-4 py-2 text-sm text-error-800 dark:text-error-400 mb-4">
                 {createError}
               </div>
             )}
@@ -1032,7 +1032,7 @@ function TenantVmsPageInner() {
                       ))}
                     </select>
                     {storageClassesError && (
-                      <p className="mt-1 text-xs text-red-600 dark:text-red-300">
+                      <p className="mt-1 text-xs text-error-600 dark:text-error-400">
                         {storageClassesError}
                       </p>
                     )}
@@ -1137,7 +1137,7 @@ function TenantVmsPageInner() {
                               }))
                             }
                             disabled={createSubmitting || createForm.spec.storage.disks.length <= 1}
-                            className="p-2 text-gray-500 hover:text-red-600 rounded"
+                            className="p-2 text-gray-500 hover:text-error-600 rounded"
                             aria-label="Remove disk"
                           >
                             <Trash2 size={18} />
@@ -1233,7 +1233,7 @@ function TenantVmsPageInner() {
                                 createSubmitting ||
                                 (createForm.spec.network?.nics?.length ?? 0) <= 1
                               }
-                              className="p-1 text-gray-500 hover:text-red-600 rounded"
+                              className="p-1 text-gray-500 hover:text-error-600 rounded"
                               aria-label="Remove NIC"
                             >
                               <Trash2 size={16} />
@@ -1464,7 +1464,7 @@ function TenantVmsPageInner() {
             </div>
           ) : (
             <Table
-              presentation="plain"
+              itemLabel="VMs"
               columns={columns}
               data={vms}
               emptyMessage={

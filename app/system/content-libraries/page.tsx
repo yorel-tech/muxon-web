@@ -127,7 +127,7 @@ export default function SystemContentLibrariesPage() {
             </div>
           ) : (
             <Table
-              presentation="plain"
+              itemLabel="content libraries"
               columns={columns}
               data={libraries}
               emptyMessage="No content libraries found."

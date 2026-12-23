@@ -22,38 +22,38 @@ const getColorClasses = (color: QuickAction["color"]) => {
   switch (color) {
     case "blue":
       return {
-        bg: "bg-blue-50",
+        bg: "bg-info-50",
         icon: "text-primary-600",
-        hoverBg: "hover:bg-blue-50",
+        hoverBg: "hover:bg-info-50",
         hoverBorder: "hover:border-primary-300",
       };
     case "purple":
       return {
-        bg: "bg-purple-50",
-        icon: "text-purple-600",
-        hoverBg: "hover:bg-purple-50",
-        hoverBorder: "hover:border-purple-300",
+        bg: "bg-info-50",
+        icon: "text-info-600",
+        hoverBg: "hover:bg-info-50",
+        hoverBorder: "hover:border-info-300",
       };
     case "green":
       return {
-        bg: "bg-green-50",
-        icon: "text-green-600",
-        hoverBg: "hover:bg-green-50",
-        hoverBorder: "hover:border-green-300",
+        bg: "bg-success-50",
+        icon: "text-success-600",
+        hoverBg: "hover:bg-success-50",
+        hoverBorder: "hover:border-success-300",
       };
     case "orange":
       return {
-        bg: "bg-orange-50",
-        icon: "text-orange-600",
-        hoverBg: "hover:bg-orange-50",
-        hoverBorder: "hover:border-orange-300",
+        bg: "bg-warning-50",
+        icon: "text-warning-600",
+        hoverBg: "hover:bg-warning-50",
+        hoverBorder: "hover:border-warning-300",
       };
     case "pink":
       return {
-        bg: "bg-pink-50",
-        icon: "text-pink-600",
-        hoverBg: "hover:bg-pink-50",
-        hoverBorder: "hover:border-pink-300",
+        bg: "bg-info-50",
+        icon: "text-info-600",
+        hoverBg: "hover:bg-info-50",
+        hoverBorder: "hover:border-info-300",
       };
   }
 };
@@ -62,7 +62,7 @@ export const QuickActions = ({ actions, className = "" }: QuickActionsProps) => 
   return (
     <Card className={className}>
       <CardHeader>
-        <h2 className="text-xl font-semibold text-gray-900">Quick Actions</h2>
+        <h2 className="text-base font-semibold text-content">Quick Actions</h2>
       </CardHeader>
       <CardContent>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">

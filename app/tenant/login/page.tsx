@@ -66,8 +66,8 @@ export default function TenantLoginPage() {
     <div
       className={`min-h-screen flex items-center justify-center px-4 ${
         isEnterprise
-          ? "bg-gradient-to-br from-[#0F0A1F] via-[#1A1333] to-[#0B0320]"
-          : "bg-gradient-to-br from-[#E0F2FE] via-[#F8FAFC] to-[#BAE6FD]"
+          ? "bg-gradient-to-br from-[#15102B] via-[#2E2552] to-[#15102B]"
+          : "bg-gradient-to-br from-[#DCEDFF] via-[#F7F8FA] to-[#DCEDFF]"
       }`}
     >
       <div
@@ -102,8 +102,8 @@ export default function TenantLoginPage() {
             <div
               className={`rounded-lg border px-3 py-2 text-sm ${
                 isEnterprise
-                  ? "bg-red-500/10 border-red-500/60 text-red-100"
-                  : "bg-red-50 border-red-200 text-red-800"
+                  ? "bg-error-500/10 border-error-500/60 text-error-400"
+                  : "bg-error-50 border-error-200 text-error-800"
               }`}
             >
               {error}
@@ -117,8 +117,8 @@ export default function TenantLoginPage() {
               disabled={isSubmitting}
               className={
                 isEnterprise
-                  ? "w-full bg-gradient-to-r from-primary-500 to-accent hover:from-primary-600 hover:brightness-95 text-white border-0"
-                  : "w-full bg-primary-500 hover:bg-primary-600 text-white border-0"
+                  ? "w-full bg-accent hover:bg-accent-hover text-white border-0"
+                  : "w-full bg-accent hover:bg-accent-hover text-white border-0"
               }
             >
               {isSubmitting ? "Redirecting…" : "Continue to Login"}

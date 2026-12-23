@@ -964,7 +964,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
         </Link>
         <Card>
           <CardContent className="p-8 text-center">
-            <p className="text-red-600">{error ?? "Tenant not found"}</p>
+            <p className="text-error-600">{error ?? "Tenant not found"}</p>
             <p className="text-sm text-gray-500 mt-2">
               The requested tenant may not exist or you may not have access.
             </p>
@@ -999,7 +999,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-2xl font-bold text-gray-900">
+              <h1 className="text-2xl font-semibold tracking-tight text-content">
                 {tenant.displayName || tenant.name}
               </h1>
               {tenant.status && (
@@ -1031,8 +1031,8 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                   <CardContent className="pt-6">
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                       <div className="flex items-center gap-3 p-3 rounded-lg bg-gray-50">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50">
-                          <Users className="h-5 w-5 text-blue-600" />
+                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-info-50">
+                          <Users className="h-5 w-5 text-info-600" />
                         </div>
                         <div>
                           <p className="text-sm text-gray-500">Users</p>
@@ -1040,8 +1040,8 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                         </div>
                       </div>
                       <div className="flex items-center gap-3 p-3 rounded-lg bg-gray-50">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-purple-50">
-                          <Server className="h-5 w-5 text-purple-600" />
+                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-info-50">
+                          <Server className="h-5 w-5 text-info-600" />
                         </div>
                         <div>
                           <p className="text-sm text-gray-500">Datacenters</p>
@@ -1049,8 +1049,8 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                         </div>
                       </div>
                       <div className="flex items-center gap-3 p-3 rounded-lg bg-gray-50">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-green-50">
-                          <Database className="h-5 w-5 text-green-600" />
+                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-success-50">
+                          <Database className="h-5 w-5 text-success-600" />
                         </div>
                         <div>
                           <p className="text-sm text-gray-500">VMs</p>
@@ -1058,8 +1058,8 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                         </div>
                       </div>
                       <div className="flex items-center gap-3 p-3 rounded-lg bg-gray-50">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-orange-50">
-                          <BarChart3 className="h-5 w-5 text-orange-600" />
+                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-warning-50">
+                          <BarChart3 className="h-5 w-5 text-warning-600" />
                         </div>
                         <div>
                           <p className="text-sm text-gray-500">Quota usage</p>
@@ -1100,7 +1100,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                             </div>
                             <div className="w-full bg-gray-200 rounded-full h-2">
                               <div
-                                className="bg-purple-600 h-2 rounded-full"
+                                className="bg-info-600 h-2 rounded-full"
                                 style={{
                                   width: `${vcpusLimit ? Math.min(100, Math.round((vcpusUsed / vcpusLimit) * 100)) : 0}%`,
                                 }}
@@ -1118,7 +1118,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                             </div>
                             <div className="w-full bg-gray-200 rounded-full h-2">
                               <div
-                                className="bg-green-600 h-2 rounded-full"
+                                className="bg-success-600 h-2 rounded-full"
                                 style={{
                                   width: `${memoryLimitGb ? Math.min(100, Math.round((memoryUsedGb / memoryLimitGb) * 100)) : 0}%`,
                                 }}
@@ -1136,7 +1136,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                             </div>
                             <div className="w-full bg-gray-200 rounded-full h-2">
                               <div
-                                className="bg-orange-600 h-2 rounded-full"
+                                className="bg-warning-600 h-2 rounded-full"
                                 style={{
                                   width: `${storageLimitGb ? Math.min(100, Math.round((storageUsedGb / storageLimitGb) * 100)) : 0}%`,
                                 }}
@@ -1174,7 +1174,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                         disabled={!deleteLink?.enabled}
                         title={!deleteLink?.enabled ? deleteLink?.reason : undefined}
                         onClick={handleDelete}
-                        className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                        className="text-error-600 hover:text-error-700 hover:bg-error-50"
                       >
                         {actionLoading === "delete" ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -1326,7 +1326,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                                 size="sm"
                                 onClick={() => handleRemoveUser(u.user_id)}
                                 disabled={actionLoading === `del-${u.user_id}`}
-                                className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                                className="text-error-600 hover:text-error-700 hover:bg-error-50"
                               >
                                 {actionLoading === `del-${u.user_id}` ? (
                                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -1413,7 +1413,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                 </span>
               </div>
               {addDcError && (
-                <p className="text-sm text-red-600 mb-3 bg-red-50 border border-red-200 rounded px-3 py-2">
+                <p className="text-sm text-error-600 mb-3 bg-error-50 border border-error-200 rounded px-3 py-2">
                   {addDcError}
                 </p>
               )}
@@ -1707,7 +1707,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                 </button>
               </div>
               {editGrantError && (
-                <p className="text-sm text-red-600 mb-3 bg-red-50 border border-red-200 rounded px-3 py-2">
+                <p className="text-sm text-error-600 mb-3 bg-error-50 border border-error-200 rounded px-3 py-2">
                   {editGrantError}
                 </p>
               )}
@@ -1838,7 +1838,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                 Override settings for this tenant in this datacenter.
               </p>
               {editGrantError && (
-                <p className="text-sm text-red-600 mb-3 bg-red-50 border border-red-200 rounded px-3 py-2">
+                <p className="text-sm text-error-600 mb-3 bg-error-50 border border-error-200 rounded px-3 py-2">
                   {editGrantError}
                 </p>
               )}

@@ -37,8 +37,8 @@ export function VmTemplateDisksStep({ disks, onChange }: VmTemplateDisksStepProp
 
       {/* Validation Warnings */}
       {bootDisks.length !== 1 && (
-        <div className="rounded-lg bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 p-3">
-          <p className="text-sm text-yellow-800 dark:text-yellow-300">
+        <div className="rounded-lg bg-warning-50 dark:bg-warning-900/20 border border-warning-200 dark:border-warning-800 p-3">
+          <p className="text-sm text-warning-800 dark:text-warning-400">
             ⚠️{" "}
             {bootDisks.length === 0
               ? "No boot disk selected. One disk must have boot order 1."
@@ -48,8 +48,8 @@ export function VmTemplateDisksStep({ disks, onChange }: VmTemplateDisksStepProp
       )}
 
       {hasDuplicateIds && (
-        <div className="rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-3">
-          <p className="text-sm text-red-800 dark:text-red-300">
+        <div className="rounded-lg bg-error-50 dark:bg-error-900/20 border border-error-200 dark:border-error-800 p-3">
+          <p className="text-sm text-error-800 dark:text-error-400">
             ⚠️ Duplicate disk IDs detected. Each disk must have a unique ID.
           </p>
         </div>
@@ -80,7 +80,7 @@ export function VmTemplateDisksStep({ disks, onChange }: VmTemplateDisksStepProp
               {/* Disk ID */}
               <div>
                 <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Disk ID <span className="text-red-500">*</span>
+                  Disk ID <span className="text-error-600">*</span>
                 </label>
                 <input
                   type="text"
@@ -108,7 +108,7 @@ export function VmTemplateDisksStep({ disks, onChange }: VmTemplateDisksStepProp
               {/* Format */}
               <div>
                 <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Format <span className="text-red-500">*</span>
+                  Format <span className="text-error-600">*</span>
                 </label>
                 <select
                   value={disk.format}
@@ -126,7 +126,7 @@ export function VmTemplateDisksStep({ disks, onChange }: VmTemplateDisksStepProp
               {/* Bus */}
               <div>
                 <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Bus <span className="text-red-500">*</span>
+                  Bus <span className="text-error-600">*</span>
                 </label>
                 <select
                   value={disk.bus}
@@ -172,7 +172,7 @@ export function VmTemplateDisksStep({ disks, onChange }: VmTemplateDisksStepProp
               {/* Boot Order */}
               <div>
                 <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Boot Order <span className="text-red-500">*</span>
+                  Boot Order <span className="text-error-600">*</span>
                 </label>
                 <input
                   type="number"
@@ -203,8 +203,8 @@ export function VmTemplateDisksStep({ disks, onChange }: VmTemplateDisksStepProp
       </div>
 
       {/* Help Text */}
-      <div className="rounded-lg bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 p-3">
-        <p className="text-sm text-blue-800 dark:text-blue-300">
+      <div className="rounded-lg bg-info-50 dark:bg-info-900/20 border border-info-200 dark:border-info-800 p-3">
+        <p className="text-sm text-info-800 dark:text-info-400">
           💡 <strong>Tip:</strong> The disk with boot order 1 will be used as the primary boot
           device. Additional disks can have sequential boot orders (2, 3, etc.) as fallback boot
           devices.

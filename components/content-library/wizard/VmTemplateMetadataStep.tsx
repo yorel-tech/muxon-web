@@ -27,7 +27,7 @@ export function VmTemplateMetadataStep({ metadata, onChange }: VmTemplateMetadat
 
       <div>
         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-          Template Name <span className="text-red-500">*</span>
+          Template Name <span className="text-error-600">*</span>
         </label>
         <input
           type="text"

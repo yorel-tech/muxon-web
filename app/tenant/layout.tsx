@@ -1,13 +1,8 @@
 "use client";
 
-import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { CollapsibleSidebar } from "@/components/ui/organisms/collapsible-sidebar";
-import { Header } from "@/components/ui/organisms/header";
+import { AppShell } from "@/components/ui/organisms/app-shell";
 import { TenantProvider, useTenant } from "@/lib/tenant-context";
-import { fetchOidcConfigIfNeeded, getUserManager } from "@/lib/oidc";
-
-const HEADER_HEIGHT = 64;
 
 function TenantSwitcherSelect() {
   const { activeTenant, tenantList, setActiveTenant } = useTenant();
@@ -21,7 +16,8 @@ function TenantSwitcherSelect() {
 
   return (
     <select
-      className="h-10 rounded-md border border-primary-400/80 bg-primary-100 text-[color:var(--text-primary)] text-sm px-3 focus:outline-none focus:ring-2 focus:ring-primary-500 min-w-[140px] max-w-[220px] truncate"
+      aria-label="Active tenant"
+      className="console-control h-9 min-w-[140px] max-w-[220px] truncate rounded-lg px-3 text-sm"
       value={activeTenant?.id ?? ""}
       onChange={handleChange}
     >
@@ -37,47 +33,18 @@ function TenantSwitcherSelect() {
   );
 }
 
-async function handleSignOut() {
-  try {
-    await fetchOidcConfigIfNeeded();
-    const manager = getUserManager();
-    if (manager) {
-      await manager.signoutRedirect();
-    }
-  } catch (error) {
-    console.error("Error signing out:", error);
-  }
-}
-
 function TenantShell({ children }: { children: React.ReactNode }) {
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const { activeTenant } = useTenant();
-  const router = useRouter();
 
   return (
-    <div className="min-h-screen bg-app">
-      <Header
-        tenantSwitcher={<TenantSwitcherSelect />}
-        onSettingsClick={() => router.push("/tenant/administration")}
-        onLogout={handleSignOut}
-        className="fixed top-0 left-0 right-0 z-50"
-      />
-      <CollapsibleSidebar
-        isOpen={isSidebarOpen}
-        onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
-        userRole="tenant"
-        tenantIdForSidebarCounts={activeTenant?.id ?? null}
-        showTenantSwitcher={false}
-        showUserSection={false}
-        topOffset={HEADER_HEIGHT}
-      />
-      <div
-        className={`console-main transition-all duration-300 ${isSidebarOpen ? "ml-64" : "ml-16"}`}
-        style={{ paddingTop: HEADER_HEIGHT }}
-      >
-        {children}
-      </div>
-    </div>
+    <AppShell
+      role="tenant"
+      settingsHref="/tenant/administration"
+      tenantSwitcher={<TenantSwitcherSelect />}
+      tenantIdForSidebarCounts={activeTenant?.id ?? null}
+    >
+      {children}
+    </AppShell>
   );
 }
 

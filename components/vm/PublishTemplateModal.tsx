@@ -131,7 +131,7 @@ export function PublishTemplateModal({
               Publishes a copy of this VM as a template into a tenant-owned content library.
             </p>
             {error && (
-              <div className="rounded-lg border border-red-200 bg-red-50 dark:bg-red-900/20 px-3 py-2 text-sm text-red-800 dark:text-red-200">
+              <div className="rounded-lg border border-error-200 bg-error-50 dark:bg-error-900/20 px-3 py-2 text-sm text-error-800 dark:text-error-400">
                 {error}
               </div>
             )}
@@ -152,7 +152,7 @@ export function PublishTemplateModal({
                 ))}
               </select>
               {ownedLibraries.length === 0 && (
-                <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                <p className="mt-1 text-xs text-warning-600 dark:text-warning-400">
                   No tenant-owned libraries. Create one in the tenant portal first.
                 </p>
               )}

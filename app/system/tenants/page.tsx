@@ -407,7 +407,7 @@ export default function TenantsPage() {
           actions={
             <button
               onClick={handleOpenWizard}
-              className="flex items-center gap-2 rounded-lg bg-primary-600 px-4 py-2 font-medium text-white transition-colors hover:bg-primary-700"
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-accent px-3.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
             >
               <Plus size={18} />
               <span>Add Tenant</span>
@@ -422,7 +422,7 @@ export default function TenantsPage() {
             </div>
           ) : (
             <Table
-              presentation="plain"
+              itemLabel="tenants"
               columns={columns}
               data={tenants}
               emptyMessage="No tenants configured"
@@ -476,7 +476,7 @@ export default function TenantsPage() {
 
               <div className="p-6 space-y-4 flex-1 overflow-y-auto">
                 {wizardError && (
-                  <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-2 text-sm text-red-800">
+                  <div className="rounded-lg bg-error-50 border border-error-200 px-4 py-2 text-sm text-error-800">
                     {wizardError}
                   </div>
                 )}
@@ -538,7 +538,7 @@ export default function TenantsPage() {
                         <button
                           type="button"
                           onClick={() => removeMetadataRow(index)}
-                          className="p-2 text-gray-500 hover:text-red-600 rounded"
+                          className="p-2 text-gray-500 hover:text-error-600 rounded"
                           aria-label="Remove row"
                         >
                           <Trash2 size={18} />

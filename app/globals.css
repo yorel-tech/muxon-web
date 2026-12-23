@@ -4,132 +4,124 @@
 
 @layer base {
   :root {
-    /* Core (OSS) — sky blue, light only */
-    --text-primary: #0f172a;
-    --text-secondary: #334155;
-    --shell-bg: #ffffff;
+    /* Core (OSS) — azure on cool neutrals, light only */
+    --text-primary: #101828;
+    --text-secondary: #344054;
+    --shell-bg: #f7f8fa;
     --shell-surface: #ffffff;
-    --border-default: #e2e8f0;
-    --selection-bg: #bae6fd;
-    --focus-ring: #0369a1;
-    --logo-gradient: linear-gradient(to bottom right, #0ea5e9, #0284c7);
+    --border-default: #e4e7ec;
+    --selection-bg: #dcedff;
+    --focus-ring: #0b6bcb;
+    --logo-gradient: linear-gradient(
+      to bottom right,
+      var(--color-primary-400),
+      var(--color-primary-600)
+    );
     /* Mark gradient (OSS primary). Lockup on light surfaces uses primary-500, word is primary-700. */
     --brand-mark-from: #0a52e6;
     --brand-mark-to: #25c8ff;
-    --brand-lockup-mark: #0ea5e9;
-    --brand-lockup-word: #0369a1;
+    --brand-lockup-mark: var(--color-primary-600);
+    --brand-lockup-word: #101828;
     --brand-on-bar: #374151;
-    --brand-on-dark-mark: #0ea5e9;
-    --brand-on-dark-word: #0369a1;
+    --brand-on-dark-mark: #0b6bcb;
+    --brand-on-dark-word: #0a56a3;
 
-    --sidebar-item: #334155;
-    --sidebar-item-muted: #64748b;
-    --sidebar-hover-bg: #e2e8f0;
-    --sidebar-active-bg: #0ea5e9;
-    --sidebar-active-fg: #ffffff;
-    --sidebar-badge-bg: #e0f2fe;
-    --sidebar-badge-fg: #075985;
+    --sidebar-item: #344054;
+    --sidebar-item-muted: #667085;
+    --sidebar-hover-bg: #f2f4f7;
+    --sidebar-active-bg: #edf5fc;
+    --sidebar-active-fg: #0a56a3;
+    --sidebar-badge-bg: transparent;
+    --sidebar-badge-fg: #667085;
 
-    --color-accent: #0ea5e9;
+    --color-accent: #0b6bcb;
     --color-accent-fg: #ffffff;
 
     /* Primary scale — Core */
-    --color-primary-50: #e0f2fe;
-    --color-primary-100: #bae6fd;
-    --color-primary-200: #7dd3fc;
-    --color-primary-300: #38bdf8;
-    --color-primary-400: #0ea5e9;
-    --color-primary-500: #0ea5e9;
-    --color-primary-600: #0284c7;
-    --color-primary-700: #0369a1;
-    --color-primary-800: #075985;
-    --color-primary-900: #0c4a6e;
+    --color-primary-50: #f0f7ff;
+    --color-primary-100: #dcedff;
+    --color-primary-200: #b6daff;
+    --color-primary-300: #84c1ff;
+    --color-primary-400: #4aa2f5;
+    --color-primary-500: #0b6bcb;
+    --color-primary-600: #0b6bcb;
+    --color-primary-700: #0a56a3;
+    --color-primary-800: #0d4682;
+    --color-primary-900: #0f3560;
 
-    --panel-border: var(--color-primary-800);
+    --status-success-line: #abefc6;
+    --status-warning-line: #fedf89;
+    --status-error-line: #fecdca;
+    --status-success-solid: #12a066;
+    --status-warning-solid: #dc8a09;
+    --status-error-solid: #d92d20;
+    --status-error-solid-hover: #b42318;
+    --panel-border: var(--border-default);
 
-    --sidebar-bg: #f1f5f9;
-    --sidebar-border: var(--border-default);
+    --sidebar-bg: #ffffff;
+    --sidebar-border: #e4e7ec;
 
-    /* Console polish — OSS light. Divider and control edges meet 3:1; muted text meets 4.5:1 on the content surface. */
-    --nav-divider: #7e8896;
-    --nav-shadow: 1px 0 8px -6px rgb(15 23 42 / 0.16);
-    --text-muted: #334155;
+    /* Structural dividers stay quiet. Control edges meet 3:1 and muted text meets 4.5:1. */
+    --nav-divider: #e4e7ec;
+    --nav-shadow: none;
+    --text-muted: #596579;
     --content-surface: #ffffff;
-    --data-separator: #7b8794;
-    --data-header-bg: #f8fafc;
-    --data-row-hover: #f1f5f9;
-    --control-border: #64748b;
+    --data-separator: #e4e7ec;
+    --data-header-bg: #f7f8fa;
+    --data-row-hover: #f7f8fa;
+    --control-border: #858f9f;
     --shell-gutter: 1rem;
 
+    --color-accent-hover: #0a56a3;
+    --accent-soft: #edf5fc;
+    --accent-line: #bcd7f1;
+    --accent-ink: #0a56a3;
+    --surface-sunken: #f2f4f7;
+    --summary-bg: #ffffff;
+    --summary-border: #e4e7ec;
+    --summary-divider: #e4e7ec;
+    --summary-value: #101828;
+    --summary-label: #596579;
+    --summary-accent: #0b6bcb;
+    --summary-track: #e4e7ec;
+    --status-success: #067647;
+    --status-warning: #b54708;
+    --status-error: #b42318;
+    --status-neutral: #475467;
+    --status-success-bg: #ecfdf3;
+    --status-warning-bg: #fffaeb;
+    --status-error-bg: #fef3f2;
+    --status-neutral-bg: #f2f4f7;
+    --font-display: var(--font-sans);
+    --surface-shadow: 0 1px 2px rgb(16 24 40 / 0.05);
     /* Semantic */
-    --color-success-50: #f0fdf4;
-    --color-success-100: #dcfce7;
-    --color-success-200: #bbf7d0;
-    --color-success-300: #86efac;
-    --color-success-400: #4ade80;
-    --color-success-500: #22c55e;
-    --color-success-600: #16a34a;
-    --color-success-700: #15803d;
-    --color-success-800: #166534;
-    --color-success-900: #14532d;
-
-    --color-warning-50: #fefce8;
-    --color-warning-100: #fef9c3;
-    --color-warning-200: #fef08a;
-    --color-warning-300: #fde047;
-    --color-warning-400: #facc15;
-    --color-warning-500: #f59e0b;
-    --color-warning-600: #d97706;
-    --color-warning-700: #b45309;
-    --color-warning-800: #92400e;
-    --color-warning-900: #78350f;
-
-    --color-error-50: #fef2f2;
-    --color-error-100: #fee2e2;
-    --color-error-200: #fecaca;
-    --color-error-300: #fca5a5;
-    --color-error-400: #f87171;
-    --color-error-500: #ef4444;
-    --color-error-600: #dc2626;
-    --color-error-700: #b91c1c;
-    --color-error-800: #991b1b;
-    --color-error-900: #7f1d1d;
-
-    --color-info-50: #ecfeff;
-    --color-info-100: #cffafe;
-    --color-info-200: #a5f3fc;
-    --color-info-300: #67e8f9;
-    --color-info-400: #22d3ee;
-    --color-info-500: #06b6d4;
-    --color-info-600: #0891b2;
-    --color-info-700: #0e7490;
-    --color-info-800: #155e75;
-    --color-info-900: #164e63;
 
     --color-gray-50: #f9fafb;
-    --color-gray-100: #f3f4f6;
-    --color-gray-200: #e5e7eb;
-    --color-gray-300: #d1d5db;
-    --color-gray-400: #9ca3af;
-    --color-gray-500: #6b7280;
-    --color-gray-600: #4b5563;
-    --color-gray-700: #374151;
-    --color-gray-800: #1f2937;
-    --color-gray-900: #111827;
+    --color-gray-100: #f2f4f7;
+    --color-gray-200: #e4e7ec;
+    --color-gray-300: #d0d5dd;
+    --color-gray-400: #98a2b3;
+    --color-gray-500: #667085;
+    --color-gray-600: #475467;
+    --color-gray-700: #344054;
+    --color-gray-800: #1d2939;
+    --color-gray-900: #101828;
 
-    --color-nexus-50: #ede9fe;
-    --color-nexus-100: #ddd6fe;
-    --color-nexus-200: #c4b5fd;
-    --color-nexus-300: #a78bfa;
-    --color-nexus-400: #8b5cf6;
-    --color-nexus-500: #7c3aed;
-    --color-nexus-600: #6d28d9;
-    --color-nexus-700: #5b21b6;
-    --color-nexus-800: #4c1d95;
-    --color-nexus-900: #2e1065;
+    --color-nexus-50: #f6f3ff;
+    --color-nexus-100: #ede7fe;
+    --color-nexus-200: #dcd0fd;
+    --color-nexus-300: #c1abfb;
+    --color-nexus-400: #9f7cf6;
+    --color-nexus-500: #6d3fd9;
+    --color-nexus-600: #6d3fd9;
+    --color-nexus-700: #5a30b8;
+    --color-nexus-800: #482995;
+    --color-nexus-900: #321d66;
 
-    --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    --font-mono: "JetBrains Mono", "Fira Code", "SF Mono", monospace;
+    --font-sans:
+      "Inter Variable", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+      sans-serif;
+    --font-mono: "JetBrains Mono Variable", "JetBrains Mono", "Fira Code", "SF Mono", monospace;
 
     --text-xs: 0.75rem;
     --text-sm: 0.875rem;
@@ -194,7 +186,7 @@
     /* Legacy aliases used in a few components */
     --bg-primary: var(--shell-bg);
     --bg-secondary: var(--shell-surface);
-    --bg-tertiary: var(--sidebar-bg);
+    --bg-tertiary: var(--surface-sunken);
     --selection: var(--selection-bg);
     --focus: var(--focus-ring);
   }
@@ -202,114 +194,131 @@
   /* Nexus / Enterprise — light */
   html[data-edition="nexus"]:not(.dark),
   html[data-edition="enterprise"]:not(.dark) {
-    --text-primary: #2e1065;
-    --text-secondary: #4c1d95;
-    --shell-bg: #ffffff;
+    --text-primary: #17131f;
+    --text-secondary: #3b3548;
+    --shell-bg: #f8f7fb;
     --shell-surface: #ffffff;
-    --border-default: #e9d5ff;
-    --selection-bg: #ddd6fe;
-    --focus-ring: #a78bfa;
-    --logo-gradient: linear-gradient(to bottom right, #8b5cf6, #ec4899);
-    --brand-mark-from: #8b5cf6;
-    --brand-mark-to: #ec4899;
-    --brand-lockup-mark: #8b5cf6;
-    --brand-lockup-word: #6d28d9;
-    --brand-on-dark-mark: #c4b5fd;
-    --brand-on-dark-word: #8b5cf6;
+    --border-default: #e6e3ee;
+    --selection-bg: #ede7fe;
+    --logo-gradient: linear-gradient(
+      to bottom right,
+      var(--color-primary-400),
+      var(--color-primary-600)
+    );
+    --brand-mark-from: #9f7cf6;
+    --brand-mark-to: #6d3fd9;
+    --brand-lockup-mark: var(--color-primary-600);
+    --brand-lockup-word: #17131f;
+    --brand-on-dark-mark: #a78bfa;
+    --brand-on-dark-word: #ffffff;
 
-    --sidebar-item: #4c1d95;
-    --sidebar-item-muted: #6b21a8;
-    --sidebar-hover-bg: #ede9fe;
-    --sidebar-active-bg: #8b5cf6;
+    --sidebar-item: #d9d4ea;
+    --sidebar-item-muted: #a79fc6;
+    --sidebar-hover-bg: #231c42;
+    --sidebar-active-bg: #2e2552;
     --sidebar-active-fg: #ffffff;
-    --sidebar-badge-bg: #ede9fe;
-    --sidebar-badge-fg: #5b21b6;
+    --sidebar-badge-bg: transparent;
+    --sidebar-badge-fg: #c1abfb;
 
-    --color-accent: #ec4899;
+    --color-accent: #6d3fd9;
     --color-accent-fg: #ffffff;
 
-    --color-primary-50: #ede9fe;
-    --color-primary-100: #ddd6fe;
-    --color-primary-200: #c4b5fd;
-    --color-primary-300: #a78bfa;
-    --color-primary-400: #8b5cf6;
-    --color-primary-500: #8b5cf6;
-    --color-primary-600: #7c3aed;
-    --color-primary-700: #6d28d9;
-    --color-primary-800: #5b21b6;
-    --color-primary-900: #4c1d95;
+    --color-primary-50: #f6f3ff;
+    --color-primary-100: #ede7fe;
+    --color-primary-200: #dcd0fd;
+    --color-primary-300: #c1abfb;
+    --color-primary-400: #9f7cf6;
+    --color-primary-500: #6d3fd9;
+    --color-primary-600: #6d3fd9;
+    --color-primary-700: #5a30b8;
+    --color-primary-800: #482995;
+    --color-primary-900: #321d66;
 
-    --panel-border: var(--color-primary-800);
+    --summary-bg: #1b1536;
+    --summary-border: #2e2552;
+    --summary-divider: #2e2552;
+    --summary-value: #ffffff;
+    --summary-label: #b9b1d6;
+    --summary-accent: #a78bfa;
+    --summary-track: rgb(255 255 255 / 0.14);
+    --font-display: "Manrope Variable", "Manrope", var(--font-sans);
+    --color-accent-hover: #5a30b8;
+    --accent-soft: #f3effc;
+    --accent-line: #d6c9f5;
+    --accent-ink: #5a30b8;
+    --surface-sunken: #f3f1f8;
+    --status-neutral-bg: #f3f1f8;
+    --status-neutral: #4a4458;
+    --color-gray-50: #faf9fc;
+    --color-gray-100: #f3f1f8;
+    --color-gray-200: #e6e3ee;
+    --color-gray-300: #d3cee0;
+    --color-gray-400: #a5a0b6;
+    --color-gray-500: #6b6578;
+    --color-gray-600: #524c60;
+    --color-gray-700: #3b3548;
+    --color-gray-800: #23222c;
+    --color-gray-900: #16151d;
+    --panel-border: var(--border-default);
 
-    --sidebar-bg: #f5f3ff;
-    --sidebar-border: var(--border-default);
+    --sidebar-bg: #15102b;
+    --sidebar-border: rgb(255 255 255 / 0.1);
 
-    --nav-divider: #8c64cc;
-    --nav-shadow: 1px 0 8px -6px rgb(76 29 149 / 0.18);
-    --text-muted: #4c1d95;
+    --nav-divider: #2e2552;
+    --nav-shadow: none;
+    --text-muted: #625c70;
     --content-surface: #ffffff;
-    --data-separator: #7e6bb8;
-    --data-header-bg: #f5f3ff;
-    --data-row-hover: #ede9fe;
-    --control-border: #6d28d9;
-    --focus-ring: #5b21b6;
+    --data-separator: #e6e3ee;
+    --data-header-bg: #f8f7fb;
+    --data-row-hover: #f8f7fb;
+    --control-border: #8c859e;
+    --focus-ring: #6d3fd9;
   }
 
   /* Nexus / Enterprise — dark */
   html.dark[data-edition="nexus"],
   html.dark[data-edition="enterprise"] {
-    --text-primary: #f3e8ff;
-    --text-secondary: #e9d5ff;
-    --shell-bg: #1a1333;
-    --shell-surface: #1a1333;
-    --border-default: #2e1065;
-    --selection-bg: #7c3aed;
-    --focus-ring: #ddd6fe;
-    --logo-gradient: linear-gradient(to bottom right, #a78bfa, #ec4899);
+    color-scheme: dark;
+    --text-primary: #edebf3;
+    --text-secondary: #cfcbda;
+    --shell-bg: #0e0d13;
+    --shell-surface: #16151d;
+    --border-default: #2a2833;
+    --selection-bg: #48357f;
+    --focus-ring: #a78bfa;
+    --logo-gradient: linear-gradient(
+      to bottom right,
+      var(--color-primary-400),
+      var(--color-primary-600)
+    );
     --brand-mark-from: #a78bfa;
-    --brand-mark-to: #ec4899;
-    --brand-lockup-mark: #8b5cf6;
-    --brand-lockup-word: #6d28d9;
-    --brand-on-dark-mark: #c4b5fd;
-    --brand-on-dark-word: #8b5cf6;
+    --brand-mark-to: #7c4deb;
+    --brand-lockup-mark: #a78bfa;
+    --brand-lockup-word: #edebf3;
+    --brand-on-dark-mark: #a78bfa;
+    --brand-on-dark-word: #ffffff;
 
-    --sidebar-item: #e9d5ff;
-    --sidebar-item-muted: #c4b5fd;
-    --sidebar-hover-bg: #2e1065;
-    --sidebar-active-bg: #a78bfa;
-    --sidebar-active-fg: #0f0a1f;
-    --sidebar-badge-bg: #2e1065;
-    --sidebar-badge-fg: #e9d5ff;
+    --sidebar-item: #d9d4ea;
+    --sidebar-item-muted: #a79fc6;
+    --sidebar-hover-bg: #231c42;
+    --sidebar-active-bg: #2e2552;
+    --sidebar-active-fg: #ffffff;
+    --sidebar-badge-bg: transparent;
+    --sidebar-badge-fg: #c1abfb;
 
-    --color-accent: #ec4899;
+    --color-accent: #7c4deb;
     --color-accent-fg: #ffffff;
 
-    --color-primary-50: #2e1065;
-    --color-primary-100: #4c1d95;
-    --color-primary-200: #5b21b6;
-    --color-primary-300: #7c3aed;
-    --color-primary-400: #c4b5fd;
-    --color-primary-500: #a78bfa;
-    --color-primary-600: #8b5cf6;
-    --color-primary-700: #a78bfa;
-    --color-primary-800: #c4b5fd;
-    --color-primary-900: #e9d5ff;
-
-    --color-success-400: #4ade80;
-    --color-success-500: #22c55e;
-    --color-success-600: #16a34a;
-
-    --color-warning-400: #facc15;
-    --color-warning-500: #f59e0b;
-    --color-warning-600: #d97706;
-
-    --color-error-400: #f87171;
-    --color-error-500: #ef4444;
-    --color-error-600: #dc2626;
-
-    --color-info-400: #22d3ee;
-    --color-info-500: #06b6d4;
-    --color-info-600: #0891b2;
+    --color-primary-50: #241b40;
+    --color-primary-100: #2e2552;
+    --color-primary-200: #48357f;
+    --color-primary-300: #6d3fd9;
+    --color-primary-400: #a78bfa;
+    --color-primary-500: #7c4deb;
+    --color-primary-600: #7c4deb;
+    --color-primary-700: #b7a0f5;
+    --color-primary-800: #cdbdfa;
+    --color-primary-900: #e4dbfd;
 
     --color-nexus-400: #c4b5fd;
     --color-nexus-500: #a78bfa;
@@ -317,23 +326,62 @@
 
     --bg-primary: var(--shell-bg);
     --bg-secondary: var(--shell-surface);
-    --bg-tertiary: var(--sidebar-bg);
+    --bg-tertiary: var(--surface-sunken);
     --selection: var(--selection-bg);
     --focus: var(--focus-ring);
 
-    --panel-border: var(--color-primary-300);
+    --summary-bg: #1b1536;
+    --summary-border: #2e2552;
+    --summary-divider: #2e2552;
+    --summary-value: #ffffff;
+    --summary-label: #b9b1d6;
+    --summary-accent: #a78bfa;
+    --summary-track: rgb(255 255 255 / 0.14);
+    --font-display: "Manrope Variable", "Manrope", var(--font-sans);
+    --color-accent-hover: #6d3fd9;
+    --accent-soft: #2a2146;
+    --accent-line: #49377f;
+    --accent-ink: #cdbdfa;
+    --surface-sunken: #1d1c26;
+    --status-success: #47cd89;
+    --status-warning: #fdb022;
+    --status-error: #f97066;
+    --status-neutral: #cfcbda;
+    --status-success-bg: #152a23;
+    --status-warning-bg: #33261a;
+    --status-error-bg: #341f25;
+    --status-neutral-bg: #23222c;
+    --surface-shadow: none;
+    --color-gray-50: #faf9fc;
+    --color-gray-100: #edebf3;
+    --color-gray-200: #dcd8e6;
+    --color-gray-300: #cfcbda;
+    --color-gray-400: #a5a0b6;
+    --color-gray-500: #8b859c;
+    --color-gray-600: #3a3745;
+    --color-gray-700: #2a2833;
+    --color-gray-800: #1d1c26;
+    --color-gray-900: #16151d;
+    --status-success-line: #24503c;
+    --status-warning-line: #5c4220;
+    --status-error-line: #5f2f35;
+    --status-success-solid: #12a066;
+    --status-warning-solid: #dc8a09;
+    --status-error-solid: #d92d20;
+    --status-error-solid-hover: #b42318;
+    --panel-border: var(--border-default);
 
-    --sidebar-bg: #0b0320;
-    --sidebar-border: var(--border-default);
+    --sidebar-bg: #15102b;
+    --sidebar-border: rgb(255 255 255 / 0.1);
 
-    --nav-divider: #d6cbfe;
-    --nav-shadow: 1px 0 10px -6px rgb(0 0 0 / 0.35);
-    --text-muted: #e9d5ff;
-    --content-surface: #1a1333;
-    --data-separator: #a78bfa;
-    --data-header-bg: #241845;
-    --data-row-hover: #2e1065;
-    --control-border: #c4b5fd;
+    --nav-divider: #2e2552;
+    --nav-shadow: none;
+    --text-muted: #a5a0b6;
+    --content-surface: #16151d;
+    --data-separator: #2a2833;
+    --data-header-bg: #1d1c26;
+    --data-row-hover: #1d1c26;
+    --control-border: #6b6680;
   }
 }
 
@@ -348,6 +396,14 @@
     font-family: var(--font-sans);
     background-color: var(--shell-bg);
     color: var(--text-primary);
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
   }
 
   :focus-visible {
@@ -365,16 +421,129 @@
     padding-inline: var(--shell-gutter);
   }
 
-  /* List cells still use gray utilities. Map them inside data regions so Enterprise dark stays readable. */
-  html.dark .console-data-region .text-gray-900,
-  html.dark .console-data-region .text-gray-800,
-  html.dark .console-data-region .text-gray-700 {
+  /*
+   * Bars: the page header and the top of the drawer. They follow the surface by default, and
+   * Enterprise light paints them deep violet. `on-console-bar` remaps the tokens for content that
+   * sits directly on a bar, so menus that open from it keep the normal surface colors.
+   */
+  .console-bar {
+    background-color: var(--bar-bg, var(--shell-surface));
+    border-color: var(--bar-border, var(--data-separator));
+  }
+
+  html[data-edition="nexus"]:not(.dark),
+  html[data-edition="enterprise"]:not(.dark) {
+    --bar-bg: var(--color-primary-800);
+    --bar-border: var(--color-primary-700);
+  }
+
+  html[data-edition="nexus"]:not(.dark) .on-console-bar,
+  html[data-edition="enterprise"]:not(.dark) .on-console-bar {
+    --text-primary: #ffffff;
+    --text-secondary: #ede7fe;
+    --text-muted: #dcd0fd;
+    --content-surface: var(--bar-bg);
+    --control-border: #9f7cf6;
+    --surface-sunken: #5a30b8;
+    --focus-ring: #ffffff;
+    --color-accent: #c1abfb;
+    --accent-soft: #6d3fd9;
+    --accent-line: #9f7cf6;
+    --accent-ink: #ffffff;
+  }
+
+  /* One look for every text control. Atoms use the class, and raw form elements inherit the edge. */
+  .console-control {
+    border: 1px solid var(--control-border);
+    background-color: var(--content-surface);
     color: var(--text-primary);
   }
 
-  html.dark .console-data-region .text-gray-600,
-  html.dark .console-data-region .text-gray-500,
-  html.dark .console-data-region .text-gray-400 {
+  .console-checkbox {
+    width: 1rem;
+    height: 1rem;
+    accent-color: var(--color-accent);
+    cursor: pointer;
+  }
+
+  .console-control::placeholder {
     color: var(--text-muted);
+  }
+
+  .console-control:focus,
+  :is(input, select, textarea).border-gray-300:focus {
+    outline: none;
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 22%, transparent);
+  }
+
+  .console-control[aria-invalid="true"] {
+    border-color: var(--status-error);
+  }
+
+  .console-control[aria-invalid="true"]:focus {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-error) 22%, transparent);
+  }
+
+  :is(input, select, textarea).border-gray-300 {
+    border-color: var(--control-border);
+    background-color: var(--content-surface);
+    color: var(--text-primary);
+  }
+
+  /*
+   * Enterprise dark: pages that still use light-only gray utilities resolve to the theme here.
+   * Elements that already carry their own `dark:` variant are left alone.
+   */
+  html.dark :is(.text-gray-900, .text-gray-800):not([class*="dark:text-"]) {
+    color: var(--text-primary);
+  }
+
+  html.dark .text-gray-700:not([class*="dark:text-"]) {
+    color: var(--text-secondary);
+  }
+
+  html.dark :is(.text-gray-600, .text-gray-500):not([class*="dark:text-"]) {
+    color: var(--text-muted);
+  }
+
+  html.dark .text-primary-600:not([class*="dark:text-"]) {
+    color: var(--accent-ink);
+  }
+
+  html.dark .bg-white:not([class*="dark:bg-"]) {
+    background-color: var(--content-surface);
+  }
+
+  html.dark :is(.bg-gray-50, .bg-gray-100, .bg-gray-200):not([class*="dark:bg-"]) {
+    background-color: var(--surface-sunken);
+  }
+
+  html.dark :is(.border-gray-100, .border-gray-200):not([class*="dark:border-"]) {
+    border-color: var(--border-default);
+  }
+
+  html.dark .divide-gray-100:not([class*="dark:divide-"]) > * + * {
+    border-color: var(--border-default);
+  }
+
+  html.dark
+    :is(.hover\:bg-gray-50, .hover\:bg-gray-100, .hover\:bg-gray-200):not(
+      [class*="dark:hover:bg-"]
+    ):hover {
+    background-color: var(--surface-sunken);
+  }
+
+  html.dark .hover\:text-gray-900:not([class*="dark:hover:text-"]):hover {
+    color: var(--text-primary);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import Providers from "./providers";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/manrope";
+import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
 
 export const metadata: Metadata = {

@@ -244,7 +244,7 @@ export default function IdpsPage() {
           title="Identity Providers"
           description="Manage your identity providers for user authentication"
           actions={
-            <button className="flex items-center gap-2 rounded-lg bg-primary-600 px-4 py-2 font-medium text-white transition-colors hover:bg-primary-700">
+            <button className="inline-flex h-9 items-center gap-2 rounded-lg bg-accent px-3.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover">
               <Plus size={18} />
               <span>Add Provider</span>
             </button>
@@ -262,7 +262,7 @@ export default function IdpsPage() {
               </div>
             ) : (
               <Table
-                presentation="plain"
+                itemLabel="identity providers"
                 columns={idpColumns}
                 data={idpServers}
                 emptyMessage="No IDP servers configured"
@@ -281,12 +281,7 @@ export default function IdpsPage() {
                 <Loader2 className="h-8 w-8 animate-spin text-console-muted" />
               </div>
             ) : (
-              <Table
-                presentation="plain"
-                columns={userColumns}
-                data={users}
-                emptyMessage="No users found"
-              />
+              <Table columns={userColumns} data={users} emptyMessage="No users found" />
             )}
           </DataRegion>
         </section>

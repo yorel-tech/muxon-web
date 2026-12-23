@@ -14,10 +14,10 @@ export interface ToastProps {
 }
 
 const variantIcons: Record<string, React.ReactNode> = {
-  success: <CheckCircle className="text-success-500" />,
-  error: <XCircle className="text-error-500" />,
-  warning: <AlertTriangle className="text-warning-500" />,
-  info: <Info className="text-info-500" />,
+  success: <CheckCircle className="text-success-600" />,
+  error: <XCircle className="text-error-600" />,
+  warning: <AlertTriangle className="text-warning-600" />,
+  info: <Info className="text-info-600" />,
 };
 
 const variantStyles: Record<string, string> = {
@@ -57,10 +57,10 @@ export const Toast = forwardRef<HTMLDivElement, ToastProps>(
               <div className="flex items-start gap-3">
                 {variantIcons[variant]}
                 <div className="flex-shrink-0 mt-0.5">
-                  {variant === "success" && <CheckCircle className="text-success-500" />}
-                  {variant === "error" && <XCircle className="text-error-500" />}
-                  {variant === "warning" && <AlertTriangle className="text-warning-500" />}
-                  {variant === "info" && <Info className="text-info-500" />}
+                  {variant === "success" && <CheckCircle className="text-success-600" />}
+                  {variant === "error" && <XCircle className="text-error-600" />}
+                  {variant === "warning" && <AlertTriangle className="text-warning-600" />}
+                  {variant === "info" && <Info className="text-info-600" />}
                 </div>
                 <div className="flex-1">
                   {title && <h3 className="text-sm font-semibold text-gray-900">{title}</h3>}

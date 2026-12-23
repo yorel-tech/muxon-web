@@ -165,11 +165,11 @@ export function VmTemplateReviewStep({ templateSpec, files }: VmTemplateReviewSt
       </div>
 
       {/* Important Notice */}
-      <div className="rounded-lg bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 p-4">
-        <h5 className="text-sm font-semibold text-blue-900 dark:text-blue-100 mb-2">
+      <div className="rounded-lg bg-info-50 dark:bg-info-900/20 border border-info-200 dark:border-info-800 p-4">
+        <h5 className="text-sm font-semibold text-info-900 dark:text-info-400 mb-2">
           📋 What happens next:
         </h5>
-        <ol className="text-sm text-blue-800 dark:text-blue-300 space-y-1 list-decimal list-inside">
+        <ol className="text-sm text-info-800 dark:text-info-400 space-y-1 list-decimal list-inside">
           <li>Content item will be created with your template specification</li>
           <li>Each disk file will be uploaded with checksum verification</li>
           <li>Backend will generate template.json and finalize the template</li>

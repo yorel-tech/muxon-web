@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "framer-motion";
 import { forwardRef, type ReactNode } from "react";
 
 export interface CardProps {
@@ -40,22 +39,19 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(
     ref
   ) => {
     return (
-      <motion.div
+      <div
         ref={ref}
         className={`
-          bg-surface rounded-lg border border-panel
-          ${paddingStyles[padding]}
+          bg-surface rounded-xl border border-panel shadow-surface
+          ${paddingStyles[padding]} has-[>[data-card-part]]:p-0
           ${shadowStyles[shadow]}
-          ${hover ? "hover:border-primary-500" : ""}
+          ${hover ? "hover:border-accent-line" : ""}
           transition-colors duration-200
           ${className}
         `}
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3 }}
       >
         {children}
-      </motion.div>
+      </div>
     );
   }
 );
@@ -68,7 +64,11 @@ export interface CardHeaderProps {
 }
 
 export const CardHeader = ({ children, className = "" }: CardHeaderProps) => {
-  return <div className={`px-6 py-4 border-b border-primary-600/25 ${className}`}>{children}</div>;
+  return (
+    <div data-card-part className={`px-5 py-3.5 border-b border-panel ${className}`}>
+      {children}
+    </div>
+  );
 };
 
 export interface CardContentProps {
@@ -77,7 +77,11 @@ export interface CardContentProps {
 }
 
 export const CardContent = ({ children, className = "" }: CardContentProps) => {
-  return <div className={`p-6 ${className}`}>{children}</div>;
+  return (
+    <div data-card-part className={`p-5 ${className}`}>
+      {children}
+    </div>
+  );
 };
 
 export interface CardFooterProps {
@@ -87,9 +91,7 @@ export interface CardFooterProps {
 
 export const CardFooter = ({ children, className = "" }: CardFooterProps) => {
   return (
-    <div
-      className={`px-6 py-4 border-t border-primary-600/25 bg-surface rounded-b-lg ${className}`}
-    >
+    <div className={`px-5 py-3.5 border-t border-panel bg-surface rounded-b-xl ${className}`}>
       {children}
     </div>
   );
@@ -101,7 +103,7 @@ export interface CardTitleProps {
 }
 
 export const CardTitle = ({ children, className = "" }: CardTitleProps) => (
-  <h3 className={`text-lg font-semibold text-gray-900 ${className}`}>{children}</h3>
+  <h3 className={`text-base font-semibold text-content ${className}`}>{children}</h3>
 );
 
 export interface CardDescriptionProps {

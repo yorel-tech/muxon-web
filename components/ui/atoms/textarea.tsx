@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "framer-motion";
 import { forwardRef, useState, type ReactNode, type ChangeEvent, type FocusEvent } from "react";
 import { AlertCircle } from "lucide-react";
 
@@ -28,8 +27,8 @@ export interface TextareaProps {
 
 const sizeStyles: Record<string, string> = {
   sm: "px-3 py-1.5 text-sm",
-  md: "px-4 py-2 text-base",
-  lg: "px-5 py-2.5 text-lg",
+  md: "px-3 py-2 text-sm",
+  lg: "px-3.5 py-2.5 text-base",
 };
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
@@ -69,10 +68,10 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
       <div className={`${fullWidth ? "w-full" : ""}`}>
         {label && (
           <div className="flex items-center justify-between mb-1.5">
-            <label className="block text-sm font-medium text-gray-700">{label}</label>
+            <label className="block text-sm font-medium text-content-secondary">{label}</label>
             {maxLength && (
               <span
-                className={`text-sm ${characterCount > maxLength ? "text-error-600" : "text-gray-500"}`}
+                className={`text-sm ${characterCount > maxLength ? "text-error-600" : "text-console-muted"}`}
               >
                 {characterCount} / {maxLength}
               </span>
@@ -80,7 +79,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
           </div>
         )}
         <div className="relative">
-          <motion.textarea
+          <textarea
             ref={ref}
             disabled={disabled}
             placeholder={placeholder}
@@ -96,22 +95,17 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
             aria-label={ariaLabel}
             aria-invalid={ariaInvalid || !!error}
             className={`
-            w-full rounded-md border border-gray-300
-            focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2
+            console-control w-full rounded-lg transition-shadow duration-150
             ${sizeStyles[size]}
-            ${error ? "border-error-500 focus:ring-error-500" : ""}
-            ${disabled ? "opacity-50 cursor-not-allowed bg-gray-50" : "bg-white"}
+            ${disabled ? "opacity-50 cursor-not-allowed" : ""}
             resize-none
             ${className}
           `}
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2 }}
           />
-          {error && <AlertCircle className="absolute right-3 top-3 text-error-500" size={18} />}
+          {error && <AlertCircle className="absolute right-3 top-3 text-error-600" size={18} />}
         </div>
         {helperText && (
-          <p className={`mt-1.5 text-sm ${error ? "text-error-600" : "text-gray-500"}`}>
+          <p className={`mt-1.5 text-sm ${error ? "text-error-600" : "text-console-muted"}`}>
             {helperText}
           </p>
         )}

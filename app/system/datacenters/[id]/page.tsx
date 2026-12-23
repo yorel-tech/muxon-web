@@ -12,36 +12,9 @@ import { apiGet, apiPut, executeLinkAction } from "@/lib/api";
 import { findLink, normalizeEntityLinks } from "@/lib/hateoas";
 import { DetailRow, formatDetailDate } from "@/components/entity-detail/DetailRow";
 import { Tabs } from "@/components/ui/molecules/tabs";
-import type { Link as HateoasLink } from "@/types/provider";
-
-interface DatacenterDetail {
-  id: string;
-  name: string;
-  description?: string;
-  createdAt?: string;
-  updatedAt?: string;
-  capacity?: {
-    totalCpus?: number;
-    totalMemoryGb?: number;
-    totalStorageGb?: number;
-    availableCpus?: number;
-    availableMemoryGb?: number;
-    availableStorageGb?: number;
-    usedCpus?: number;
-    usedMemoryGb?: number;
-    usedStorageGb?: number;
-  };
-  settings?: {
-    providerType?: string;
-    vmClasses?: string[];
-    storageClasses?: string[];
-    networkDomains?: string[];
-    providerSpecificSettings?: Record<string, unknown>;
-  };
-  metadata?: Record<string, string>;
-  nodeCluster?: { id: string; name?: string };
-  _links?: HateoasLink[];
-}
+import { CapacityMeter } from "@/components/ui/molecules/capacity-meter";
+import { formatGb } from "@/lib/capacity";
+import type { DatacenterDetail } from "@/types/datacenter";
 
 export default function DatacenterDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -246,7 +219,7 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
         </Link>
         <Card>
           <CardContent className="p-8 text-center">
-            <p className="text-red-600">{error ?? "Datacenter not found"}</p>
+            <p className="text-error-600">{error ?? "Datacenter not found"}</p>
             <p className="text-sm text-gray-500 mt-2">
               The requested datacenter may not exist or you may not have access.
             </p>
@@ -287,9 +260,27 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
           transition={{ delay: 0.05 }}
           className="mb-6"
         >
-          <h1 className="text-2xl font-bold text-gray-900">{datacenter.name}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-content">{datacenter.name}</h1>
           {datacenter.description && <p className="text-gray-600 mt-1">{datacenter.description}</p>}
         </motion.div>
+
+        <Card className="mb-6">
+          <div className="grid gap-x-10 gap-y-5 md:grid-cols-3">
+            <CapacityMeter label="CPU" used={cap.usedCpus} total={cap.totalCpus} />
+            <CapacityMeter
+              label="Memory"
+              used={cap.usedMemoryGb}
+              total={cap.totalMemoryGb}
+              format={formatGb}
+            />
+            <CapacityMeter
+              label="Storage"
+              used={cap.usedStorageGb}
+              total={cap.totalStorageGb}
+              format={formatGb}
+            />
+          </div>
+        </Card>
 
         <Tabs
           variant="underline"
@@ -327,30 +318,6 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
                           value={datacenter.nodeCluster.name ?? datacenter.nodeCluster.id}
                         />
                       )}
-                      <DetailRow
-                        label="Capacity (CPUs)"
-                        value={
-                          cap.totalCpus != null
-                            ? `${cap.usedCpus ?? 0} / ${cap.totalCpus} (avail. ${cap.availableCpus ?? "—"})`
-                            : "—"
-                        }
-                      />
-                      <DetailRow
-                        label="Memory (GB)"
-                        value={
-                          cap.totalMemoryGb != null
-                            ? `${cap.usedMemoryGb ?? 0} / ${cap.totalMemoryGb} (avail. ${cap.availableMemoryGb ?? "—"})`
-                            : "—"
-                        }
-                      />
-                      <DetailRow
-                        label="Storage (GB)"
-                        value={
-                          cap.totalStorageGb != null
-                            ? `${cap.usedStorageGb ?? 0} / ${cap.totalStorageGb} (avail. ${cap.availableStorageGb ?? "—"})`
-                            : "—"
-                        }
-                      />
                     </div>
                   </CardContent>
                 </Card>

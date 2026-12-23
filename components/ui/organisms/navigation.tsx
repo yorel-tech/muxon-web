@@ -1,0 +1,134 @@
+import {
+  BookOpen,
+  BookTemplate,
+  Building2,
+  Cloud,
+  HardDrive,
+  LayoutDashboard,
+  Monitor,
+  Server,
+  Settings,
+  Shield,
+  SlidersHorizontal,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+
+export type ConsoleRole = "system" | "tenant";
+
+export interface NavItem {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  href: string;
+}
+
+export interface NavGroup {
+  id: string;
+  /** Omitted for the leading item, which needs no heading. */
+  label?: string;
+  items: NavItem[];
+}
+
+const SYSTEM_NAV: NavGroup[] = [
+  {
+    id: "overview",
+    items: [
+      { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, href: "/system/dashboard" },
+    ],
+  },
+  {
+    id: "infrastructure",
+    label: "Infrastructure",
+    items: [
+      { id: "providers", label: "Providers", icon: Cloud, href: "/system/providers" },
+      { id: "datacenters", label: "Datacenters", icon: Server, href: "/system/datacenters" },
+      { id: "storage", label: "Storage", icon: HardDrive, href: "/system/storage-classes" },
+      {
+        id: "content-libraries",
+        label: "Content Libraries",
+        icon: BookTemplate,
+        href: "/system/content-libraries",
+      },
+    ],
+  },
+  {
+    id: "access",
+    label: "Access",
+    items: [
+      { id: "tenants", label: "Tenants", icon: Building2, href: "/system/tenants" },
+      { id: "users", label: "Users", icon: Users, href: "/system/users" },
+    ],
+  },
+  {
+    id: "platform",
+    label: "Platform",
+    items: [
+      { id: "settings", label: "System Settings", icon: Settings, href: "/system/settings" },
+      { id: "swagger", label: "API Documentation", icon: BookOpen, href: "/swagger-ui" },
+    ],
+  },
+];
+
+const TENANT_NAV: NavGroup[] = [
+  {
+    id: "overview",
+    items: [
+      { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, href: "/tenant/dashboard" },
+    ],
+  },
+  {
+    id: "compute",
+    label: "Compute",
+    items: [
+      { id: "datacenters", label: "Datacenters", icon: Server, href: "/tenant/datacenters" },
+      { id: "vms", label: "VMs", icon: Monitor, href: "/tenant/vms" },
+      {
+        id: "content-libraries",
+        label: "Content Libraries",
+        icon: BookTemplate,
+        href: "/tenant/content-libraries",
+      },
+    ],
+  },
+  {
+    id: "access",
+    label: "Access",
+    items: [
+      { id: "users", label: "Users", icon: Users, href: "/tenant/users" },
+      { id: "roles", label: "Roles", icon: Shield, href: "/tenant/roles" },
+    ],
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    items: [
+      {
+        id: "administration",
+        label: "Administration",
+        icon: SlidersHorizontal,
+        href: "/tenant/administration",
+      },
+    ],
+  },
+];
+
+export function getNavigation(role: ConsoleRole): NavGroup[] {
+  return role === "system" ? SYSTEM_NAV : TENANT_NAV;
+}
+
+export function isNavItemActive(pathname: string, href: string): boolean {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/** Section and page for the current route, shown as the header trail. */
+export function findNavLocation(
+  role: ConsoleRole,
+  pathname: string
+): { group?: string; item: NavItem } | null {
+  for (const group of getNavigation(role)) {
+    const item = group.items.find((candidate) => isNavItemActive(pathname, candidate.href));
+    if (item) return { group: group.label, item };
+  }
+  return null;
+}

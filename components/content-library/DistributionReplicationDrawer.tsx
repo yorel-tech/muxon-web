@@ -34,11 +34,11 @@ type StatusFilter = "all" | ContentItemDistributionRow["status"];
 function statusBadgeClass(status: string): string {
   switch (status) {
     case "READY":
-      return "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100";
+      return "bg-success-100 text-success-900 dark:bg-success-900/40 dark:text-success-400";
     case "FAILED":
-      return "bg-red-100 text-red-900 dark:bg-red-900/40 dark:text-red-100";
+      return "bg-error-100 text-error-900 dark:bg-error-900/40 dark:text-error-400";
     case "COPYING":
-      return "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100";
+      return "bg-warning-100 text-warning-900 dark:bg-warning-900/40 dark:text-warning-400";
     default:
       return "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200";
   }
@@ -183,13 +183,13 @@ export function DistributionReplicationDrawer({
                 </p>
                 <div className="mt-2 h-2 w-full overflow-hidden rounded bg-gray-200 dark:bg-gray-700">
                   <div
-                    className="h-full bg-blue-600 transition-all dark:bg-blue-500"
+                    className="h-full bg-info-600 transition-all dark:bg-info-500"
                     style={{ width: `${pct}%` }}
                   />
                 </div>
                 <p className="mt-1 text-xs text-gray-500">{pct}%</p>
                 {distribution.errorMessage ? (
-                  <p className="mt-2 rounded border border-red-200 bg-red-50 px-2 py-1 text-xs text-red-800 dark:border-red-800 dark:bg-red-900/20 dark:text-red-200">
+                  <p className="mt-2 rounded border border-error-200 bg-error-50 px-2 py-1 text-xs text-error-800 dark:border-error-800 dark:bg-error-900/20 dark:text-error-400">
                     {distribution.errorMessage}
                   </p>
                 ) : null}
@@ -244,7 +244,7 @@ export function DistributionReplicationDrawer({
             </div>
 
             <div className="flex-1 overflow-y-auto px-4 py-3">
-              {error && <p className="mb-2 text-sm text-red-600 dark:text-red-400">{error}</p>}
+              {error && <p className="mb-2 text-sm text-error-600 dark:text-error-400">{error}</p>}
               {loading && items.length === 0 ? (
                 <div className="flex justify-center py-8">
                   <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
@@ -275,7 +275,7 @@ export function DistributionReplicationDrawer({
                         {row.checksumVerified ? " · checksum ok" : ""}
                       </p>
                       {row.errorMessage ? (
-                        <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                        <p className="mt-1 text-xs text-error-600 dark:text-error-400">
                           {row.errorMessage}
                         </p>
                       ) : null}

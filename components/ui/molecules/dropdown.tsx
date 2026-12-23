@@ -70,8 +70,14 @@ export const Dropdown = forwardRef<HTMLDivElement, DropdownProps>(
         const rect = triggerRef.current.getBoundingClientRect();
         const menuWidth = 200; // Fixed width for context menu
         setMenuPosition({
-          top: rect.bottom + window.scrollY,
-          left: position === "right" ? rect.right + window.scrollX : rect.left + window.scrollX,
+          top: rect.bottom + 4,
+          left: Math.max(
+            8,
+            Math.min(
+              position === "right" ? rect.right - menuWidth : rect.left,
+              window.innerWidth - menuWidth - 8
+            )
+          ),
           width: menuWidth,
         });
       }
@@ -112,12 +118,12 @@ export const Dropdown = forwardRef<HTMLDivElement, DropdownProps>(
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            initial={{ opacity: 0, y: -10 }}
+            initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.2 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.12 }}
             className={cn(
-              "bg-surface border border-panel rounded-lg py-1 z-[9999]",
+              "bg-surface border border-panel rounded-lg p-1 shadow-lg z-[9999]",
               usePortal ? "fixed" : "absolute mt-1",
               {
                 "left-0": !usePortal && position === "left",
@@ -144,17 +150,19 @@ export const Dropdown = forwardRef<HTMLDivElement, DropdownProps>(
                 }}
                 disabled={option.disabled}
                 className={cn(
-                  "w-full px-3 py-2 text-left text-sm transition-colors flex items-center gap-2 whitespace-nowrap",
+                  "w-full rounded-md px-2.5 py-2 text-left text-sm transition-colors flex items-center gap-2 whitespace-nowrap",
                   {
-                    "hover:bg-gray-100": !option.disabled,
+                    "hover:bg-sunken": !option.disabled,
                     "cursor-pointer": !option.disabled,
+                    "text-error-600": option.variant === "danger",
+                    "text-content": option.variant !== "danger",
                     "cursor-not-allowed opacity-50": option.disabled,
-                    "bg-gray-50": (option.value || option.label) === value,
+                    "bg-sunken": (option.value || option.label) === value,
                   }
                 )}
               >
-                {option.icon && <span className="text-gray-400 flex-shrink-0">{option.icon}</span>}
-                <span className="font-medium text-gray-900 truncate flex-1">{option.label}</span>
+                {option.icon && <span className="flex-shrink-0 opacity-70">{option.icon}</span>}
+                <span className="font-medium truncate flex-1">{option.label}</span>
                 {option.label === value && (
                   <Check size={16} className="text-primary-600 flex-shrink-0" />
                 )}
@@ -167,7 +175,9 @@ export const Dropdown = forwardRef<HTMLDivElement, DropdownProps>(
 
     return (
       <div ref={ref} className={cn("relative", className)}>
-        {label && <label className="block text-sm font-medium text-gray-700 mb-1.5">{label}</label>}
+        {label && (
+          <label className="block text-sm font-medium text-content-secondary mb-1.5">{label}</label>
+        )}
         <div className="relative" ref={triggerRef}>
           {TriggerComponent ? (
             <div
@@ -186,18 +196,17 @@ export const Dropdown = forwardRef<HTMLDivElement, DropdownProps>(
               }}
               disabled={disabled}
               className={cn(
-                "w-full flex items-center justify-between px-3 py-2.5 border border-gray-300 rounded-md text-left text-sm transition-colors",
+                "w-full flex items-center justify-between console-control h-9 px-3 rounded-lg text-left text-sm transition-colors",
                 {
-                  "bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent": true,
-                  "bg-gray-50 cursor-not-allowed": disabled,
-                  "border-error-300 focus:ring-error-500": error,
+                  "cursor-not-allowed opacity-50": disabled,
+                  "border-error-600": error,
                 }
               )}
             >
               <span className="flex-1 truncate">
                 {selectedOption ? selectedOption.label : placeholder}
               </span>
-              <span className="text-gray-400">{rightIcon}</span>
+              <span className="text-console-muted">{rightIcon}</span>
             </button>
           )}
           {!usePortal && renderDropdownMenu()}
@@ -205,7 +214,7 @@ export const Dropdown = forwardRef<HTMLDivElement, DropdownProps>(
         {usePortal &&
           isOpen &&
           createPortal(<div ref={dropdownRef}>{renderDropdownMenu()}</div>, document.body)}
-        {helperText && <p className="mt-1.5 text-xs text-gray-500">{helperText}</p>}
+        {helperText && <p className="mt-1.5 text-xs text-console-muted">{helperText}</p>}
         {error && <p className="mt-1.5 text-xs text-error-600">{error}</p>}
       </div>
     );

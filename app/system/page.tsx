@@ -643,14 +643,14 @@ export default function SystemDashboardPage() {
 
   const getIconColorClass = (step: SetupStep) => {
     if (step.completed) {
-      return "bg-green-100 text-green-600";
+      return "bg-success-100 text-success-600";
     }
     return "bg-gray-100 text-gray-400";
   };
 
   const getTextColorClass = (step: SetupStep) => {
     if (step.completed) {
-      return "text-green-600";
+      return "text-success-600";
     }
     return "text-gray-400";
   };
@@ -797,14 +797,14 @@ export default function SystemDashboardPage() {
                         onClick={() => toggleUserSelection(user.sub)}
                         className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-all ${
                           isSelected
-                            ? "bg-green-50 border-green-200"
+                            ? "bg-success-50 border-success-200"
                             : "bg-white border-gray-200 hover:border-primary-300"
                         } ${isExisting ? "cursor-default" : ""}`}
                       >
                         <div className="flex-shrink-0">
                           {isSelected ? (
                             <CheckCircle2
-                              className={`h-5 w-5 ${isExisting ? "text-green-600" : "text-green-600"}`}
+                              className={`h-5 w-5 ${isExisting ? "text-success-600" : "text-success-600"}`}
                             />
                           ) : (
                             <div className="h-5 w-5 border-2 border-gray-300 rounded" />
@@ -817,11 +817,11 @@ export default function SystemDashboardPage() {
                           <div className="text-sm text-gray-500">{user.email}</div>
                         </div>
                         {isExisting ? (
-                          <span className="text-xs font-medium bg-blue-100 text-blue-600 px-2 py-0.5 rounded-full">
+                          <span className="text-xs font-medium bg-info-100 text-info-600 px-2 py-0.5 rounded-full">
                             Added
                           </span>
                         ) : isSelected ? (
-                          <span className="text-xs font-medium bg-green-100 text-green-600 px-2 py-0.5 rounded-full">
+                          <span className="text-xs font-medium bg-success-100 text-success-600 px-2 py-0.5 rounded-full">
                             Selected
                           </span>
                         ) : null}
@@ -1039,7 +1039,7 @@ export default function SystemDashboardPage() {
               className="rounded-lg p-6 text-center"
               style={{ background: "linear-gradient(to bottom right, #fdf2f8, #ffe4e6)" }}
             >
-              <Building2 className="h-12 w-12 text-pink-600 mx-auto mb-4" />
+              <Building2 className="h-12 w-12 text-info-600 mx-auto mb-4" />
               <h3 className="text-xl font-semibold text-gray-900 mb-2">Create Tenant</h3>
               <p className="text-gray-600 text-sm mb-4">
                 Create your first tenant organization and assign users to it.
@@ -1130,7 +1130,7 @@ export default function SystemDashboardPage() {
         >
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-3xl font-bold text-gray-900">
+              <h1 className="text-2xl font-semibold tracking-tight text-content">
                 {isBootstrapped ? "System Setup" : "Welcome to Muxon"}
               </h1>
               <p className="text-gray-600 mt-2">
@@ -1183,7 +1183,7 @@ export default function SystemDashboardPage() {
                     onClick={() => handleStepClick(step.id)}
                     className={`w-full flex items-center gap-4 p-4 rounded-lg border transition-all text-left ${
                       step.completed
-                        ? "border-green-200 bg-green-50/50 cursor-pointer hover:border-green-300"
+                        ? "border-success-200 bg-success-50/50 cursor-pointer hover:border-success-300"
                         : "border-gray-200 hover:border-primary-300 hover:bg-gray-50 cursor-pointer"
                     }`}
                     whileHover={{ scale: 1.01 }}
@@ -1197,7 +1197,7 @@ export default function SystemDashboardPage() {
                     <div className="flex-1 min-w-0">
                       <h3 className={`font-semibold ${getTextColorClass(step)}`}>{step.title}</h3>
                       {step.completed && (
-                        <span className="text-xs font-medium bg-green-100 text-green-600 px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+                        <span className="text-xs font-medium bg-success-100 text-success-600 px-2 py-0.5 rounded-full inline-flex items-center gap-1">
                           Complete
                           <CheckCircle2 className="h-3 w-3" />
                         </span>

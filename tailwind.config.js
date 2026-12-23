@@ -1,3 +1,31 @@
+const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900];
+
+/** Builds a color scale from CSS variables. `<alpha-value>` keeps `/30` style modifiers working. */
+const scale = (prefix) =>
+  Object.fromEntries(
+    STEPS.map((step) => [
+      step,
+      `color-mix(in srgb, var(${prefix}-${step}) calc(<alpha-value> * 100%), transparent)`,
+    ])
+  );
+
+/** Status colors only need a tint, a line, a solid and an ink. Every step resolves to one of them. */
+const statusScale = (name) => {
+  const ink = `color-mix(in srgb, var(--status-${name}) calc(<alpha-value> * 100%), transparent)`;
+  return {
+    50: `var(--status-${name}-bg)`,
+    100: `var(--status-${name}-bg)`,
+    200: `var(--status-${name}-line)`,
+    300: `var(--status-${name}-line)`,
+    400: ink,
+    500: `var(--status-${name}-solid)`,
+    600: ink,
+    700: ink,
+    800: ink,
+    900: ink,
+  };
+};
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   darkMode: "class",
@@ -5,24 +33,36 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        primary: {
-          50: "var(--color-primary-50)",
-          100: "var(--color-primary-100)",
-          200: "var(--color-primary-200)",
-          300: "var(--color-primary-300)",
-          400: "var(--color-primary-400)",
-          500: "var(--color-primary-500)",
-          600: "var(--color-primary-600)",
-          700: "var(--color-primary-700)",
-          800: "var(--color-primary-800)",
-          900: "var(--color-primary-900)",
-        },
+        primary: scale("--color-primary"),
         accent: {
           DEFAULT: "var(--color-accent)",
           foreground: "var(--color-accent-fg)",
+          hover: "var(--color-accent-hover)",
+          soft: "var(--accent-soft)",
+          line: "var(--accent-line)",
+          ink: "var(--accent-ink)",
         },
         app: "var(--shell-bg)",
         surface: "var(--shell-surface)",
+        sunken: "var(--surface-sunken)",
+        content: {
+          DEFAULT: "var(--text-primary)",
+          secondary: "var(--text-secondary)",
+          muted: "var(--text-muted)",
+        },
+        summary: {
+          DEFAULT: "var(--summary-bg)",
+          border: "var(--summary-border)",
+          divider: "var(--summary-divider)",
+          value: "var(--summary-value)",
+          label: "var(--summary-label)",
+          accent: "var(--summary-accent)",
+          track: "var(--summary-track)",
+        },
+        danger: {
+          DEFAULT: "var(--status-error-solid)",
+          hover: "var(--status-error-solid-hover)",
+        },
         /* Top-level so `border-panel` / `text-panel` work (nested `border.panel` does not) */
         panel: "var(--panel-border)",
         border: {
@@ -48,67 +88,28 @@ module.exports = {
           hover: "var(--data-row-hover)",
           control: "var(--control-border)",
         },
-        success: {
-          50: "#f0fdf4",
-          500: "#22c55e",
-          600: "#16a34a",
-        },
-        warning: {
-          50: "#fefce8",
-          500: "#f59e0b",
-          600: "#d97706",
-        },
-        error: {
-          50: "#fef2f2",
-          100: "#fee2e2",
-          200: "#fecaca",
-          300: "#fca5a5",
-          400: "#f87171",
-          500: "#ef4444",
-          600: "#dc2626",
-          700: "#b91c1c",
-          800: "#991b1b",
-          900: "#7f1d1d",
-        },
+        success: statusScale("success"),
+        warning: statusScale("warning"),
+        error: statusScale("error"),
+        /* Informational states share the edition accent instead of adding another hue. */
         info: {
-          50: "#ecfeff",
-          100: "#cffafe",
-          200: "#a5f3fc",
-          300: "#67e8f9",
-          400: "#22d3ee",
-          500: "#06b6d4",
-          600: "#0891b2",
-          700: "#0e7490",
-          800: "#155e75",
-          900: "#164e63",
+          50: "var(--accent-soft)",
+          100: "var(--accent-soft)",
+          200: "var(--accent-line)",
+          300: "var(--accent-line)",
+          400: "var(--accent-ink)",
+          500: "var(--color-accent)",
+          600: "var(--accent-ink)",
+          700: "var(--accent-ink)",
+          800: "var(--accent-ink)",
+          900: "var(--accent-ink)",
         },
-        nexus: {
-          50: "#EDE9FE",
-          100: "#DDD6FE",
-          200: "#C4B5FD",
-          300: "#A78BFA",
-          400: "#8B5CF6",
-          500: "#7C3AED",
-          600: "#6D28D9",
-          700: "#5B21B6",
-          800: "#4C1D95",
-          900: "#2E1065",
-        },
-        gray: {
-          50: "#f9fafb",
-          100: "#f3f4f6",
-          200: "#e5e7eb",
-          300: "#d1d5db",
-          400: "#9ca3af",
-          500: "#6b7280",
-          600: "#4b5563",
-          700: "#374151",
-          800: "#1f2937",
-          900: "#111827",
-        },
+        nexus: scale("--color-nexus"),
+        gray: scale("--color-gray"),
       },
       fontFamily: {
         sans: [
+          "Inter Variable",
           "Inter",
           "system-ui",
           "-apple-system",
@@ -116,7 +117,8 @@ module.exports = {
           "Segoe UI",
           "sans-serif",
         ],
-        mono: ["JetBrains Mono", "Fira Code", "SF Mono", "monospace"],
+        display: ["var(--font-display)"],
+        mono: ["JetBrains Mono Variable", "JetBrains Mono", "Fira Code", "SF Mono", "monospace"],
       },
       fontSize: {
         xs: "0.75rem",
@@ -165,6 +167,7 @@ module.exports = {
         xl: "0 20px 25px -5px rgb(0 0 0 / 0.1)",
         "2xl": "0 25px 50px -12px rgb(0 0 0 / 0.25)",
         nav: "var(--nav-shadow)",
+        surface: "var(--surface-shadow)",
       },
       transitionDuration: {
         fast: "150ms",

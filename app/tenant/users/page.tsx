@@ -102,7 +102,7 @@ export default function TenantUsersPage() {
             </div>
           ) : (
             <Table
-              presentation="plain"
+              itemLabel="users"
               columns={columns}
               data={users}
               emptyMessage="No users in this tenant"

@@ -63,7 +63,7 @@ export function VmTemplateFilesStep({
       {/* Content Type Selector */}
       <div>
         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-          Content Type <span className="text-red-500">*</span>
+          Content Type <span className="text-error-600">*</span>
         </label>
         <select
           value={contentType}
@@ -104,7 +104,7 @@ export function VmTemplateFilesStep({
       <div className={`grid grid-cols-1 gap-4 ${isSimpleSingleFile ? "" : "md:grid-cols-2"}`}>
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-            Name <span className="text-red-500">*</span>
+            Name <span className="text-error-600">*</span>
           </label>
           <input
             type="text"
