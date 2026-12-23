@@ -64,6 +64,11 @@ export function IdpSettingsModal({ onClose, onSaved }: IdpSettingsModalProps) {
         issuerUrl,
         clientId: form.clientId?.trim(),
         enabled: isNew ? true : form.enabled,
+        // These belong to the old issuer. Left out, the backend finds the new issuer's own.
+        ...(issuerUrl !== saved?.issuerUrl && {
+          jwksUri: undefined,
+          userinfoEndpoint: undefined,
+        }),
       });
       onSaved();
       onClose();
