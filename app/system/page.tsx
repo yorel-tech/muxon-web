@@ -22,6 +22,8 @@ import {
   Cloud,
 } from "lucide-react";
 import { apiGet, apiPost, apiPut } from "@/lib/api";
+import { untrustedCertificateFingerprint } from "@/lib/untrusted-certificate";
+import { TrustCertificatePrompt } from "@/components/TrustCertificatePrompt";
 
 interface SetupStep {
   id: string;
@@ -144,6 +146,8 @@ export default function SystemDashboardPage() {
   const [providerEndpoint, setProviderEndpoint] = useState<string>("");
   const [providerUsername, setProviderUsername] = useState<string>("");
   const [providerPassword, setProviderPassword] = useState<string>("");
+  // Certificate that the provider step was refused for
+  const [untrustedFingerprint, setUntrustedFingerprint] = useState<string | null>(null);
   const [providerDescription, setProviderDescription] = useState<string>("");
 
   // Datacenter wizard form state
@@ -493,6 +497,7 @@ export default function SystemDashboardPage() {
 
   const handleWizardClose = () => {
     setActiveWizard(null);
+    setUntrustedFingerprint(null);
   };
 
   const handleSkipToDashboard = async () => {
@@ -507,7 +512,7 @@ export default function SystemDashboardPage() {
     }
   };
 
-  const handleSave = async () => {
+  const handleSave = async (trustedFingerprint?: string) => {
     setIsSaving(true);
     try {
       if (activeWizard === "system-users") {
@@ -536,6 +541,7 @@ export default function SystemDashboardPage() {
           credentials: {
             username: providerUsername,
             password: providerPassword,
+            ...(trustedFingerprint ? { tlsFingerprint: trustedFingerprint } : {}),
           },
           description: providerDescription,
         };
@@ -591,6 +597,7 @@ export default function SystemDashboardPage() {
       );
 
       setActiveWizard(null);
+      setUntrustedFingerprint(null);
       // Refresh configuration status
       fetchBootstrapStatus();
       // Refresh existing entities to mark steps as completed
@@ -613,7 +620,9 @@ export default function SystemDashboardPage() {
           }
         }
       }
-      alert(errorMessage);
+      const fingerprint = untrustedCertificateFingerprint(errorMessage);
+      setUntrustedFingerprint(fingerprint);
+      if (!fingerprint) alert(errorMessage);
     } finally {
       setIsSaving(false);
     }
@@ -847,7 +856,10 @@ export default function SystemDashboardPage() {
                     : "ssh://user@host:port or libvirt://system"
                 }
                 value={providerEndpoint}
-                onChange={(e) => setProviderEndpoint(e.target.value)}
+                onChange={(e) => {
+                  setProviderEndpoint(e.target.value);
+                  setUntrustedFingerprint(null);
+                }}
               />
             </div>
             <div>
@@ -879,6 +891,15 @@ export default function SystemDashboardPage() {
                 onChange={(e) => setProviderDescription(e.target.value)}
               />
             </div>
+            {untrustedFingerprint && (
+              <TrustCertificatePrompt
+                endpoint={providerEndpoint}
+                fingerprint={untrustedFingerprint}
+                isSaving={isSaving}
+                onTrust={() => handleSave(untrustedFingerprint)}
+                onCancel={() => setUntrustedFingerprint(null)}
+              />
+            )}
           </div>
         );
 
@@ -1355,7 +1376,7 @@ export default function SystemDashboardPage() {
                     Cancel
                   </Button>
                   <Button
-                    onClick={handleSave}
+                    onClick={() => handleSave()}
                     disabled={
                       isSaving ||
                       (activeWizard === "system-users" &&

@@ -22,8 +22,9 @@ import {
   ChevronLeft,
 } from "lucide-react";
 import { DynamicContextMenu } from "@/components/DynamicContextMenu";
-import { ActionButton } from "@/components/ActionButton";
-import { fetchProvidersWithLinks, executeLinkAction, apiGet, apiPost } from "@/lib/api";
+import { TrustCertificatePrompt } from "@/components/TrustCertificatePrompt";
+import { fetchProvidersWithLinks, executeLinkAction, apiGet, apiPatch, apiPost } from "@/lib/api";
+import { untrustedCertificateFingerprint } from "@/lib/untrusted-certificate";
 import { usePermissions } from "@/hooks/usePermissions";
 import { providerStatusDisplay } from "@/lib/provider-status";
 import { providerTypeLabel } from "@/lib/provider-type";
@@ -33,27 +34,33 @@ function ProviderQuickActions({
   row,
   actionLoading,
   onShowCapabilities,
+  onTestConnection,
 }: {
   row: Provider;
   actionLoading: string | null;
   onShowCapabilities: (row: Provider) => void;
+  onTestConnection: (row: Provider) => void;
 }) {
   const { canPerformAction } = usePermissions(row);
 
   return (
     <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
-      {canPerformAction("testConnection") && (
-        <ActionButton
-          entity={row}
-          action="testConnection"
+      {(canPerformAction("test") || canPerformAction("testConnection")) && (
+        <Button
           size="sm"
           variant="secondary"
-          loading={actionLoading === `${row.id}-testConnection`}
+          onClick={() => onTestConnection(row)}
+          disabled={actionLoading !== null}
           className="inline-flex items-center gap-1"
+          title="Test connection"
         >
-          <Plug size={14} />
+          {actionLoading === `${row.id}-testConnection` ? (
+            <Loader2 size={14} className="animate-spin" />
+          ) : (
+            <Plug size={14} />
+          )}
           <span className="sr-only">Test connection</span>
-        </ActionButton>
+        </Button>
       )}
       {canPerformAction("capabilities") && (
         <button
@@ -97,6 +104,13 @@ export default function ProvidersPage() {
     Array<{ id: string; name: string; host: string; user: string; sshKey: string; port: string }>
   >([]);
 
+  // Certificate that the add wizard was refused for, and the same for a saved provider
+  const [wizardFingerprint, setWizardFingerprint] = useState<string | null>(null);
+  const [untrustedProvider, setUntrustedProvider] = useState<{
+    provider: Provider;
+    fingerprint: string;
+  } | null>(null);
+
   // Capabilities modal
   const [capabilitiesOpen, setCapabilitiesOpen] = useState(false);
   const [capabilitiesData, setCapabilitiesData] = useState<any>(null);
@@ -123,9 +137,45 @@ export default function ProvidersPage() {
     }
   };
 
+  const testConnection = async (provider: Provider) => {
+    const result = await apiPost<{ success?: boolean; message?: string }>(
+      `/api/v1/providers/${provider.id}/test`,
+      {}
+    );
+    const fingerprint = result.success ? null : untrustedCertificateFingerprint(result.message);
+    setUntrustedProvider(fingerprint ? { provider, fingerprint } : null);
+    if (!fingerprint) {
+      alert(result.message ?? (result.success ? "Connected" : "Connection failed"));
+    }
+    await fetchProviders();
+  };
+
+  const trustSavedProvider = async () => {
+    if (!untrustedProvider) return;
+    const { provider, fingerprint } = untrustedProvider;
+    setIsSaving(true);
+    try {
+      await apiPatch(`/api/v1/providers/${provider.id}`, {
+        credentials: { tlsFingerprint: fingerprint, tlsVerify: "" },
+      });
+      await testConnection(provider);
+    } catch (error) {
+      console.error("Error trusting certificate:", error);
+      alert(error instanceof Error ? error.message : "Failed to update provider");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const handleAction = async (action: string, provider: Provider) => {
     setActionLoading(`${provider.id}-${action}`);
     try {
+      // The API calls this link "test"; the built-in fallback links call it "testConnection"
+      if (action === "test" || action === "testConnection") {
+        await testConnection(provider);
+        return;
+      }
+
       const link = provider._links.find((l) => l.rel === action);
       if (!link) return;
 
@@ -197,11 +247,13 @@ export default function ProvidersPage() {
     setLibvirtClusterName("default");
     setLibvirtClusterDescription("");
     setLibvirtNodes([]);
+    setWizardFingerprint(null);
     setIsWizardOpen(true);
   };
 
   const handleCloseWizard = () => {
     setIsWizardOpen(false);
+    setWizardFingerprint(null);
     setEditingProvider(null);
     setProviderName("");
     setProviderType("libvirt");
@@ -235,7 +287,7 @@ export default function ProvidersPage() {
     setLibvirtNodes((prev) => prev.map((n) => (n.id === id ? { ...n, [field]: value } : n)));
   };
 
-  const handleSaveProvider = async () => {
+  const handleSaveProvider = async (trustedFingerprint?: string) => {
     if (editingProvider) {
       if (!providerName || !providerEndpoint) {
         alert("Provider name and endpoint are required");
@@ -243,17 +295,14 @@ export default function ProvidersPage() {
       }
       setIsSaving(true);
       try {
-        const editLink = editingProvider._links.find((l) => l.rel === "edit");
-        if (!editLink) throw new Error("Edit link not available");
-        await executeLinkAction(editLink, {
+        // PATCH keeps what the form doesn't show, such as the trusted certificate
+        await apiPatch(`/api/v1/providers/${editingProvider.id}`, {
           name: providerName,
-          type: providerType.toUpperCase(),
           endpoint: providerEndpoint,
           credentials:
             providerUsername || providerPassword
               ? { username: providerUsername, password: providerPassword }
               : undefined,
-          description: providerDescription || undefined,
         });
         await fetchProviders();
         handleCloseWizard();
@@ -329,7 +378,11 @@ export default function ProvidersPage() {
         endpoint: providerEndpoint,
         credentials:
           providerUsername || providerPassword
-            ? { username: providerUsername, password: providerPassword }
+            ? {
+                username: providerUsername,
+                password: providerPassword,
+                ...(trustedFingerprint ? { tlsFingerprint: trustedFingerprint } : {}),
+              }
             : undefined,
         description: providerDescription || undefined,
       });
@@ -337,7 +390,10 @@ export default function ProvidersPage() {
       handleCloseWizard();
     } catch (error) {
       console.error("Error creating provider:", error);
-      alert(error instanceof Error ? error.message : "Failed to create provider");
+      const message = error instanceof Error ? error.message : "Failed to create provider";
+      const fingerprint = untrustedCertificateFingerprint(message);
+      setWizardFingerprint(fingerprint);
+      if (!fingerprint) alert(message);
     } finally {
       setIsSaving(false);
     }
@@ -389,6 +445,7 @@ export default function ProvidersPage() {
           row={row}
           actionLoading={actionLoading}
           onShowCapabilities={(provider) => handleAction("capabilities", provider)}
+          onTestConnection={(provider) => handleAction("testConnection", provider)}
         />
       ),
       sortable: false,
@@ -411,6 +468,18 @@ export default function ProvidersPage() {
             </button>
           }
         />
+
+        {untrustedProvider && (
+          <div className="mb-4 max-w-2xl">
+            <TrustCertificatePrompt
+              endpoint={untrustedProvider.provider.endpoint ?? untrustedProvider.provider.name}
+              fingerprint={untrustedProvider.fingerprint}
+              isSaving={isSaving}
+              onTrust={trustSavedProvider}
+              onCancel={() => setUntrustedProvider(null)}
+            />
+          </div>
+        )}
 
         <DataRegion>
           {isLoading ? (
@@ -691,7 +760,10 @@ export default function ProvidersPage() {
                             : "ssh://user@host:port or libvirt://system"
                         }
                         value={providerEndpoint}
-                        onChange={(e) => setProviderEndpoint(e.target.value)}
+                        onChange={(e) => {
+                          setProviderEndpoint(e.target.value);
+                          setWizardFingerprint(null);
+                        }}
                       />
                     </div>
                     <div>
@@ -725,6 +797,15 @@ export default function ProvidersPage() {
                         onChange={(e) => setProviderDescription(e.target.value)}
                       />
                     </div>
+                    {wizardFingerprint && (
+                      <TrustCertificatePrompt
+                        endpoint={providerEndpoint}
+                        fingerprint={wizardFingerprint}
+                        isSaving={isSaving}
+                        onTrust={() => handleSaveProvider(wizardFingerprint)}
+                        onCancel={() => setWizardFingerprint(null)}
+                      />
+                    )}
                   </>
                 )}
               </div>
@@ -754,7 +835,7 @@ export default function ProvidersPage() {
                     </Button>
                   ) : (
                     <Button
-                      onClick={handleSaveProvider}
+                      onClick={() => handleSaveProvider()}
                       disabled={isSaving || (isLibvirtWizard && !canLibvirtSave)}
                     >
                       {isSaving ? (

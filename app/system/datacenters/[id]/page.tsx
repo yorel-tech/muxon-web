@@ -13,7 +13,8 @@ import { findLink, normalizeEntityLinks } from "@/lib/hateoas";
 import { DetailRow, formatDetailDate } from "@/components/entity-detail/DetailRow";
 import { Tabs } from "@/components/ui/molecules/tabs";
 import { CapacityMeter } from "@/components/ui/molecules/capacity-meter";
-import { formatGb } from "@/lib/capacity";
+import { HealthBadge, formatNodes } from "@/components/datacenter/HealthBadge";
+import { formatGb, measuredCapacity } from "@/lib/capacity";
 import type { DatacenterDetail } from "@/types/datacenter";
 
 export default function DatacenterDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -229,7 +230,7 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
     );
   }
 
-  const cap = datacenter.capacity ?? {};
+  const cap = measuredCapacity(datacenter);
   const settings = datacenter.settings ?? {};
   const metadata = datacenter.metadata ?? {};
 
@@ -260,7 +261,12 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
           transition={{ delay: 0.05 }}
           className="mb-6"
         >
-          <h1 className="text-2xl font-semibold tracking-tight text-content">{datacenter.name}</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-semibold tracking-tight text-content">
+              {datacenter.name}
+            </h1>
+            <HealthBadge health={datacenter.health} />
+          </div>
           {datacenter.description && <p className="text-gray-600 mt-1">{datacenter.description}</p>}
         </motion.div>
 
@@ -310,6 +316,11 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
                       <DetailRow label="ID" value={datacenter.id} />
                       <DetailRow label="Name" value={datacenter.name} />
                       <DetailRow label="Description" value={datacenter.description} />
+                      <DetailRow label="Nodes ready" value={formatNodes(datacenter.health)} />
+                      <DetailRow
+                        label="Usage read"
+                        value={formatDetailDate(datacenter.usage?.measuredAt)}
+                      />
                       <DetailRow label="Created" value={formatDetailDate(datacenter.createdAt)} />
                       <DetailRow label="Updated" value={formatDetailDate(datacenter.updatedAt)} />
                       {datacenter.nodeCluster && (

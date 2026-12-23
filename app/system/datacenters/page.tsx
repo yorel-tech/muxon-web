@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Table, type Column, type TableSegment } from "@/components/ui/organisms/table";
 import { SummaryBand, type SummaryItem } from "@/components/ui/organisms/summary-band";
 import { CapacityMeter } from "@/components/ui/molecules/capacity-meter";
+import { HealthBadge, formatNodes } from "@/components/datacenter/HealthBadge";
 import { ContentPageHeader } from "@/components/ui/organisms/content-page-header";
 import { LoadError } from "@/components/ui/molecules/load-error";
 import { DataRegion } from "@/components/ui/organisms/data-region";
@@ -25,9 +26,15 @@ import {
   normalizeEntityLinks,
   getNavigationPath,
 } from "@/lib/hateoas";
-import { formatGb, formatNumber, isNearCapacity, usageRatio } from "@/lib/capacity";
+import {
+  formatGb,
+  formatNumber,
+  isNearCapacity,
+  measuredCapacity,
+  usageRatio,
+} from "@/lib/capacity";
 import { providerTypeLabel } from "@/lib/provider-type";
-import type { DatacenterCapacity, DatacenterDetail } from "@/types/datacenter";
+import type { DatacenterCapacity, DatacenterDetail, DatacenterHealth } from "@/types/datacenter";
 import type { Link as ApiLink } from "@/types/provider";
 
 interface Datacenter {
@@ -38,6 +45,9 @@ interface Datacenter {
   description: string;
   nodeCluster: string;
   capacity: DatacenterCapacity;
+  health?: DatacenterHealth;
+  /** Lets the text filter match the health label. */
+  healthStatus: string;
   updatedAt: string;
   _links: ApiLink[];
 }
@@ -69,17 +79,25 @@ function summarize(rows: Datacenter[]): SummaryItem[] {
     totalKey: keyof DatacenterCapacity,
     format: (value: number) => string
   ): SummaryItem => {
-    const used = sumCapacity(rows, usedKey);
-    const total = sumCapacity(rows, totalKey);
+    const measured = rows.filter((row) => row.capacity[usedKey] !== undefined);
+    if (measured.length === 0) return { label, value: "—", hint: "No reading yet" };
+    const used = sumCapacity(measured, usedKey);
+    const total = sumCapacity(measured, totalKey);
     return { label, value: format(used), hint: `of ${format(total)}`, usage: { used, total } };
   };
+  const unhealthy = rows.filter(
+    (row) => row.healthStatus === "DEGRADED" || row.healthStatus === "DOWN"
+  ).length;
   const nearlyFull = rows.filter((row) => isNearCapacity(row.capacity)).length;
 
   return [
     {
       label: "Datacenters",
       value: formatNumber(rows.length),
-      hint: nearlyFull > 0 ? `${nearlyFull} near capacity` : undefined,
+      hint:
+        [unhealthy > 0 && `${unhealthy} unhealthy`, nearlyFull > 0 && `${nearlyFull} near capacity`]
+          .filter(Boolean)
+          .join(", ") || undefined,
     },
     usage("CPUs in use", "usedCpus", "totalCpus", formatNumber),
     usage("Memory in use", "usedMemoryGb", "totalMemoryGb", formatGb),
@@ -139,7 +157,9 @@ export default function DatacentersPage() {
         region: dc.metadata?.region || "",
         description: dc.description || "",
         nodeCluster: dc.nodeCluster?.name ?? "",
-        capacity: dc.capacity ?? {},
+        capacity: measuredCapacity(dc),
+        health: dc.health,
+        healthStatus: dc.health?.status ?? "UNKNOWN",
         updatedAt: dc.updatedAt || "",
         _links: normalizeEntityLinks(dc),
       }));
@@ -372,6 +392,21 @@ export default function DatacentersPage() {
       cell: (row) => <Badge variant="info">{providerTypeLabel(row.type)}</Badge>,
     },
     {
+      key: "healthStatus",
+      header: "Health",
+      sortable: true,
+      cell: (row) => (
+        <div>
+          <HealthBadge health={row.health} />
+          {!!row.health?.nodeCount && (
+            <span className="mt-0.5 block whitespace-nowrap text-xs text-console-muted">
+              {formatNodes(row.health)} nodes
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
       key: "region",
       header: "Region",
       sortable: true,
@@ -383,6 +418,7 @@ export default function DatacentersPage() {
     {
       key: "updatedAt",
       header: "Updated",
+      hiddenByDefault: true,
       sortable: true,
       cell: (row) => <span className="text-console-muted">{formatUpdated(row.updatedAt)}</span>,
     },
