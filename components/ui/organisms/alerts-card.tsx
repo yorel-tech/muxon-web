@@ -29,13 +29,13 @@ export interface AlertsCardProps {
 const getSeverityIcon = (severity: Alert["severity"]) => {
   switch (severity) {
     case "critical":
-      return <XCircle size={18} className="text-error-500 flex-shrink-0" />;
+      return <XCircle size={18} className="text-error-600 flex-shrink-0" />;
     case "warning":
-      return <AlertTriangle size={18} className="text-warning-500 flex-shrink-0" />;
+      return <AlertTriangle size={18} className="text-warning-600 flex-shrink-0" />;
     case "info":
-      return <Info size={18} className="text-info-500 flex-shrink-0" />;
+      return <Info size={18} className="text-info-600 flex-shrink-0" />;
     case "success":
-      return <CheckCircle size={18} className="text-success-500 flex-shrink-0" />;
+      return <CheckCircle size={18} className="text-success-600 flex-shrink-0" />;
   }
 };
 
@@ -74,7 +74,7 @@ export const AlertsCard = ({ alerts, onDismiss, onAction, className = "" }: Aler
     <Card className={className}>
       <CardHeader>
         <div className="flex items-center justify-between">
-          <h2 className="text-xl font-semibold text-gray-900">Alerts & Notifications</h2>
+          <h2 className="text-base font-semibold text-content">Alerts & Notifications</h2>
           <div className="flex items-center gap-2">
             {criticalCount > 0 && <Badge variant="error">{criticalCount} Critical</Badge>}
             {warningCount > 0 && <Badge variant="warning">{warningCount} Warning</Badge>}

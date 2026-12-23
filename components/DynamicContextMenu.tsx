@@ -11,10 +11,11 @@ export const RowActionsTrigger: React.FC<{ title?: string; className?: string }>
 }) => (
   <button
     type="button"
-    className={`p-1.5 rounded hover:bg-gray-100 transition-colors ${className}`.trim()}
+    className={`rounded-md p-1.5 text-console-muted transition-colors hover:bg-sunken hover:text-content ${className}`.trim()}
     title={title}
+    aria-label={title}
   >
-    <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path
         strokeLinecap="round"
         strokeLinejoin="round"

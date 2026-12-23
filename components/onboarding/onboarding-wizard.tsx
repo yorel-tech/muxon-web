@@ -153,7 +153,7 @@ export function OnboardingWizard({ onComplete, onSkip }: OnboardingWizardProps) 
               className="rounded-lg p-8"
               style={{ background: "linear-gradient(to bottom right, #f3e8ff, #ec4899)" }}
             >
-              <Key className="h-16 w-16 text-purple-600 mx-auto mb-4" />
+              <Key className="h-16 w-16 text-info-600 mx-auto mb-4" />
               <h3 className="text-xl font-semibold text-center text-gray-900">
                 Configure Identity Provider
               </h3>
@@ -203,7 +203,7 @@ export function OnboardingWizard({ onComplete, onSkip }: OnboardingWizardProps) 
               className="rounded-lg p-8"
               style={{ background: "linear-gradient(to bottom right, #d1fae5d, #a7f3d0)" }}
             >
-              <Database className="h-16 w-16 text-green-600 mx-auto mb-4" />
+              <Database className="h-16 w-16 text-success-600 mx-auto mb-4" />
               <h3 className="text-xl font-semibold text-center text-gray-900">
                 Add Your First Datacenter
               </h3>
@@ -257,7 +257,7 @@ export function OnboardingWizard({ onComplete, onSkip }: OnboardingWizardProps) 
               className="rounded-lg p-8"
               style={{ background: "linear-gradient(to bottom right, #ffedd5, #f59e0b)" }}
             >
-              <Users className="h-16 w-16 text-orange-600 mx-auto mb-4" />
+              <Users className="h-16 w-16 text-warning-600 mx-auto mb-4" />
               <h3 className="text-xl font-semibold text-center text-gray-900">
                 Create Your First User
               </h3>
@@ -317,7 +317,7 @@ export function OnboardingWizard({ onComplete, onSkip }: OnboardingWizardProps) 
                 animate={{ scale: 1 }}
                 transition={{ duration: 0.5, type: "spring" }}
               >
-                <Check className="h-20 w-20 text-green-600 mx-auto mb-4" />
+                <Check className="h-20 w-20 text-success-600 mx-auto mb-4" />
               </motion.div>
               <h3 className="text-2xl font-bold text-center text-gray-900 mb-2">Setup Complete!</h3>
               <p className="text-center text-gray-600 mb-8">
@@ -421,7 +421,7 @@ export function OnboardingWizard({ onComplete, onSkip }: OnboardingWizardProps) 
                   <div
                     className={`p-3 rounded-lg ${
                       completedSteps.has(currentStep.id) || currentStep.id === "complete"
-                        ? "bg-green-100 text-green-700"
+                        ? "bg-success-100 text-success-700"
                         : "bg-gray-100 text-gray-600"
                     }`}
                   >

@@ -5,20 +5,10 @@ import { Card, CardContent, CardHeader } from "@/components/ui/atoms/card";
 import { Table, Column } from "@/components/ui/organisms/table";
 import { Badge } from "@/components/ui/atoms/badge";
 import { motion } from "framer-motion";
-import {
-  Server,
-  Database,
-  Users,
-  Building2,
-  Activity,
-  TrendingUp,
-  CheckCircle2,
-  RefreshCw,
-  MoreHorizontal,
-  Loader2,
-} from "lucide-react";
+import { Activity, CheckCircle2, RefreshCw, MoreHorizontal } from "lucide-react";
 import { AlertsCard, Alert } from "@/components/ui/organisms/alerts-card";
 import { QuickActions, defaultQuickActions } from "@/components/ui/organisms/quick-actions";
+import { SummaryBand } from "@/components/ui/organisms/summary-band";
 import { apiGet } from "@/lib/api";
 
 interface SystemOverviewResponse {
@@ -156,13 +146,13 @@ const mockSystemHealth: SystemHealth[] = [
 const getStatusColor = (status: string) => {
   switch (status) {
     case "healthy":
-      return "text-success-600 bg-success-50 dark:text-success-400 dark:bg-success-900/30";
+      return "text-success-600 dark:text-success-400";
     case "degraded":
-      return "text-warning-600 bg-warning-50 dark:text-warning-400 dark:bg-warning-900/30";
+      return "text-warning-600 dark:text-warning-400";
     case "down":
-      return "text-error-600 bg-error-50 dark:text-error-400 dark:bg-error-900/30";
+      return "text-error-600 dark:text-error-400";
     default:
-      return "text-gray-600 bg-gray-50 dark:text-gray-400 dark:bg-gray-800";
+      return "text-console-muted";
   }
 };
 
@@ -246,6 +236,9 @@ export default function SystemDashboardPage() {
     },
   ];
 
+  const overviewValue = (count: number | undefined) =>
+    overviewLoading ? "…" : String(formatCount(count));
+
   return (
     <div className="w-full min-w-0 py-8">
       {/* Header */}
@@ -257,9 +250,7 @@ export default function SystemDashboardPage() {
       >
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100">
-              System Dashboard
-            </h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-content">System Dashboard</h1>
             <p className="text-gray-600 dark:text-gray-400 mt-2">
               Overview of your cloud infrastructure
             </p>
@@ -284,107 +275,19 @@ export default function SystemDashboardPage() {
       </motion.div>
 
       {overviewError && (
-        <div className="mb-6 rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-800 dark:border-error-900 dark:bg-error-950/40 dark:text-error-200">
+        <div className="mb-6 rounded-lg border border-error-200 bg-error-50 px-4 py-3 text-sm text-error-800 dark:border-error-900 dark:bg-error-950/40 dark:text-error-400">
           {overviewError}
         </div>
       )}
 
-      {/* Stats Cards — Datacenters, Tenants, Tenant users, VMs */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.1 }}
-        className="grid gap-6 mb-8 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
-      >
-        <Card className="transition-colors hover:border-primary-500">
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary-50 dark:bg-primary-900/30">
-                  <Server className="h-6 w-6 text-primary-600 dark:text-primary-400" />
-                </div>
-                <div>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">Datacenters</p>
-                  <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-                    {overviewLoading ? (
-                      <Loader2 className="h-7 w-7 animate-spin text-gray-400" />
-                    ) : (
-                      formatCount(overview?.datacenterCount)
-                    )}
-                  </p>
-                </div>
-              </div>
-              <TrendingUp className="h-5 w-5 text-success-600 dark:text-success-400" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="transition-colors hover:border-primary-500">
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-warning-50 dark:bg-warning-900/30">
-                  <Building2 className="h-6 w-6 text-warning-600 dark:text-warning-400" />
-                </div>
-                <div>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">Tenants</p>
-                  <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-                    {overviewLoading ? (
-                      <Loader2 className="h-7 w-7 animate-spin text-gray-400" />
-                    ) : (
-                      formatCount(overview?.tenantCount)
-                    )}
-                  </p>
-                </div>
-              </div>
-              <TrendingUp className="h-5 w-5 text-success-600 dark:text-success-400" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="transition-colors hover:border-primary-500">
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-success-50 dark:bg-success-900/30">
-                  <Users className="h-6 w-6 text-success-600 dark:text-success-400" />
-                </div>
-                <div>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">Tenant users</p>
-                  <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-                    {overviewLoading ? (
-                      <Loader2 className="h-7 w-7 animate-spin text-gray-400" />
-                    ) : (
-                      formatCount(overview?.tenantUserCount)
-                    )}
-                  </p>
-                </div>
-              </div>
-              <TrendingUp className="h-5 w-5 text-success-600 dark:text-success-400" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="transition-colors hover:border-primary-500">
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary-50 dark:bg-primary-900/30">
-                  <Database className="h-6 w-6 text-primary-600 dark:text-primary-400" />
-                </div>
-                <div>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">VMs</p>
-                  <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-                    {overviewLoading ? (
-                      <Loader2 className="h-7 w-7 animate-spin text-gray-400" />
-                    ) : (
-                      formatCount(overview?.vmCount)
-                    )}
-                  </p>
-                </div>
-              </div>
-              <TrendingUp className="h-5 w-5 text-success-600 dark:text-success-400" />
-            </div>
-          </CardContent>
-        </Card>
-      </motion.div>
+      <SummaryBand
+        items={[
+          { label: "Datacenters", value: overviewValue(overview?.datacenterCount) },
+          { label: "Tenants", value: overviewValue(overview?.tenantCount) },
+          { label: "Tenant users", value: overviewValue(overview?.tenantUserCount) },
+          { label: "VMs", value: overviewValue(overview?.vmCount) },
+        ]}
+      />
 
       {/* Main Content Grid */}
       <div className="grid gap-6 lg:grid-cols-3 mb-6">
@@ -406,9 +309,7 @@ export default function SystemDashboardPage() {
         >
           <Card>
             <CardHeader>
-              <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">
-                System Health
-              </h2>
+              <h2 className="text-base font-semibold text-content">System Health</h2>
             </CardHeader>
             <CardContent className="p-0">
               <div className="p-4 space-y-4">
@@ -462,9 +363,7 @@ export default function SystemDashboardPage() {
       >
         <Card>
           <CardHeader>
-            <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">
-              Recent Activity
-            </h2>
+            <h2 className="text-base font-semibold text-content">Recent Activity</h2>
           </CardHeader>
           <CardContent className="p-0">
             <Table

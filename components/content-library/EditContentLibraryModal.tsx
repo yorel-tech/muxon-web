@@ -115,7 +115,7 @@ export function EditContentLibraryModal({
     <Modal isOpen={isOpen} onClose={handleClose} title="Edit content library" size="md">
       <div className="space-y-4">
         {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/20 dark:text-red-200">
+          <div className="rounded-lg border border-error-200 bg-error-50 px-3 py-2 text-sm text-error-800 dark:border-error-800 dark:bg-error-900/20 dark:text-error-400">
             {error}
           </div>
         )}

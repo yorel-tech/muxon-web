@@ -139,9 +139,9 @@ export default function ProviderStorageList() {
                           </CardDescription>
                         </div>
                         {storage.enabled !== false ? (
-                          <CheckCircle className="h-5 w-5 text-green-500 shrink-0" />
+                          <CheckCircle className="h-5 w-5 text-success-600 shrink-0" />
                         ) : (
-                          <XCircle className="h-5 w-5 text-red-500 shrink-0" />
+                          <XCircle className="h-5 w-5 text-error-600 shrink-0" />
                         )}
                       </div>
                     </CardHeader>

@@ -226,7 +226,7 @@ export function ContentItemSidePanel({
                     <Button
                       variant="secondary"
                       size="sm"
-                      className="text-red-600 hover:text-red-700"
+                      className="text-error-600 hover:text-error-700"
                       onClick={() => void handleDelete()}
                       disabled={deleting}
                     >
@@ -255,7 +255,7 @@ export function ContentItemSidePanel({
       >
         <div className="space-y-3">
           {error && (
-            <div className="rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 px-3 py-2 text-sm text-red-800 dark:text-red-200">
+            <div className="rounded-lg bg-error-50 dark:bg-error-900/20 border border-error-200 dark:border-error-800 px-3 py-2 text-sm text-error-800 dark:text-error-400">
               {error}
             </div>
           )}

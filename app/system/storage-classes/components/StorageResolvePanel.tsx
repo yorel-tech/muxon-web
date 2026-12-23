@@ -94,7 +94,7 @@ export default function StorageResolvePanel() {
         type="button"
         onClick={handleRun}
         disabled={pending || !name}
-        className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+        className="inline-flex h-9 items-center gap-2 rounded-lg bg-accent px-3.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover justify-center disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {pending ? "Running…" : "Run resolve"}
       </button>

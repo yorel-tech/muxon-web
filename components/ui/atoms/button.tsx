@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "framer-motion";
 import { Loader2 } from "lucide-react";
 import { forwardRef, type ReactNode, type MouseEvent, type FocusEvent } from "react";
 
@@ -27,17 +26,17 @@ export interface ButtonProps {
 }
 
 const variantStyles: Record<string, string> = {
-  primary: "bg-primary-500 text-white hover:bg-primary-600 focus:ring-primary-500",
+  primary: "border-transparent bg-accent text-white shadow-surface hover:bg-accent-hover",
   secondary:
-    "bg-primary-50 text-primary-800 hover:bg-primary-100 focus:ring-primary-400 dark:bg-primary-900/30 dark:text-primary-100 dark:hover:bg-primary-900/50",
-  ghost: "bg-transparent text-gray-700 hover:bg-gray-100 focus:ring-gray-400",
-  danger: "bg-error-500 text-white hover:bg-error-600 focus:ring-error-500",
+    "border-console-control bg-console-surface text-content-secondary shadow-surface hover:bg-sunken hover:text-content",
+  ghost: "border-transparent bg-transparent text-content-secondary hover:bg-sunken",
+  danger: "border-transparent bg-danger text-white shadow-surface hover:bg-danger-hover",
 };
 
 const sizeStyles: Record<string, string> = {
-  sm: "px-3 py-1.5 text-sm",
-  md: "px-4 py-2 text-base",
-  lg: "px-6 py-3 text-lg",
+  sm: "h-8 px-3 text-sm",
+  md: "h-9 px-3.5 text-sm",
+  lg: "h-10 px-5 text-base",
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
@@ -66,21 +65,19 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     ref: React.Ref<HTMLButtonElement>
   ) => {
     const baseClasses = `
-      inline-flex items-center justify-center gap-2 rounded-md font-medium
-      transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2
-      disabled:opacity-50 disabled:cursor-not-allowed
+      inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border font-medium
+      transition-colors duration-150
+      disabled:cursor-not-allowed disabled:opacity-50
       ${variantStyles[variant]} ${sizeStyles[size]}
       ${fullWidth ? "w-full" : ""}
       ${className}
     `;
 
     return (
-      <motion.button
+      <button
         ref={ref}
         className={baseClasses}
         disabled={disabled || isLoading}
-        whileHover={{ scale: 1.02 }}
-        whileTap={{ scale: 0.98 }}
         onClick={onClick}
         onFocus={onFocus}
         onBlur={onBlur}
@@ -101,7 +98,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
             {rightIcon && <span className="flex items-center">{rightIcon}</span>}
           </>
         )}
-      </motion.button>
+      </button>
     );
   }
 );

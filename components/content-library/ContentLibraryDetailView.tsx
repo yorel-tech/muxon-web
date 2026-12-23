@@ -208,7 +208,7 @@ export function ContentLibraryDetailView({
           <ArrowLeft size={20} />
           Back
         </Link>
-        <p className="text-red-600 dark:text-red-400">{libError ?? "Library not found"}</p>
+        <p className="text-error-600 dark:text-error-400">{libError ?? "Library not found"}</p>
       </div>
     );
   }
@@ -244,7 +244,7 @@ export function ContentLibraryDetailView({
               Type: {library.type ?? "—"} · Access: {library.accessMode ?? "—"} · Sync:{" "}
               {library.syncStatus ?? "—"}
               {readOnlyPlatformInTenantUi && (
-                <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+                <span className="ml-2 rounded bg-warning-100 px-2 py-0.5 text-warning-900 dark:bg-warning-900/40 dark:text-warning-400">
                   Platform library (read-only)
                 </span>
               )}
@@ -357,7 +357,7 @@ export function ContentLibraryDetailView({
                       setDrawerDist(m);
                       setDrawerOpen(true);
                     }}
-                    className="min-w-[10rem] max-w-[16rem] flex-1 rounded-lg border border-panel bg-app px-3 py-2 text-left text-sm shadow-sm transition hover:border-blue-400 dark:hover:border-blue-500"
+                    className="min-w-[10rem] max-w-[16rem] flex-1 rounded-lg border border-panel bg-app px-3 py-2 text-left text-sm shadow-sm transition hover:border-info-400 dark:hover:border-info-500"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate font-medium text-gray-900 dark:text-gray-100">
@@ -371,17 +371,17 @@ export function ContentLibraryDetailView({
                       <div
                         className={`h-full rounded ${
                           status === "failed"
-                            ? "bg-red-500"
+                            ? "bg-error-500"
                             : status === "available"
-                              ? "bg-emerald-500"
-                              : "bg-blue-500"
+                              ? "bg-success-500"
+                              : "bg-info-500"
                         }`}
                         style={{ width: `${pct}%` }}
                       />
                     </div>
                     <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{pct}%</p>
                     {m.errorMessage ? (
-                      <p className="mt-1 line-clamp-2 text-xs text-red-600 dark:text-red-400">
+                      <p className="mt-1 line-clamp-2 text-xs text-error-600 dark:text-error-400">
                         {m.errorMessage}
                       </p>
                     ) : null}
@@ -393,7 +393,7 @@ export function ContentLibraryDetailView({
         </motion.div>
 
         {error && (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 px-4 py-2 text-sm text-red-800 dark:text-red-200">
+          <div className="mb-4 rounded-lg border border-error-200 bg-error-50 dark:bg-error-900/20 dark:border-error-800 px-4 py-2 text-sm text-error-800 dark:text-error-400">
             {error}
           </div>
         )}

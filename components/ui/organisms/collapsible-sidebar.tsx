@@ -1,435 +1,157 @@
 "use client";
 
-import { motion, AnimatePresence } from "framer-motion";
-import { forwardRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useSidebarCounts } from "@/lib/use-sidebar-counts";
-import { useAuth } from "@/lib/auth-context";
-import { useTenantOptional } from "@/lib/tenant-context";
-import { fetchOidcConfigIfNeeded, getUserManager } from "@/lib/oidc";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { EnterpriseCrest } from "@/components/EnterpriseCrest";
 import {
-  LayoutDashboard,
-  Settings,
-  Server,
-  Cloud,
-  Users,
-  Building2,
-  Shield,
-  BookOpen,
-  BookTemplate,
-  ChevronLeft,
-  ChevronRight,
-  LogOut,
-  SlidersHorizontal,
-  HardDrive,
-} from "lucide-react";
+  getNavigation,
+  isNavItemActive,
+  type ConsoleRole,
+  type NavItem,
+} from "@/components/ui/organisms/navigation";
+import { useSidebarCounts } from "@/lib/use-sidebar-counts";
 import { cn } from "@/lib/utils";
-
-export interface SidebarItem {
-  id: string;
-  label: string;
-  icon: React.ReactNode;
-  href: string;
-  badge?: number;
-  children?: SidebarItem[];
-  isEnterprise?: boolean;
-}
 
 export interface CollapsibleSidebarProps {
   isOpen: boolean;
   onToggle: () => void;
-  userRole: "system" | "tenant";
+  userRole: ConsoleRole;
   /** Resolved tenant UUID for tenant portal VM counts (optional). */
   tenantIdForSidebarCounts?: string | null;
+  /** Enterprise runs the sidebar full height and carries the brand at the top. */
   isEnterprise?: boolean;
-  /** Whether to render the tenant switcher block inside the sidebar. Defaults to true. */
-  showTenantSwitcher?: boolean;
-  /** Whether to render the user profile / sign-out section at the bottom. Defaults to true. */
-  showUserSection?: boolean;
-  /** Pixel offset from the top (e.g. header height). Applied as inline top style. Defaults to 0. */
+  /** Pixel offset from the top (e.g. header height). */
   topOffset?: number;
   className?: string;
 }
 
-// Base sidebar items without badges
-const baseSystemUserItems: Omit<SidebarItem, "badge">[] = [
-  {
-    id: "dashboard",
-    label: "Dashboard",
-    icon: <LayoutDashboard size={20} />,
-    href: "/system/dashboard",
-  },
-  {
-    id: "providers",
-    label: "Providers",
-    icon: <Cloud size={20} />,
-    href: "/system/providers",
-  },
-  {
-    id: "storage",
-    label: "Storage",
-    icon: <HardDrive size={20} />,
-    href: "/system/storage-classes",
-  },
-  {
-    id: "content-libraries",
-    label: "Content Libraries",
-    icon: <BookTemplate size={20} />,
-    href: "/system/content-libraries",
-  },
-  {
-    id: "tenants",
-    label: "Tenants",
-    icon: <Building2 size={20} />,
-    href: "/system/tenants",
-  },
-  {
-    id: "datacenters",
-    label: "Datacenters",
-    icon: <Server size={20} />,
-    href: "/system/datacenters",
-  },
-  {
-    id: "users",
-    label: "Users",
-    icon: <Users size={20} />,
-    href: "/system/users",
-  },
-  {
-    id: "settings",
-    label: "System Settings",
-    icon: <Settings size={20} />,
-    href: "/system/settings",
-  },
-  {
-    id: "swagger",
-    label: "API Documentation",
-    icon: <BookOpen size={20} />,
-    href: "/swagger-ui",
-  },
-];
+export function CollapsibleSidebar({
+  isOpen,
+  onToggle,
+  userRole,
+  tenantIdForSidebarCounts = null,
+  isEnterprise = false,
+  topOffset = 0,
+  className,
+}: CollapsibleSidebarProps) {
+  const pathname = usePathname();
+  const { counts } = useSidebarCounts(userRole, isOpen, tenantIdForSidebarCounts);
 
-const baseTenantUserItems: Omit<SidebarItem, "badge">[] = [
-  {
-    id: "dashboard",
-    label: "Dashboard",
-    icon: <LayoutDashboard size={20} />,
-    href: "/tenant/dashboard",
-  },
-  {
-    id: "datacenters",
-    label: "Datacenters",
-    icon: <Server size={20} />,
-    href: "/tenant/datacenters",
-  },
-  {
-    id: "vms",
-    label: "VMs",
-    icon: <Cloud size={20} />,
-    href: "/tenant/vms",
-  },
-  {
-    id: "content-libraries",
-    label: "Content Libraries",
-    icon: <BookTemplate size={20} />,
-    href: "/tenant/content-libraries",
-  },
-  {
-    id: "users",
-    label: "Users",
-    icon: <Users size={20} />,
-    href: "/tenant/users",
-  },
-  {
-    id: "roles",
-    label: "Roles",
-    icon: <Shield size={20} />,
-    href: "/tenant/roles",
-  },
-  {
-    id: "administration",
-    label: "Administration",
-    icon: <SlidersHorizontal size={20} />,
-    href: "/tenant/administration",
-  },
-];
+  const badges: Record<string, number> =
+    userRole === "system" ? { users: counts.users, tenants: counts.tenants } : { vms: counts.vms };
 
-export const CollapsibleSidebar = forwardRef<HTMLDivElement, CollapsibleSidebarProps>(
-  (
-    {
-      isOpen,
-      onToggle,
-      userRole,
-      tenantIdForSidebarCounts = null,
-      isEnterprise = false,
-      showTenantSwitcher = true,
-      showUserSection = true,
-      topOffset = 0,
-      className = "",
-    }: CollapsibleSidebarProps,
-    ref
-  ) => {
-    const pathname = usePathname();
-    const { user } = useAuth();
-    const tenantCtx = useTenantOptional();
-    const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set());
-    const { counts } = useSidebarCounts(userRole, isOpen, tenantIdForSidebarCounts);
-
-    const handleSignOut = async () => {
-      try {
-        await fetchOidcConfigIfNeeded();
-        const manager = getUserManager();
-        if (manager) {
-          await manager.signoutRedirect();
-        }
-      } catch (error) {
-        console.error("Error signing out:", error);
-      }
-    };
-
-    const toggleExpand = (id: string) => {
-      setExpandedItems((prev) => {
-        const newSet = new Set(prev);
-        if (newSet.has(id)) {
-          newSet.delete(id);
-        } else {
-          newSet.add(id);
-        }
-        return newSet;
-      });
-    };
-
-    const isActive = (href: string) =>
-      pathname === href || (href.length > 1 && pathname.startsWith(`${href}/`));
-
-    const renderSidebarItem = (item: SidebarItem, depth = 0) => {
-      const hasChildren = item.children && item.children.length > 0;
-      const isExpanded = expandedItems.has(item.id);
-
-      return (
-        <div key={item.id}>
-          <Link
-            href={item.href}
-            className={cn(
-              "flex min-h-11 items-center gap-3 rounded-lg py-2.5 transition-colors",
-              "hover:bg-sidebar-hover",
-              "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--focus-ring)]",
-              isOpen ? "px-3" : "justify-center px-0",
-              isActive(item.href)
-                ? "bg-sidebar-active text-sidebar-active-fg"
-                : "text-sidebar-item",
-              depth > 0 && "ml-4"
-            )}
-          >
-            <div className="flex items-center gap-3 flex-shrink-0">{item.icon}</div>
-            <AnimatePresence mode="wait">
-              {isOpen && (
-                <motion.span
-                  initial={{ opacity: 0, width: 0 }}
-                  animate={{ opacity: 1, width: "auto" }}
-                  exit={{ opacity: 0, width: 0 }}
-                  transition={{ duration: 0.2 }}
-                  className="text-sm font-medium whitespace-nowrap overflow-hidden"
-                >
-                  {item.label}
-                </motion.span>
-              )}
-            </AnimatePresence>
-            {isOpen && item.badge && (
-              <motion.span
-                initial={{ opacity: 0, scale: 0 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0 }}
-                transition={{ duration: 0.2 }}
-                className="ml-auto bg-sidebar-active text-sidebar-active-fg text-xs font-medium px-2 py-0.5 rounded-full flex-shrink-0"
-              >
-                {item.badge}
-              </motion.span>
-            )}
-          </Link>
-        </div>
-      );
-    };
-
-    // Build sidebar items with dynamic badges
-    const items: SidebarItem[] = (
-      userRole === "system" ? baseSystemUserItems : baseTenantUserItems
-    ).map((item) => {
-      const newItem = { ...item } as SidebarItem;
-
-      // Add badges based on item ID and user role
-      if (userRole === "system") {
-        if (item.id === "users" && counts.users > 0) {
-          newItem.badge = counts.users;
-        } else if (item.id === "tenants" && counts.tenants > 0) {
-          newItem.badge = counts.tenants;
-        }
-      } else {
-        if (item.id === "vms" && counts.vms > 0) {
-          newItem.badge = counts.vms;
-        }
-      }
-
-      return newItem;
-    });
+  const renderItem = (item: NavItem) => {
+    const active = isNavItemActive(pathname, item.href);
+    const Icon = item.icon;
+    const badge = badges[item.id];
 
     return (
-      <motion.div
-        ref={ref}
-        animate={{ width: isOpen ? 256 : 64 }}
-        transition={{ type: "spring", damping: 30, stiffness: 300 }}
-        style={{ top: topOffset }}
-        className={cn(
-          "fixed bottom-0 left-0 z-40 border-r-2 border-nav bg-sidebar shadow-nav",
-          className
-        )}
-      >
-        <div className="flex flex-col h-full">
-          {/* Navigation */}
-          {userRole === "tenant" && showTenantSwitcher && (
-            <div className="px-4 pt-4">
-              <div
-                className={cn(
-                  "rounded-lg border border-sidebar-border bg-sidebar-hover/60",
-                  isOpen ? "p-3" : "p-2"
-                )}
-              >
-                {isOpen ? (
-                  <>
-                    <p className="text-xs font-bold uppercase tracking-wide text-sidebar-item-muted mb-2 text-center">
-                      Active Tenant
-                    </p>
-                    <select
-                      className="w-full rounded-md border border-sidebar-border bg-sidebar px-2 py-1.5 text-sm text-sidebar-item"
-                      value={tenantCtx?.activeTenant?.id ?? ""}
-                      onChange={(e) => {
-                        const selected =
-                          tenantCtx?.tenantList.find((t) => t.id === e.target.value) ?? null;
-                        tenantCtx?.setActiveTenant(selected);
-                      }}
-                    >
-                      <option value="" disabled>
-                        Select tenant
-                      </option>
-                      {(tenantCtx?.tenantList ?? []).map((tenant) => (
-                        <option key={tenant.id} value={tenant.id}>
-                          {tenant.displayName || tenant.name}
-                        </option>
-                      ))}
-                    </select>
-                  </>
-                ) : (
-                  <div
-                    className="h-2 w-2 mx-auto rounded-full bg-primary-500"
-                    title="Tenant context"
-                  />
-                )}
-              </div>
-            </div>
+      <li key={item.id}>
+        <Link
+          href={item.href}
+          aria-current={active ? "page" : undefined}
+          aria-label={isOpen ? undefined : item.label}
+          title={isOpen ? undefined : item.label}
+          className={cn(
+            "flex h-9 items-center gap-3 rounded-lg text-sm font-medium transition-colors",
+            isOpen ? "px-3" : "justify-center",
+            active
+              ? "bg-sidebar-active text-sidebar-active-fg"
+              : "text-sidebar-item hover:bg-sidebar-hover"
           )}
-          <nav className="flex-1 overflow-y-auto px-4 pb-4 pt-5">
-            <ul className="space-y-1">
-              {items.map((item) => (
-                <li key={item.id}>{renderSidebarItem(item)}</li>
-              ))}
-            </ul>
-          </nav>
+        >
+          <Icon
+            size={18}
+            strokeWidth={1.75}
+            aria-hidden
+            className={cn(
+              "shrink-0",
+              active
+                ? isEnterprise
+                  ? "text-sidebar-badge-fg"
+                  : "text-sidebar-active-fg"
+                : "text-sidebar-item-muted"
+            )}
+          />
+          {isOpen && <span className="truncate">{item.label}</span>}
+          {isOpen && badge > 0 && (
+            <span className="ml-auto text-xs font-medium tabular-nums text-sidebar-badge-fg">
+              {badge}
+            </span>
+          )}
+        </Link>
+      </li>
+    );
+  };
 
-          {/* User Section */}
-          {showUserSection && (
-            <div className={cn("border-t border-sidebar-border", isOpen ? "p-4" : "py-4")}>
-              <div className={cn("flex items-center gap-3 mb-4", isOpen ? "" : "justify-center")}>
-                {user?.avatar ? (
-                  <img
-                    src={user.avatar}
-                    alt={user.name}
-                    className="flex-shrink-0 h-8 w-8 rounded-full object-cover"
-                  />
-                ) : (
-                  <div className="flex-shrink-0 h-8 w-8 rounded-full bg-primary-200/80 dark:bg-primary-900/40 flex items-center justify-center">
-                    <span className="text-sm font-medium text-sidebar-item">
-                      {user?.name?.charAt(0).toUpperCase() || "U"}
-                    </span>
-                  </div>
-                )}
-                <AnimatePresence mode="wait">
-                  {isOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, x: -10 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: -10 }}
-                      transition={{ duration: 0.2 }}
-                      className="flex-1 overflow-hidden"
-                    >
-                      <p className="text-sm font-medium text-[color:var(--text-primary)] whitespace-nowrap">
-                        {user?.name || "User"}
-                      </p>
-                      <p className="text-xs text-sidebar-item-muted whitespace-nowrap capitalize">
-                        {userRole === "system" ? "System Admin" : "Tenant User"}
-                      </p>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-              <button
-                className={cn(
-                  "flex items-center gap-3 w-full py-2 rounded-lg text-sm font-medium text-sidebar-item hover:bg-sidebar-hover transition-colors",
-                  isOpen ? "px-3" : "justify-center px-0"
-                )}
-              >
-                <Settings size={16} className="flex-shrink-0" />
-                <AnimatePresence mode="wait">
-                  {isOpen && (
-                    <motion.span
-                      initial={{ opacity: 0, width: 0 }}
-                      animate={{ opacity: 1, width: "auto" }}
-                      exit={{ opacity: 0, width: 0 }}
-                      transition={{ duration: 0.2 }}
-                      className="whitespace-nowrap"
-                    >
-                      Settings
-                    </motion.span>
-                  )}
-                </AnimatePresence>
-              </button>
-              <button
-                onClick={handleSignOut}
-                className={cn(
-                  "flex items-center gap-3 w-full py-2 rounded-lg text-sm font-medium text-sidebar-item hover:bg-sidebar-hover transition-colors",
-                  isOpen ? "px-3" : "justify-center px-0"
-                )}
-              >
-                <LogOut size={16} className="flex-shrink-0" />
-                <AnimatePresence mode="wait">
-                  {isOpen && (
-                    <motion.span
-                      initial={{ opacity: 0, width: 0 }}
-                      animate={{ opacity: 1, width: "auto" }}
-                      exit={{ opacity: 0, width: 0 }}
-                      transition={{ duration: 0.2 }}
-                      className="whitespace-nowrap"
-                    >
-                      Sign Out
-                    </motion.span>
-                  )}
-                </AnimatePresence>
-              </button>
+  return (
+    <aside
+      style={{ top: topOffset, width: isOpen ? 256 : 64 }}
+      className={cn(
+        "fixed bottom-0 left-0 z-40 flex flex-col border-r border-nav bg-sidebar transition-[width] duration-200",
+        className
+      )}
+    >
+      {isEnterprise && (
+        <div
+          className={cn(
+            "flex h-[72px] shrink-0 items-center gap-3",
+            isOpen ? "px-5" : "justify-center"
+          )}
+        >
+          <EnterpriseCrest size={36} />
+          {isOpen && (
+            <div className="min-w-0">
+              <p className="font-display text-base font-bold leading-5 text-sidebar-active-fg">
+                Muxon
+              </p>
+              <p className="text-[10px] font-semibold uppercase leading-4 tracking-[0.2em] text-sidebar-badge-fg">
+                Enterprise
+              </p>
             </div>
           )}
         </div>
+      )}
 
-        {/* Toggle Button */}
+      <nav
+        aria-label={userRole === "system" ? "System console" : "Tenant console"}
+        className={cn(
+          "flex-1 overflow-y-auto pb-4",
+          isOpen ? "px-3" : "px-2",
+          !isEnterprise && "pt-4"
+        )}
+      >
+        {getNavigation(userRole).map((group, index) => (
+          <div key={group.id} className={index > 0 ? "mt-5" : undefined}>
+            {group.label &&
+              (isOpen ? (
+                <p className="mb-1.5 px-3 text-xs font-medium text-sidebar-item-muted">
+                  {group.label}
+                </p>
+              ) : (
+                <div className="mx-3 mb-3 border-t border-sidebar-border" />
+              ))}
+            <ul className="space-y-0.5">{group.items.map(renderItem)}</ul>
+          </div>
+        ))}
+      </nav>
+
+      <div className={cn("shrink-0 border-t border-sidebar-border py-2", isOpen ? "px-3" : "px-2")}>
         <button
+          type="button"
           onClick={onToggle}
-          className="absolute top-1/2 -right-5 z-50 flex h-10 w-10 items-center justify-center rounded-full border border-nav bg-surface text-sidebar-item shadow-sm transition-colors hover:bg-sidebar-hover"
+          aria-expanded={isOpen}
           aria-label={isOpen ? "Collapse sidebar" : "Expand sidebar"}
+          className={cn(
+            "flex h-9 w-full items-center gap-3 rounded-lg text-sm text-sidebar-item-muted transition-colors hover:bg-sidebar-hover hover:text-sidebar-item",
+            isOpen ? "px-3" : "justify-center"
+          )}
         >
-          {isOpen ? <ChevronLeft size={12} /> : <ChevronRight size={12} />}
+          {isOpen ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
+          {isOpen && <span>Collapse</span>}
         </button>
-      </motion.div>
-    );
-  }
-);
-
-CollapsibleSidebar.displayName = "CollapsibleSidebar";
+      </div>
+    </aside>
+  );
+}

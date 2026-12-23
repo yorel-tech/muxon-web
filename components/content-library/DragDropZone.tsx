@@ -109,7 +109,7 @@ export function DragDropZone({
           Clear file
         </Button>
       )}
-      {err && <p className="text-sm text-red-600 dark:text-red-400">{err}</p>}
+      {err && <p className="text-sm text-error-600 dark:text-error-400">{err}</p>}
     </div>
   );
 }

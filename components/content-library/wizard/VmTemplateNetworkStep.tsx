@@ -53,8 +53,8 @@ export function VmTemplateNetworkStep({
 
       {/* Validation Warning */}
       {hasDuplicateIds && (
-        <div className="rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-3">
-          <p className="text-sm text-red-800 dark:text-red-300">
+        <div className="rounded-lg bg-error-50 dark:bg-error-900/20 border border-error-200 dark:border-error-800 p-3">
+          <p className="text-sm text-error-800 dark:text-error-400">
             ⚠️ Duplicate network interface IDs detected. Each interface must have a unique ID.
           </p>
         </div>
@@ -89,7 +89,7 @@ export function VmTemplateNetworkStep({
                 <button
                   type="button"
                   onClick={() => removeNetworkInterface(index)}
-                  className="text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300 text-sm"
+                  className="text-error-600 hover:text-error-800 dark:text-error-400 dark:hover:text-error-400 text-sm"
                 >
                   Remove
                 </button>
@@ -100,7 +100,7 @@ export function VmTemplateNetworkStep({
               {/* Interface ID */}
               <div>
                 <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Interface ID <span className="text-red-500">*</span>
+                  Interface ID <span className="text-error-600">*</span>
                 </label>
                 <input
                   type="text"
@@ -114,7 +114,7 @@ export function VmTemplateNetworkStep({
               {/* Model */}
               <div>
                 <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Model <span className="text-red-500">*</span>
+                  Model <span className="text-error-600">*</span>
                 </label>
                 <select
                   value={iface.model}
@@ -159,8 +159,8 @@ export function VmTemplateNetworkStep({
       </div>
 
       {/* Help Text */}
-      <div className="rounded-lg bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 p-3">
-        <p className="text-sm text-blue-800 dark:text-blue-300">
+      <div className="rounded-lg bg-info-50 dark:bg-info-900/20 border border-info-200 dark:border-info-800 p-3">
+        <p className="text-sm text-info-800 dark:text-info-400">
           💡 <strong>Tip:</strong> VirtIO network model provides the best performance for Linux
           guests. Use E1000 for better compatibility with older operating systems.
         </p>

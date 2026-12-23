@@ -61,8 +61,8 @@ export default function Home() {
         className="absolute inset-0"
         style={{
           background: isEnterprise
-            ? "linear-gradient(to bottom right, #0F0A1F, #5B21B6, #0F0A1F)"
-            : "linear-gradient(to bottom right, #E0F2FE, #F8FAFC, #BAE6FD)",
+            ? "linear-gradient(to bottom right, #15102B, #2E2552, #15102B)"
+            : "linear-gradient(to bottom right, #DCEDFF, #F7F8FA, #DCEDFF)",
         }}
       >
         <div className="absolute inset-0 opacity-30">
@@ -70,10 +70,10 @@ export default function Home() {
             className="absolute inset-0"
             style={{
               backgroundImage: isEnterprise
-                ? `radial-gradient(circle at 25% 25%, rgba(139, 92, 246, 0.3) 0%, transparent 50%),
-                   radial-gradient(circle at 75% 75%, rgba(14, 165, 233, 0.3) 0%, transparent 50%)`
-                : `radial-gradient(circle at 25% 25%, rgba(14, 165, 233, 0.35) 0%, transparent 50%),
-                   radial-gradient(circle at 75% 75%, rgba(2, 132, 199, 0.2) 0%, transparent 50%)`,
+                ? `radial-gradient(circle at 25% 25%, rgba(124, 77, 235, 0.35) 0%, transparent 50%),
+                   radial-gradient(circle at 75% 75%, rgba(124, 77, 235, 0.2) 0%, transparent 50%)`
+                : `radial-gradient(circle at 25% 25%, rgba(11, 107, 203, 0.2) 0%, transparent 50%),
+                   radial-gradient(circle at 75% 75%, rgba(11, 107, 203, 0.12) 0%, transparent 50%)`,
               animation: "pulse-glow 8s ease-in-out infinite",
             }}
           />
@@ -112,7 +112,7 @@ export default function Home() {
                   className={
                     isEnterprise
                       ? "px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
-                      : "px-4 py-2 rounded-lg bg-primary-500 hover:bg-primary-600 text-white transition-colors"
+                      : "px-4 py-2 rounded-lg bg-accent hover:bg-accent-hover text-white transition-colors"
                   }
                 >
                   Logout
@@ -127,7 +127,7 @@ export default function Home() {
                 className={
                   isEnterprise
                     ? "px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
-                    : "px-4 py-2 rounded-lg bg-primary-500 hover:bg-primary-600 text-white transition-colors"
+                    : "px-4 py-2 rounded-lg bg-accent hover:bg-accent-hover text-white transition-colors"
                 }
               >
                 Login
@@ -159,8 +159,8 @@ export default function Home() {
                   href="/system"
                   className={
                     isEnterprise
-                      ? "px-6 py-3 rounded-lg bg-gradient-to-r from-primary-500 to-accent hover:from-primary-600 hover:brightness-95 text-white font-semibold transition-all"
-                      : "px-6 py-3 rounded-lg bg-primary-500 hover:bg-primary-600 text-white font-semibold transition-all"
+                      ? "px-6 py-3 rounded-lg bg-accent hover:bg-accent-hover text-white font-semibold transition-all"
+                      : "px-6 py-3 rounded-lg bg-accent hover:bg-accent-hover text-white font-semibold transition-all"
                   }
                 >
                   System Dashboard
@@ -174,8 +174,8 @@ export default function Home() {
                 }}
                 className={
                   isEnterprise
-                    ? "px-8 py-4 rounded-lg bg-gradient-to-r from-primary-500 to-accent hover:from-primary-600 hover:brightness-95 text-white font-semibold text-lg transition-all"
-                    : "px-8 py-4 rounded-lg bg-primary-500 hover:bg-primary-600 text-white font-semibold text-lg transition-all"
+                    ? "px-8 py-4 rounded-lg bg-accent hover:bg-accent-hover text-white font-semibold text-lg transition-all"
+                    : "px-8 py-4 rounded-lg bg-accent hover:bg-accent-hover text-white font-semibold text-lg transition-all"
                 }
               >
                 Get Started
@@ -194,7 +194,7 @@ export default function Home() {
               <h2 className="text-2xl font-bold text-gray-900">Login to Muxon</h2>
             </div>
             {oidcError && (
-              <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+              <div className="mb-4 rounded-lg border border-warning-200 bg-warning-50 px-3 py-2 text-sm text-warning-900">
                 {oidcError}
               </div>
             )}
@@ -211,7 +211,7 @@ export default function Home() {
               </button>
               <button
                 onClick={() => onLogin("system")}
-                className="w-full px-6 py-4 rounded-lg border-2 border-gray-200 hover:border-blue-500 hover:bg-blue-50 transition-all text-left"
+                className="w-full px-6 py-4 rounded-lg border-2 border-gray-200 hover:border-info-500 hover:bg-info-50 transition-all text-left"
               >
                 <div className="font-semibold text-gray-900">System Login</div>
                 <div className="text-sm text-gray-500">Access system administration</div>

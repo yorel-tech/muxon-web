@@ -1,8 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import NextLink from "next/link";
 import { useRouter } from "next/navigation";
-import { Table, Column } from "@/components/ui/organisms/table";
+import { Table, type Column, type TableSegment } from "@/components/ui/organisms/table";
+import { SummaryBand, type SummaryItem } from "@/components/ui/organisms/summary-band";
+import { CapacityMeter } from "@/components/ui/molecules/capacity-meter";
 import { ContentPageHeader } from "@/components/ui/organisms/content-page-header";
 import { DataRegion } from "@/components/ui/organisms/data-region";
 import { Badge } from "@/components/ui/atoms/badge";
@@ -10,41 +13,91 @@ import { Dropdown, DropdownOption } from "@/components/ui/molecules/dropdown";
 import { Button } from "@/components/ui/atoms/button";
 import { Input } from "@/components/ui/atoms/input";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, X, Loader2, CheckCircle2, MapPin, Activity } from "lucide-react";
+import { Plus, X, Loader2, CheckCircle2, Trash2 } from "lucide-react";
 import { RowActionsTrigger } from "@/components/DynamicContextMenu";
 import { apiGet, apiPost } from "@/lib/api";
 import { executeLinkAction } from "@/lib/api";
-import { buildRowActionOptions, normalizeEntityLinks, getNavigationPath } from "@/lib/hateoas";
-import type { Link } from "@/types/provider";
+import {
+  buildRowActionOptions,
+  findLink,
+  normalizeEntityLinks,
+  getNavigationPath,
+} from "@/lib/hateoas";
+import { formatGb, formatNumber, isNearCapacity, usageRatio } from "@/lib/capacity";
+import { providerTypeLabel } from "@/lib/provider-type";
+import type { DatacenterCapacity, DatacenterDetail } from "@/types/datacenter";
+import type { Link as ApiLink } from "@/types/provider";
 
-export interface Datacenter extends Record<string, any> {
+interface Datacenter {
   id: string;
   name: string;
-  type: "libvirt" | "proxmox";
-  status: "connected" | "disconnected" | "syncing" | "error";
-  health: "healthy" | "degraded" | "down";
+  type: string;
   region: string;
-  location: string;
-  providerId: string;
-  totalCapacity: number;
-  usedCapacity: number;
-  totalNodes: number;
-  activeNodes: number;
-  createdAt: string;
-  lastSync: string;
-  _links?: Link[];
-  [key: string]: any;
+  description: string;
+  nodeCluster: string;
+  capacity: DatacenterCapacity;
+  updatedAt: string;
+  _links: ApiLink[];
+}
+
+const SEGMENTS: TableSegment<Datacenter>[] = [
+  { id: "all", label: "All", matches: () => true },
+  { id: "available", label: "Available", matches: (row) => !isNearCapacity(row.capacity) },
+  { id: "near-capacity", label: "Near capacity", matches: (row) => isNearCapacity(row.capacity) },
+];
+
+function formatUpdated(value: string): string {
+  if (!value) return "—";
+  return new Date(value).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function sumCapacity(rows: Datacenter[], key: keyof DatacenterCapacity): number {
+  return rows.reduce((total, row) => total + (row.capacity[key] ?? 0), 0);
+}
+
+function summarize(rows: Datacenter[]): SummaryItem[] {
+  const usage = (
+    label: string,
+    usedKey: keyof DatacenterCapacity,
+    totalKey: keyof DatacenterCapacity,
+    format: (value: number) => string
+  ): SummaryItem => {
+    const used = sumCapacity(rows, usedKey);
+    const total = sumCapacity(rows, totalKey);
+    return { label, value: format(used), hint: `of ${format(total)}`, usage: { used, total } };
+  };
+  const nearlyFull = rows.filter((row) => isNearCapacity(row.capacity)).length;
+
+  return [
+    {
+      label: "Datacenters",
+      value: formatNumber(rows.length),
+      hint: nearlyFull > 0 ? `${nearlyFull} near capacity` : undefined,
+    },
+    usage("CPUs in use", "usedCpus", "totalCpus", formatNumber),
+    usage("Memory in use", "usedMemoryGb", "totalMemoryGb", formatGb),
+    usage("Storage in use", "usedStorageGb", "totalStorageGb", formatGb),
+  ];
 }
 
 export default function DatacentersPage() {
   const router = useRouter();
   const [datacenters, setDatacenters] = useState<Datacenter[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedDatacenter, setSelectedDatacenter] = useState<string | null>(null);
 
-  const handleViewDetails = (row: Datacenter) => {
-    router.push(`/system/datacenters/${row.id}`);
+  const handleViewDetails = (row: Datacenter, event: React.MouseEvent) => {
+    const href = `/system/datacenters/${row.id}`;
+    // A plain click opens the drawer. Ctrl or Cmd opens the full page in a new tab, like a link.
+    if (event.ctrlKey || event.metaKey) window.open(href, "_blank", "noopener");
+    else router.push(href, { scroll: false });
   };
+
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
 
   // Wizard state
   const [isWizardOpen, setIsWizardOpen] = useState(false);
@@ -70,26 +123,20 @@ export default function DatacentersPage() {
   const fetchDatacenters = async () => {
     setIsLoading(true);
     try {
-      const data = await apiGet("/api/v1/datacenters");
+      const data = await apiGet("/api/v1/datacenters?perPage=200");
       // API returns { total, page, perPage, items: [...] }
       const datacentersList = Array.isArray(data) ? data : data?.items || [];
 
       // Map backend data to frontend Datacenter interface; preserve _links from backend (HateoasLinkEnrichmentAdvice)
-      const mappedDatacenters = datacentersList.map((dc: any) => ({
+      const mappedDatacenters = datacentersList.map((dc: DatacenterDetail): Datacenter => ({
         id: dc.id,
         name: dc.name,
         type: dc.settings?.providerType || "libvirt",
-        status: "connected", // Backend doesn't provide this yet, default to connected
-        health: "healthy", // Backend doesn't provide this yet, default to healthy
         region: dc.metadata?.region || "",
-        location: dc.description || "",
-        providerId: dc.id, // Use id as providerId for now
-        totalCapacity: dc.capacity?.totalCpus || 0,
-        usedCapacity: 0, // Backend doesn't provide this yet
-        totalNodes: 0, // Backend doesn't provide this yet
-        activeNodes: 0, // Backend doesn't provide this yet
-        createdAt: dc.createdAt || "",
-        lastSync: dc.updatedAt || "",
+        description: dc.description || "",
+        nodeCluster: dc.nodeCluster?.name ?? "",
+        capacity: dc.capacity ?? {},
+        updatedAt: dc.updatedAt || "",
         _links: normalizeEntityLinks(dc),
       }));
 
@@ -102,7 +149,7 @@ export default function DatacentersPage() {
     }
   };
 
-  const handleRowAction = async (rel: string, datacenter: Datacenter, link?: Link) => {
+  const handleRowAction = async (rel: string, datacenter: Datacenter, link?: ApiLink) => {
     if (!link) return;
     if (
       rel === "delete" &&
@@ -137,43 +184,25 @@ export default function DatacentersPage() {
       handleRowAction
     );
 
-  const getStatusBadgeVariant = (status: Datacenter["status"]) => {
-    switch (status) {
-      case "connected":
-        return "success";
-      case "disconnected":
-        return "error";
-      case "syncing":
-        return "info";
-      case "error":
-        return "error";
-      default:
-        return "default";
-    }
-  };
+  const handleBulkDelete = async (rows: Datacenter[], clearSelection: () => void) => {
+    const names = rows.map((row) => row.name).join(", ");
+    if (!window.confirm(`Delete ${rows.length} datacenter(s)? ${names}`)) return;
 
-  const getHealthBadgeVariant = (health: Datacenter["health"]) => {
-    switch (health) {
-      case "healthy":
-        return "success";
-      case "degraded":
-        return "warning";
-      case "down":
-        return "error";
-      default:
-        return "default";
+    setIsBulkDeleting(true);
+    const failed: string[] = [];
+    for (const row of rows) {
+      const link = findLink(row._links, "delete");
+      try {
+        if (!link?.enabled) throw new Error(link?.reason ?? "Not available");
+        await executeLinkAction(link);
+      } catch (error) {
+        failed.push(`${row.name}: ${error instanceof Error ? error.message : "Unknown error"}`);
+      }
     }
-  };
-
-  const getTypeLabel = (type: Datacenter["type"]) => {
-    switch (type) {
-      case "proxmox":
-        return "Proxmox";
-      case "libvirt":
-        return "Libvirt";
-      default:
-        return type;
-    }
+    setIsBulkDeleting(false);
+    clearSelection();
+    await fetchDatacenters();
+    if (failed.length > 0) alert(`Could not delete:\n${failed.join("\n")}`);
   };
 
   const handleOpenWizard = async () => {
@@ -287,91 +316,82 @@ export default function DatacentersPage() {
     }
   };
 
+  const usageColumn = (
+    key: string,
+    header: string,
+    usedKey: keyof DatacenterCapacity,
+    totalKey: keyof DatacenterCapacity,
+    format: (value: number) => string
+  ): Column<Datacenter> => ({
+    key,
+    header,
+    sortable: true,
+    sortValue: (row) => usageRatio(row.capacity[usedKey], row.capacity[totalKey]),
+    cell: (row) => (
+      <CapacityMeter
+        layout="inline"
+        label={`${header} in use`}
+        used={row.capacity[usedKey]}
+        total={row.capacity[totalKey]}
+        format={format}
+      />
+    ),
+  });
+
   const columns: Column<Datacenter>[] = [
+    {
+      key: "name",
+      header: "Name",
+      sortable: true,
+      cell: (row) => (
+        <div className="max-w-[11rem]">
+          <NextLink
+            href={`/system/datacenters/${row.id}`}
+            scroll={false}
+            className="block truncate font-medium text-content hover:text-accent-ink hover:underline"
+          >
+            {row.name}
+          </NextLink>
+          <span className="block truncate font-mono text-xs text-console-muted" title={row.id}>
+            {row.id}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: "type",
+      header: "Provider",
+      sortable: true,
+      cell: (row) => <Badge variant="info">{providerTypeLabel(row.type)}</Badge>,
+    },
+    {
+      key: "region",
+      header: "Region",
+      sortable: true,
+      cell: (row) => <span className="text-content-secondary">{row.region || "—"}</span>,
+    },
+    usageColumn("cpu", "CPU", "usedCpus", "totalCpus", formatNumber),
+    usageColumn("memory", "Memory", "usedMemoryGb", "totalMemoryGb", formatGb),
+    usageColumn("storage", "Storage", "usedStorageGb", "totalStorageGb", formatGb),
+    {
+      key: "updatedAt",
+      header: "Updated",
+      sortable: true,
+      cell: (row) => <span className="text-console-muted">{formatUpdated(row.updatedAt)}</span>,
+    },
     {
       key: "actions",
       header: "",
-      cell: (row: Datacenter) => (
-        <div className="flex justify-start" onClick={(e) => e.stopPropagation()}>
+      cell: (row) => (
+        <div className="flex justify-end">
           <Dropdown
-            trigger={<RowActionsTrigger title="Actions" />}
+            trigger={<RowActionsTrigger title={`Actions for ${row.name}`} />}
             options={getContextMenuOptions(row)}
             position="right"
             usePortal={true}
           />
         </div>
       ),
-      sortable: false,
-    },
-    {
-      key: "name",
-      header: "Name",
-      cell: (row: Datacenter) => <div className="font-medium text-gray-900">{row.name}</div>,
-      sortable: true,
-    },
-    {
-      key: "type",
-      header: "Type",
-      cell: (row: Datacenter) => <Badge variant="info">{getTypeLabel(row.type)}</Badge>,
-      sortable: true,
-    },
-    {
-      key: "status",
-      header: "Status",
-      cell: (row: Datacenter) => (
-        <Badge variant={getStatusBadgeVariant(row.status)}>{row.status}</Badge>
-      ),
-      sortable: true,
-    },
-    {
-      key: "health",
-      header: "Health",
-      cell: (row: Datacenter) => (
-        <Badge variant={getHealthBadgeVariant(row.health)}>{row.health}</Badge>
-      ),
-      sortable: true,
-    },
-    {
-      key: "region",
-      header: "Region",
-      cell: (row: Datacenter) => (
-        <div className="flex items-center gap-1">
-          <MapPin className="w-4 h-4 text-gray-500" />
-          <span className="text-gray-600">{row.region}</span>
-        </div>
-      ),
-      sortable: true,
-    },
-    {
-      key: "location",
-      header: "Location",
-      cell: (row: Datacenter) => (
-        <div className="flex items-center gap-1">
-          <Activity className="w-4 h-4 text-gray-500" />
-          <span className="text-gray-600">{row.location}</span>
-        </div>
-      ),
-      sortable: true,
-    },
-    {
-      key: "capacity",
-      header: "Capacity",
-      cell: (row: Datacenter) => (
-        <span className="text-gray-600">
-          {row.usedCapacity} / {row.totalCapacity}
-        </span>
-      ),
-      sortable: true,
-    },
-    {
-      key: "nodes",
-      header: "Nodes",
-      cell: (row: Datacenter) => (
-        <span className="text-gray-600">
-          {row.activeNodes} / {row.totalNodes}
-        </span>
-      ),
-      sortable: true,
     },
   ];
 
@@ -382,15 +402,13 @@ export default function DatacentersPage() {
           title="Datacenters"
           description="Manage and monitor your cloud infrastructure datacenters"
           actions={
-            <button
-              onClick={handleOpenWizard}
-              className="flex items-center gap-2 rounded-lg bg-primary-600 px-4 py-2 font-medium text-white transition-colors hover:bg-primary-700"
-            >
-              <Plus size={18} />
-              <span>Add Datacenter</span>
-            </button>
+            <Button onClick={handleOpenWizard} leftIcon={<Plus size={16} />}>
+              Add Datacenter
+            </Button>
           }
         />
+
+        {!isLoading && datacenters.length > 0 && <SummaryBand items={summarize(datacenters)} />}
 
         <DataRegion>
           {isLoading ? (
@@ -399,12 +417,26 @@ export default function DatacentersPage() {
             </div>
           ) : (
             <Table
-              presentation="plain"
               columns={columns}
               data={datacenters}
               emptyMessage="No datacenters configured"
-              onRowClick={(row) => handleViewDetails(row)}
+              onRowClick={handleViewDetails}
               overflowVisibleColumnKeys={["actions"]}
+              segments={SEGMENTS}
+              getRowId={(row: Datacenter) => row.id}
+              itemLabel="datacenters"
+              filterPlaceholder="Search by name, ID or region"
+              bulkActions={(rows: Datacenter[], clearSelection) => (
+                <Button
+                  size="sm"
+                  variant="danger"
+                  leftIcon={<Trash2 size={14} />}
+                  isLoading={isBulkDeleting}
+                  onClick={() => handleBulkDelete(rows, clearSelection)}
+                >
+                  Delete
+                </Button>
+              )}
             />
           )}
         </DataRegion>
@@ -443,7 +475,7 @@ export default function DatacentersPage() {
                     Provider type (filter)
                   </label>
                   <select
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent"
+                    className="console-control h-9 w-full rounded-lg px-3 text-sm"
                     value={providerTypeFilter}
                     onChange={(e) => setProviderTypeFilter(e.target.value)}
                   >
@@ -455,7 +487,7 @@ export default function DatacentersPage() {
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">Provider *</label>
                   <select
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent"
+                    className="console-control h-9 w-full rounded-lg px-3 text-sm"
                     value={selectedProviderId}
                     onChange={(e) => {
                       const id = e.target.value;
@@ -478,7 +510,7 @@ export default function DatacentersPage() {
                     Node cluster *
                   </label>
                   <select
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent"
+                    className="console-control h-9 w-full rounded-lg px-3 text-sm"
                     value={selectedNodeClusterId}
                     onChange={(e) => setSelectedNodeClusterId(e.target.value)}
                     disabled={!selectedProviderId || loadingClusters}

@@ -157,7 +157,7 @@ export default function TenantContentLibrariesPage() {
             </div>
           ) : (
             <Table
-              presentation="plain"
+              itemLabel="content libraries"
               columns={columns}
               data={libraries}
               emptyMessage="No content libraries available."

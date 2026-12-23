@@ -32,7 +32,7 @@ export function VmTemplateComputeStep({
       {/* Firmware */}
       <div>
         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-          Firmware <span className="text-red-500">*</span>
+          Firmware <span className="text-error-600">*</span>
         </label>
         <div className="flex gap-4">
           <label className="flex items-center">
@@ -65,7 +65,7 @@ export function VmTemplateComputeStep({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-            CPU Cores <span className="text-red-500">*</span>
+            CPU Cores <span className="text-error-600">*</span>
           </label>
           <input
             type="number"
@@ -96,7 +96,7 @@ export function VmTemplateComputeStep({
       {/* Memory Configuration */}
       <div>
         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-          Memory (GB) <span className="text-red-500">*</span>
+          Memory (GB) <span className="text-error-600">*</span>
         </label>
         <input
           type="number"

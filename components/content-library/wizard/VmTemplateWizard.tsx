@@ -272,7 +272,7 @@ export function VmTemplateWizard({
                     currentPhase === step.phase
                       ? "bg-primary text-white"
                       : currentStepIndex > index
-                        ? "bg-green-500 text-white"
+                        ? "bg-success-500 text-white"
                         : "bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-400"
                   }
                 `}
@@ -285,7 +285,7 @@ export function VmTemplateWizard({
                 <div
                   className={`
                   h-0.5 flex-1 mx-2
-                  ${currentStepIndex > index ? "bg-green-500" : "bg-gray-200 dark:bg-gray-700"}
+                  ${currentStepIndex > index ? "bg-success-500" : "bg-gray-200 dark:bg-gray-700"}
                 `}
                 />
               )}

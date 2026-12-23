@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Card, CardContent, CardHeader } from "@/components/ui/atoms/card";
-import { Badge } from "@/components/ui/atoms/badge";
 import { motion } from "framer-motion";
-import { Building2, Database, Cpu, HardDrive, Activity, Users, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { SummaryBand, type SummaryItem } from "@/components/ui/organisms/summary-band";
+import { formatNumber } from "@/lib/capacity";
 import { AlertsCard, Alert } from "@/components/ui/organisms/alerts-card";
 import { apiGet } from "@/lib/api";
 import { useTenantId } from "@/lib/use-tenant-id";
@@ -33,6 +33,17 @@ const placeholderAlerts: Alert[] = [
     dismissible: true,
   },
 ];
+
+/** A limit of zero means the tenant has no quota for that resource. */
+function quotaItem(label: string, quota: { used: number; limit: number }): SummaryItem {
+  if (quota.limit <= 0) return { label, value: formatNumber(quota.used) };
+  return {
+    label,
+    value: formatNumber(quota.used),
+    hint: `of ${formatNumber(quota.limit)}`,
+    usage: { used: quota.used, total: quota.limit },
+  };
+}
 
 export default function TenantDashboardPage() {
   const { tenantId } = useTenantId();
@@ -85,7 +96,6 @@ export default function TenantDashboardPage() {
   };
 
   const pct = (used: number, limit: number) => (limit > 0 ? Math.round((used / limit) * 100) : 0);
-  const quotaPct = pct(quota.vms.used, quota.vms.limit);
 
   if (loading) {
     return (
@@ -103,115 +113,19 @@ export default function TenantDashboardPage() {
         transition={{ duration: 0.5 }}
         className="mb-8"
       >
-        <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100">Tenant Dashboard</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-content">Tenant Dashboard</h1>
       </motion.div>
 
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.1 }}
-        className="grid gap-6 mb-8 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
-      >
-        <Card className="transition-colors hover:border-primary-500">
-          <CardContent className="p-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary-50 dark:bg-primary-900/30">
-                <Building2 className="h-6 w-6 text-primary-600 dark:text-primary-400" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500 dark:text-gray-400">Datacenters</p>
-                <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-                  {tenantOverview?.datacenterCount ?? 0}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="transition-colors hover:border-primary-500">
-          <CardContent className="p-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-success-50 dark:bg-success-900/30">
-                <Users className="h-6 w-6 text-success-600 dark:text-success-400" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500 dark:text-gray-400">Users</p>
-                <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-                  {tenantOverview?.userCount ?? 0}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="transition-colors hover:border-primary-500">
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary-50 dark:bg-primary-900/30">
-                  <Database className="h-6 w-6 text-primary-600 dark:text-primary-400" />
-                </div>
-                <div>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">VMs</p>
-                  <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-                    {quota.vms.used} {quota.vms.limit > 0 && `/ ${quota.vms.limit}`}
-                  </p>
-                </div>
-              </div>
-              {quota.vms.limit > 0 && (
-                <Badge
-                  variant={quotaPct >= 90 ? "warning" : quotaPct >= 100 ? "destructive" : "default"}
-                >
-                  {quotaPct}%
-                </Badge>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="transition-colors hover:border-primary-500">
-          <CardContent className="p-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary-50 dark:bg-primary-900/30">
-                <Cpu className="h-6 w-6 text-primary-600 dark:text-primary-400" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500 dark:text-gray-400">vCPUs</p>
-                <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-                  {quota.vcpus.used} {quota.vcpus.limit > 0 && `/ ${quota.vcpus.limit}`}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="transition-colors hover:border-primary-500">
-          <CardContent className="p-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-success-50 dark:bg-success-900/30">
-                <Activity className="h-6 w-6 text-success-600 dark:text-success-400" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500 dark:text-gray-400">Memory (GB)</p>
-                <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-                  {quota.memoryGb.used} {quota.memoryGb.limit > 0 && `/ ${quota.memoryGb.limit}`}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="transition-colors hover:border-primary-500">
-          <CardContent className="p-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-warning-50 dark:bg-warning-900/30">
-                <HardDrive className="h-6 w-6 text-warning-600 dark:text-warning-400" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500 dark:text-gray-400">Storage (GB)</p>
-                <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">
-                  {quota.storageGb.used} {quota.storageGb.limit > 0 && `/ ${quota.storageGb.limit}`}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </motion.div>
+      <SummaryBand
+        items={[
+          { label: "Datacenters", value: String(tenantOverview?.datacenterCount ?? 0) },
+          { label: "Users", value: String(tenantOverview?.userCount ?? 0) },
+          quotaItem("VMs", quota.vms),
+          quotaItem("vCPUs", quota.vcpus),
+          quotaItem("Memory (GB)", quota.memoryGb),
+          quotaItem("Storage (GB)", quota.storageGb),
+        ]}
+      />
 
       <motion.div
         initial={{ opacity: 0, y: 20 }}

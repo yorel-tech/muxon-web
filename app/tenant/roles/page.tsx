@@ -90,7 +90,7 @@ export default function TenantRolesPage() {
             </div>
           ) : (
             <Table
-              presentation="plain"
+              itemLabel="roles"
               columns={columns}
               data={roles}
               emptyMessage="No roles defined"

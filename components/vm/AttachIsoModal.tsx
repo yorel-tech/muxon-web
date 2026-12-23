@@ -148,7 +148,7 @@ export function AttachIsoModal({
     >
       <div className="space-y-4 max-h-[70vh] overflow-y-auto">
         {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 dark:bg-red-900/20 px-3 py-2 text-sm text-red-800 dark:text-red-200">
+          <div className="rounded-lg border border-error-200 bg-error-50 dark:bg-error-900/20 px-3 py-2 text-sm text-error-800 dark:text-error-400">
             {error}
           </div>
         )}

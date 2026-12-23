@@ -70,7 +70,7 @@ export const Modal = forwardRef<HTMLDivElement, ModalProps>(
               transition={{ duration: 0.2 }}
             >
               <motion.div
-                className="fixed inset-0 bg-black/50 backdrop-blur-sm z-0"
+                className="fixed inset-0 bg-[#0b0a14]/50 z-0"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -80,14 +80,14 @@ export const Modal = forwardRef<HTMLDivElement, ModalProps>(
               />
               <motion.div
                 ref={ref}
-                className={`relative z-10 bg-surface rounded-xl border border-panel ${sizeStyles[size]} w-full max-h-[90vh] overflow-hidden flex flex-col`}
-                initial={{ opacity: 0, y: 50, scale: 0.95 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 50, scale: 0.95 }}
+                className={`relative z-10 bg-surface rounded-xl border border-panel shadow-xl ${sizeStyles[size]} w-full max-h-[90vh] overflow-hidden flex flex-col`}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 8 }}
                 transition={{ duration: 0.2 }}
               >
-                <div className="flex items-center justify-between gap-3 border-b border-gray-200 dark:border-gray-700 px-6 py-4 min-w-0">
-                  <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100 truncate min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-3 border-b border-console-separator px-6 py-4 min-w-0">
+                  <h2 className="text-lg font-semibold text-content truncate min-w-0 flex-1">
                     {title}
                   </h2>
                   <div className="flex items-center gap-2 shrink-0">
@@ -96,7 +96,7 @@ export const Modal = forwardRef<HTMLDivElement, ModalProps>(
                       <button
                         type="button"
                         onClick={onClose}
-                        className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                        className="p-2 rounded-lg text-console-muted transition-colors hover:bg-sunken hover:text-content"
                         aria-label="Close modal"
                       >
                         <X className="h-5 w-5" />

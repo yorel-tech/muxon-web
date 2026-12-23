@@ -110,7 +110,7 @@ export default function TenantDatacentersPage() {
         <ContentPageHeader title="Datacenters" />
         <DataRegion>
           {tenantError && (
-            <div className="border-b border-amber-200 bg-amber-50 p-4 text-sm text-amber-700 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
+            <div className="border-b border-warning-200 bg-warning-50 p-4 text-sm text-warning-700 dark:border-warning-800 dark:bg-warning-900/20 dark:text-warning-400">
               {tenantError}. Select a tenant from the system tenant list to open the portal.
             </div>
           )}
@@ -124,7 +124,7 @@ export default function TenantDatacentersPage() {
             </div>
           ) : (
             <Table
-              presentation="plain"
+              itemLabel="datacenters"
               columns={columns}
               data={grants}
               emptyMessage="No datacenters available"

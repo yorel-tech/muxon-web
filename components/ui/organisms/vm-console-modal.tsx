@@ -105,9 +105,9 @@ export function VmConsoleModal({ isOpen, tenantId, vmId, vmName, onClose }: VmCo
             Resolving console session…
           </div>
         )}
-        {err && <p className="text-sm text-red-600 dark:text-red-400">{err}</p>}
+        {err && <p className="text-sm text-error-600 dark:text-error-400">{err}</p>}
         {!loading && session && !wsUrl && (
-          <p className="text-sm text-amber-700 dark:text-amber-400">
+          <p className="text-sm text-warning-700 dark:text-warning-400">
             API returned a session without a <code className="text-xs">url</code> field. Check the
             browser console for <code className="text-xs">[VmConsoleModal]</code> logs and
             core-services VM console logs.

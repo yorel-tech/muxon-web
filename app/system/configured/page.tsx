@@ -231,9 +231,9 @@ export default function ConfiguredSystemDashboardPage() {
       header: "Status",
       cell: (row: RecentActivity) => (
         <div className="flex items-center gap-2">
-          {row.status === "success" && <CheckCircle2 className="h-4 w-4 text-green-600" />}
-          {row.status === "error" && <AlertTriangle className="h-4 w-4 text-red-600" />}
-          {row.status === "warning" && <AlertTriangle className="h-4 w-4 text-orange-600" />}
+          {row.status === "success" && <CheckCircle2 className="h-4 w-4 text-success-600" />}
+          {row.status === "error" && <AlertTriangle className="h-4 w-4 text-error-600" />}
+          {row.status === "warning" && <AlertTriangle className="h-4 w-4 text-warning-600" />}
         </div>
       ),
       sortable: true,
@@ -243,11 +243,11 @@ export default function ConfiguredSystemDashboardPage() {
   const getStatusColor = (status: string) => {
     switch (status) {
       case "healthy":
-        return "text-green-600 bg-green-50";
+        return "text-success-600 bg-success-50";
       case "degraded":
-        return "text-orange-600 bg-orange-50";
+        return "text-warning-600 bg-warning-50";
       case "down":
-        return "text-red-600 bg-red-50";
+        return "text-error-600 bg-error-50";
       default:
         return "text-gray-600 bg-gray-50";
     }
@@ -265,7 +265,9 @@ export default function ConfiguredSystemDashboardPage() {
         >
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-3xl font-bold text-gray-900">System Dashboard</h1>
+              <h1 className="text-2xl font-semibold tracking-tight text-content">
+                System Dashboard
+              </h1>
               <p className="text-gray-600 mt-2">Overview of your cloud infrastructure</p>
             </div>
             <div className="flex items-center gap-2">
@@ -290,7 +292,7 @@ export default function ConfiguredSystemDashboardPage() {
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-blue-50">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-info-50">
                     <Server className="h-6 w-6 text-primary-600" />
                   </div>
                   <div>
@@ -298,7 +300,7 @@ export default function ConfiguredSystemDashboardPage() {
                     <p className="text-2xl font-bold text-gray-900">3</p>
                   </div>
                 </div>
-                <TrendingUp className="h-5 w-5 text-green-600" />
+                <TrendingUp className="h-5 w-5 text-success-600" />
               </div>
             </CardContent>
           </Card>
@@ -306,15 +308,15 @@ export default function ConfiguredSystemDashboardPage() {
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-purple-50">
-                    <Database className="h-6 w-6 text-purple-600" />
+                  <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-info-50">
+                    <Database className="h-6 w-6 text-info-600" />
                   </div>
                   <div>
                     <p className="text-sm text-gray-500">VMs</p>
                     <p className="text-2xl font-bold text-gray-900">43</p>
                   </div>
                 </div>
-                <TrendingUp className="h-5 w-5 text-green-600" />
+                <TrendingUp className="h-5 w-5 text-success-600" />
               </div>
             </CardContent>
           </Card>
@@ -322,15 +324,15 @@ export default function ConfiguredSystemDashboardPage() {
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-green-50">
-                    <Users className="h-6 w-6 text-green-600" />
+                  <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-success-50">
+                    <Users className="h-6 w-6 text-success-600" />
                   </div>
                   <div>
                     <p className="text-sm text-gray-500">System Users</p>
                     <p className="text-2xl font-bold text-gray-900">12</p>
                   </div>
                 </div>
-                <TrendingUp className="h-5 w-5 text-green-600" />
+                <TrendingUp className="h-5 w-5 text-success-600" />
               </div>
             </CardContent>
           </Card>
@@ -338,15 +340,15 @@ export default function ConfiguredSystemDashboardPage() {
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-orange-50">
-                    <Building2 className="h-6 w-6 text-orange-600" />
+                  <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-warning-50">
+                    <Building2 className="h-6 w-6 text-warning-600" />
                   </div>
                   <div>
                     <p className="text-sm text-gray-500">Tenants</p>
                     <p className="text-2xl font-bold text-gray-900">8</p>
                   </div>
                 </div>
-                <TrendingUp className="h-5 w-5 text-green-600" />
+                <TrendingUp className="h-5 w-5 text-success-600" />
               </div>
             </CardContent>
           </Card>
@@ -461,7 +463,7 @@ export default function ConfiguredSystemDashboardPage() {
               <CardContent>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <button className="flex items-center gap-3 p-4 rounded-lg border border-gray-200 hover:border-primary-300 hover:bg-gray-50 transition-colors text-left">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-info-50">
                       <Database className="h-5 w-5 text-primary-600" />
                     </div>
                     <div>
@@ -470,8 +472,8 @@ export default function ConfiguredSystemDashboardPage() {
                     </div>
                   </button>
                   <button className="flex items-center gap-3 p-4 rounded-lg border border-gray-200 hover:border-primary-300 hover:bg-gray-50 transition-colors text-left">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-purple-50">
-                      <Users className="h-5 w-5 text-purple-600" />
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-info-50">
+                      <Users className="h-5 w-5 text-info-600" />
                     </div>
                     <div>
                       <p className="font-medium text-gray-900">Add User</p>
@@ -479,8 +481,8 @@ export default function ConfiguredSystemDashboardPage() {
                     </div>
                   </button>
                   <button className="flex items-center gap-3 p-4 rounded-lg border border-gray-200 hover:border-primary-300 hover:bg-gray-50 transition-colors text-left">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-green-50">
-                      <Building2 className="h-5 w-5 text-green-600" />
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-success-50">
+                      <Building2 className="h-5 w-5 text-success-600" />
                     </div>
                     <div>
                       <p className="font-medium text-gray-900">Create Tenant</p>
@@ -488,8 +490,8 @@ export default function ConfiguredSystemDashboardPage() {
                     </div>
                   </button>
                   <button className="flex items-center gap-3 p-4 rounded-lg border border-gray-200 hover:border-primary-300 hover:bg-gray-50 transition-colors text-left">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-orange-50">
-                      <KeyRound className="h-5 w-5 text-orange-600" />
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-warning-50">
+                      <KeyRound className="h-5 w-5 text-warning-600" />
                     </div>
                     <div>
                       <p className="font-medium text-gray-900">Configure IDP</p>
@@ -497,8 +499,8 @@ export default function ConfiguredSystemDashboardPage() {
                     </div>
                   </button>
                   <button className="flex items-center gap-3 p-4 rounded-lg border border-gray-200 hover:border-primary-300 hover:bg-gray-50 transition-colors text-left">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-pink-50">
-                      <Server className="h-5 w-5 text-pink-600" />
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-info-50">
+                      <Server className="h-5 w-5 text-info-600" />
                     </div>
                     <div>
                       <p className="font-medium text-gray-900">View Logs</p>

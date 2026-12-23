@@ -92,7 +92,7 @@ export default function StorageClassesPage() {
                 <button
                   type="button"
                   onClick={handleCreatePrimary}
-                  className="flex items-center gap-2 rounded-lg bg-primary-600 px-4 py-2 font-medium text-white transition-colors hover:bg-primary-700"
+                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-accent px-3.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
                 >
                   <Plus className="h-4 w-4" />
                   <span>{primaryLabel}</span>

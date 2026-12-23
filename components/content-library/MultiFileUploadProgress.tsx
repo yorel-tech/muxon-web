@@ -33,7 +33,7 @@ export function MultiFileUploadProgress({
           <span className="text-gray-600 dark:text-gray-400">
             {completedCount} of {files.length} files complete
             {errorCount > 0 && (
-              <span className="ml-2 text-red-600 dark:text-red-400">
+              <span className="ml-2 text-error-600 dark:text-error-400">
                 ({errorCount} {errorCount === 1 ? "error" : "errors"})
               </span>
             )}
@@ -88,7 +88,7 @@ export function MultiFileUploadProgress({
                     </span>
                   )}
                   {fileData.status === "hashing" && (
-                    <span className="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-400">
+                    <span className="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-info-100 dark:bg-info-900 text-info-600 dark:text-info-400">
                       Hashing
                     </span>
                   )}
@@ -98,12 +98,12 @@ export function MultiFileUploadProgress({
                     </span>
                   )}
                   {fileData.status === "complete" && (
-                    <span className="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-green-100 dark:bg-green-900 text-green-600 dark:text-green-400">
+                    <span className="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-success-100 dark:bg-success-900 text-success-600 dark:text-success-400">
                       Complete
                     </span>
                   )}
                   {fileData.status === "error" && (
-                    <span className="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-red-100 dark:bg-red-900 text-red-600 dark:text-red-400">
+                    <span className="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-error-100 dark:bg-error-900 text-error-600 dark:text-error-400">
                       Error
                     </span>
                   )}
@@ -128,7 +128,7 @@ export function MultiFileUploadProgress({
 
               {/* Error message */}
               {fileData.status === "error" && fileData.error && (
-                <p className="text-xs text-red-600 dark:text-red-400 mt-2">{fileData.error}</p>
+                <p className="text-xs text-error-600 dark:text-error-400 mt-2">{fileData.error}</p>
               )}
             </div>
           );
