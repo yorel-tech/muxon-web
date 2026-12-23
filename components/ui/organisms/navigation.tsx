@@ -5,6 +5,7 @@ import {
   Cloud,
   HardDrive,
   LayoutDashboard,
+  ListChecks,
   Monitor,
   Server,
   Settings,
@@ -25,7 +26,7 @@ export interface NavItem {
 
 export interface NavGroup {
   id: string;
-  /** Omitted for the leading item, which needs no heading. */
+  /** Omitted for the leading group, which needs no heading. */
   label?: string;
   items: NavItem[];
 }
@@ -35,6 +36,7 @@ const SYSTEM_NAV: NavGroup[] = [
     id: "overview",
     items: [
       { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, href: "/system/dashboard" },
+      { id: "tasks", label: "Tasks", icon: ListChecks, href: "/system/tasks" },
     ],
   },
   {
@@ -75,6 +77,7 @@ const TENANT_NAV: NavGroup[] = [
     id: "overview",
     items: [
       { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, href: "/tenant/dashboard" },
+      { id: "tasks", label: "Tasks", icon: ListChecks, href: "/tenant/tasks" },
     ],
   },
   {

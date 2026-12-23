@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader } from "@/components/ui/atoms/card";
-import { Table, Column } from "@/components/ui/organisms/table";
-import { Badge } from "@/components/ui/atoms/badge";
+import { TaskTable } from "@/components/tasks/task-table";
 import { motion } from "framer-motion";
 import { Loader2, RefreshCw } from "lucide-react";
 import { AlertsCard, Alert } from "@/components/ui/organisms/alerts-card";
@@ -15,6 +15,7 @@ import { formatDetailDate } from "@/components/entity-detail/DetailRow";
 import { apiGet } from "@/lib/api";
 import { isProviderUnreachable } from "@/lib/provider-status";
 import { providerTypeLabel } from "@/lib/provider-type";
+import type { Job, JobList } from "@/lib/jobs";
 import type { Provider } from "@/types/provider";
 
 interface SystemOverviewResponse {
@@ -24,36 +25,7 @@ interface SystemOverviewResponse {
   vmCount?: number;
 }
 
-type JobStatus = "PENDING" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED";
-
-/** Background job as returned by `/api/v1/jobs`, newest first. */
-interface Job extends Record<string, any> {
-  id: string;
-  status: JobStatus;
-  entityType: string;
-  entityId: string;
-  taskCount: number;
-  tasksDone: number;
-  createdAt: string;
-  errorMessage?: string;
-}
-
 const RECENT_JOB_COUNT = 10;
-
-const JOB_STATUS_VARIANT: Record<JobStatus, "success" | "error" | "info" | "default"> = {
-  PENDING: "default",
-  RUNNING: "info",
-  COMPLETED: "success",
-  FAILED: "error",
-  CANCELLED: "default",
-};
-
-/** "CONTENT_LIBRARY" becomes "Content library"; short codes such as "VM" stay as they are. */
-function entityTypeLabel(type: string): string {
-  if (type.length <= 3) return type;
-  const words = type.replace(/_/g, " ").toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : "Unknown error";
@@ -105,7 +77,7 @@ export default function SystemDashboardPage() {
   const loadJobs = useCallback(async () => {
     setJobsError(null);
     try {
-      const data = await apiGet<{ jobs?: Job[] }>(`/api/v1/jobs?size=${RECENT_JOB_COUNT}`);
+      const data = await apiGet<JobList>(`/api/v1/jobs?size=${RECENT_JOB_COUNT}`);
       setJobs(data?.jobs ?? []);
     } catch (e) {
       setJobs(null);
@@ -144,53 +116,6 @@ export default function SystemDashboardPage() {
   const handleAlertAction = (alertId: string) => {
     alerts.find((a) => a.id === alertId)?.action?.onClick();
   };
-
-  const activityColumns: Column<Job>[] = [
-    {
-      key: "entityType",
-      header: "Resource",
-      cell: (row: Job) => (
-        <div>
-          <p className="text-content">{entityTypeLabel(row.entityType)}</p>
-          <p className="font-mono text-xs text-console-muted">{row.entityId}</p>
-        </div>
-      ),
-      sortable: true,
-    },
-    {
-      key: "status",
-      header: "Status",
-      cell: (row: Job) => (
-        <div className="max-w-md">
-          <Badge variant={JOB_STATUS_VARIANT[row.status] ?? "default"}>
-            {row.status.charAt(0) + row.status.slice(1).toLowerCase()}
-          </Badge>
-          {row.errorMessage && (
-            <p className="mt-1 break-words text-xs text-error-600">{row.errorMessage}</p>
-          )}
-        </div>
-      ),
-      sortable: true,
-    },
-    {
-      key: "tasksDone",
-      header: "Steps",
-      cell: (row: Job) => (
-        <span className="tabular-nums text-console-muted">
-          {row.taskCount > 0 ? `${row.tasksDone} of ${row.taskCount}` : "—"}
-        </span>
-      ),
-      sortable: false,
-    },
-    {
-      key: "createdAt",
-      header: "Started",
-      cell: (row: Job) => (
-        <span className="text-sm text-console-muted">{formatDetailDate(row.createdAt)}</span>
-      ),
-      sortable: true,
-    },
-  ];
 
   const overviewValue = (count: number | undefined) =>
     overviewLoading ? "…" : String(formatCount(count));
@@ -284,11 +209,19 @@ export default function SystemDashboardPage() {
       >
         <Card>
           <CardHeader>
-            <h2 className="text-base font-semibold text-content">Recent Activity</h2>
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold text-content">Recent Activity</h2>
+              <Link
+                href="/system/tasks"
+                className="text-sm font-medium text-accent-ink hover:underline"
+              >
+                View all tasks
+              </Link>
+            </div>
           </CardHeader>
           <CardContent className="p-0">
             {jobs ? (
-              <Table columns={activityColumns} data={jobs} emptyMessage="No recent activity" />
+              <TaskTable jobs={jobs} emptyMessage="No recent activity" />
             ) : jobsError ? (
               <LoadError what="recent activity" message={jobsError} onRetry={loadJobs} />
             ) : (
