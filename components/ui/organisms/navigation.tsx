@@ -5,8 +5,11 @@ import {
   Cloud,
   HardDrive,
   LayoutDashboard,
+  Layers,
   ListChecks,
+  MapPin,
   Monitor,
+  Network,
   Server,
   Settings,
   Shield,
@@ -46,6 +49,7 @@ const SYSTEM_NAV: NavGroup[] = [
       { id: "providers", label: "Providers", icon: Cloud, href: "/system/providers" },
       { id: "datacenters", label: "Datacenters", icon: Server, href: "/system/datacenters" },
       { id: "storage", label: "Storage", icon: HardDrive, href: "/system/storage-classes" },
+      { id: "networking", label: "Networking", icon: Network, href: "/system/networking" },
       {
         id: "content-libraries",
         label: "Content Libraries",
@@ -86,12 +90,21 @@ const TENANT_NAV: NavGroup[] = [
     items: [
       { id: "datacenters", label: "Datacenters", icon: Server, href: "/tenant/datacenters" },
       { id: "vms", label: "VMs", icon: Monitor, href: "/tenant/vms" },
+      { id: "stacks", label: "Stacks", icon: Layers, href: "/tenant/stacks" },
       {
         id: "content-libraries",
         label: "Content Libraries",
         icon: BookTemplate,
         href: "/tenant/content-libraries",
       },
+    ],
+  },
+  {
+    id: "networking",
+    label: "Networking",
+    items: [
+      { id: "vpcs", label: "VPCs", icon: Network, href: "/tenant/vpcs" },
+      { id: "floating-ips", label: "Floating IPs", icon: MapPin, href: "/tenant/floating-ips" },
     ],
   },
   {

@@ -1,0 +1,306 @@
+// A stand-in for Core that keeps networks, stacks and VMs in memory. It answers with the shapes and
+// refusals of the real API that the console depends on, and nothing more.
+// POST /test/reset empties it, and GET /test/requests lists the changes that were asked for.
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+
+const ALLOWED = {
+  network: ["view", "create", "update", "delete", "editContents", "manageSubnetAccess"],
+  stack: ["view", "create", "update", "delete"],
+  vm: ["view", "create"],
+};
+
+let db;
+let requests;
+let readOnly;
+
+function reset(options = {}) {
+  const datacenter = { id: "dc-1", name: "Frankfurt" };
+  db = {
+    datacenters: [datacenter],
+    grants: [{ id: "grant-1", datacenterId: "dc-1", datacenter, access: true }],
+    vpcs: [],
+    subnets: [],
+    access: [],
+    routeTables: [],
+    routes: [],
+    groups: [],
+    rules: [],
+    internetGateways: [],
+    natGateways: [],
+    balancers: [],
+    listeners: [],
+    targets: [],
+    floatingIps: [],
+    stacks: [],
+    vms: [],
+    fabricNetworks: [],
+    pools: [],
+    edgeNodes: [],
+  };
+  requests = [];
+  readOnly = options.readOnly ?? false;
+}
+reset();
+
+class Refusal extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const add = (list, values) => {
+  const item = { id: randomUUID(), createdAt: new Date().toISOString(), ...values };
+  list.push(item);
+  return item;
+};
+const find = (list, id) => {
+  const item = list.find((candidate) => candidate.id === id);
+  if (!item) throw new Refusal(404, "Not found");
+  return item;
+};
+const remove = (list, id) => {
+  list.splice(list.indexOf(find(list, id)), 1);
+};
+const paged = (items) => (_, __, query) => {
+  const [page, perPage] = [Number(query.get("page") ?? 1), Number(query.get("perPage") ?? 20)];
+  const all = typeof items === "function" ? items(_) : items;
+  return {
+    total: all.length,
+    page,
+    perPage,
+    items: all.slice((page - 1) * perPage).slice(0, perPage),
+  };
+};
+/** Reaches ACTIVE by the second time it is read, as when the hypervisor needs a moment. */
+const settle = (items) =>
+  items.map((item) => {
+    const seen = { ...item };
+    if (item.status === "PENDING") item.status = "ACTIVE";
+    return seen;
+  });
+const takeIp = (id) => {
+  if (!id) return;
+  const ip = find(db.floatingIps, id);
+  const inUse = [...db.natGateways, ...db.balancers].some((item) => item.floatingIpId === id);
+  if (ip.status !== "AVAILABLE" || inUse) throw new Refusal(409, "Floating IP is already in use");
+};
+
+const T = "/api/v1/tenants/:tenant";
+const V = `${T}/vpcs/:vpc`;
+const D = `${T}/datacenters/:dc`;
+const S = "/api/v1/datacenters/:dc";
+const inVpc = (list) => (p) => list().filter((item) => item.vpcId === p.vpc);
+
+const routes = {
+  "GET /api/v1/me/capabilities": () =>
+    Object.fromEntries(
+      Object.entries(ALLOWED).map(([bucket, flags]) => [
+        bucket,
+        Object.fromEntries(flags.map((flag) => [flag, !readOnly || flag === "view"])),
+      ])
+    ),
+  "GET /api/v1/datacenters": (p, b, q) => paged(db.datacenters)(p, b, q),
+  [`GET ${T}/datacenters`]: (p, b, q) => paged(db.grants)(p, b, q),
+
+  [`GET ${T}/vpcs`]: (p, b, q) => paged(db.vpcs)(p, b, q),
+  [`POST ${T}/vpcs`]: (p, body) => {
+    if (db.vpcs.some((vpc) => vpc.name === body.name)) {
+      throw new Refusal(409, `VPC with name '${body.name}' already exists`);
+    }
+    const vpc = add(db.vpcs, { ...body, status: "ACTIVE" });
+    const table = add(db.routeTables, { vpcId: vpc.id, name: "main", isMain: true });
+    add(db.routes, { routeTableId: table.id, destinationCidr: vpc.cidr, targetType: "LOCAL" });
+    return vpc;
+  },
+  [`GET ${V}`]: (p) => find(db.vpcs, p.vpc),
+  [`PUT ${V}`]: (p, body) => Object.assign(find(db.vpcs, p.vpc), body),
+  [`DELETE ${V}`]: (p) => {
+    if (db.subnets.some((subnet) => subnet.vpcId === p.vpc)) {
+      throw new Refusal(409, "VPC still has subnets");
+    }
+    remove(db.vpcs, p.vpc);
+  },
+
+  [`GET ${V}/subnets`]: (p, b, q) => paged(settle(inVpc(() => db.subnets)(p)))(p, b, q),
+  [`POST ${V}/subnets`]: (p, body) => {
+    const subnet = add(db.subnets, { ...body, vpcId: p.vpc, status: "PENDING" });
+    add(db.access, {
+      subnetId: subnet.id,
+      principalType: "ROLE",
+      principalId: p.tenant,
+      permissions: ["ATTACH", "VIEW"],
+    });
+    return subnet;
+  },
+  [`DELETE ${V}/subnets/:id`]: (p) => remove(db.subnets, p.id),
+  [`GET ${V}/subnets/:id/access`]: (p) => db.access.filter((entry) => entry.subnetId === p.id),
+  [`POST ${V}/subnets/:id/access`]: (p, body) => add(db.access, { ...body, subnetId: p.id }),
+  [`DELETE ${V}/subnets/:subnet/access/:id`]: (p) => remove(db.access, p.id),
+
+  [`GET ${V}/route-tables`]: inVpc(() => db.routeTables),
+  [`GET ${V}/route-tables/:id/entries`]: (p) =>
+    db.routes.filter((route) => route.routeTableId === p.id),
+  [`POST ${V}/route-tables/:id/entries`]: (p, body) =>
+    add(db.routes, { ...body, routeTableId: p.id }),
+  [`DELETE ${V}/route-tables/:table/entries/:id`]: (p) => remove(db.routes, p.id),
+
+  [`GET ${V}/security-groups`]: inVpc(() => db.groups),
+  [`POST ${V}/security-groups`]: (p, body) => {
+    const group = add(db.groups, { ...body, vpcId: p.vpc });
+    add(db.rules, {
+      securityGroupId: group.id,
+      direction: "EGRESS",
+      protocol: "ALL",
+      cidr: "0.0.0.0/0",
+    });
+    return group;
+  },
+  [`DELETE ${V}/security-groups/:id`]: (p) => remove(db.groups, p.id),
+  [`GET ${V}/security-groups/:id/rules`]: (p) =>
+    db.rules.filter((rule) => rule.securityGroupId === p.id),
+  [`POST ${V}/security-groups/:id/rules`]: (p, body) => {
+    if (body.cidr && body.sourceSecurityGroupId) {
+      throw new Refusal(400, "Give a cidr or a source security group, not both");
+    }
+    return add(db.rules, { ...body, securityGroupId: p.id });
+  },
+  [`DELETE ${V}/security-groups/:group/rules/:id`]: (p) => remove(db.rules, p.id),
+
+  [`GET ${V}/internet-gateway`]: (p) => {
+    const [gateway] = settle(inVpc(() => db.internetGateways)(p));
+    if (!gateway) throw new Refusal(404, "No internet gateway");
+    return gateway;
+  },
+  [`POST ${V}/internet-gateway`]: (p, body) => {
+    if (!db.edgeNodes.some((node) => node.status === "ACTIVE")) {
+      throw new Refusal(409, "No active edge node in this datacenter");
+    }
+    return add(db.internetGateways, { ...body, vpcId: p.vpc, status: "PENDING" });
+  },
+  [`DELETE ${V}/internet-gateway`]: (p) =>
+    remove(db.internetGateways, inVpc(() => db.internetGateways)(p)[0]?.id),
+  [`GET ${V}/nat-gateways`]: (p) => settle(inVpc(() => db.natGateways)(p)),
+  [`POST ${V}/nat-gateways`]: (p, body) => {
+    takeIp(body.floatingIpId);
+    return add(db.natGateways, { ...body, vpcId: p.vpc, status: "PENDING" });
+  },
+  [`DELETE ${V}/nat-gateways/:id`]: (p) => remove(db.natGateways, p.id),
+
+  [`GET ${V}/load-balancers`]: (p) => settle(inVpc(() => db.balancers)(p)),
+  [`POST ${V}/load-balancers`]: (p, body) => {
+    takeIp(body.floatingIpId);
+    return add(db.balancers, { ...body, vpcId: p.vpc, status: "PENDING" });
+  },
+  [`DELETE ${V}/load-balancers/:id`]: (p) => remove(db.balancers, p.id),
+  [`GET ${V}/load-balancers/:id/listeners`]: (p) =>
+    db.listeners.filter((listener) => listener.balancerId === p.id),
+  [`POST ${V}/load-balancers/:id/listeners`]: (p, body) =>
+    add(db.listeners, { ...body, balancerId: p.id }),
+  [`DELETE ${V}/load-balancers/:lb/listeners/:id`]: (p) => remove(db.listeners, p.id),
+  [`GET ${V}/load-balancers/:id/targets`]: (p) =>
+    db.targets.filter((target) => target.balancerId === p.id),
+  [`POST ${V}/load-balancers/:id/targets`]: (p, body) =>
+    add(db.targets, { ...body, balancerId: p.id, status: "UNHEALTHY" }),
+  [`DELETE ${V}/load-balancers/:lb/targets/:id`]: (p) => remove(db.targets, p.id),
+
+  [`GET ${D}/floating-ips`]: (p) => db.floatingIps.filter((ip) => ip.datacenterId === p.dc),
+  [`POST ${D}/floating-ips`]: (p) =>
+    add(db.floatingIps, {
+      datacenterId: p.dc,
+      ipAddress: `203.0.113.${10 + db.floatingIps.length}`,
+      status: "AVAILABLE",
+    }),
+  [`POST ${D}/floating-ips/:id/associate`]: (p, body) =>
+    Object.assign(find(db.floatingIps, p.id), {
+      status: "ASSOCIATED",
+      associatedVmId: body.vmId,
+      associatedPrivateIp: body.privateIp,
+    }),
+  [`POST ${D}/floating-ips/:id/disassociate`]: (p) =>
+    Object.assign(find(db.floatingIps, p.id), {
+      status: "AVAILABLE",
+      associatedVmId: null,
+      associatedPrivateIp: null,
+    }),
+  [`DELETE ${D}/floating-ips/:id`]: (p) => {
+    takeIp(p.id);
+    remove(db.floatingIps, p.id);
+  },
+
+  [`GET ${D}/stacks`]: (p, b, q) =>
+    paged(db.stacks.filter((stack) => stack.datacenterId === p.dc))(p, b, q),
+  [`POST ${D}/stacks`]: (p, body) =>
+    add(db.stacks, { ...body, datacenterId: p.dc, status: "ACTIVE" }),
+  [`GET ${D}/stacks/:id`]: (p) => find(db.stacks, p.id),
+  [`PUT ${D}/stacks/:id`]: (p, body) => Object.assign(find(db.stacks, p.id), body),
+  [`DELETE ${D}/stacks/:id`]: (p) => {
+    if (db.vms.some((vm) => vm.stackId === p.id)) throw new Refusal(409, "Stack has active VMs");
+    remove(db.stacks, p.id);
+  },
+  [`GET ${D}/stacks/:id/vms`]: (p, b, q) =>
+    paged(db.vms.filter((vm) => vm.stackId === p.id))(p, b, q),
+
+  [`GET ${T}/vms`]: (p, b, q) => paged(db.vms)(p, b, q),
+  [`POST ${T}/vms`]: (p, body) => {
+    const vm = add(db.vms, { ...body, status: "ACTIVE", datacenter_name: "Frankfurt" });
+    return { ...vm, job: { id: randomUUID() } };
+  },
+  [`GET ${D}/storage-classes`]: () => ["standard"],
+
+  [`GET ${S}/fabric-networks`]: () => db.fabricNetworks,
+  [`POST ${S}/fabric-networks`]: (p, body) => add(db.fabricNetworks, { ...body, status: "ACTIVE" }),
+  [`DELETE ${S}/fabric-networks/:id`]: (p) => remove(db.fabricNetworks, p.id),
+  [`GET ${S}/public-ip-pools`]: () => db.pools,
+  [`POST ${S}/public-ip-pools`]: (p, body) =>
+    add(db.pools, { ...body, totalIps: 254, allocatedIps: 0, status: "ACTIVE" }),
+  [`DELETE ${S}/public-ip-pools/:id`]: (p) => remove(db.pools, p.id),
+  [`GET ${S}/network-edge-nodes`]: () => db.edgeNodes,
+  [`POST ${S}/network-edge-nodes`]: (p, body) => add(db.edgeNodes, { ...body, status: "ACTIVE" }),
+  [`PUT ${S}/network-edge-nodes/:id`]: (p, body) => Object.assign(find(db.edgeNodes, p.id), body),
+  [`DELETE ${S}/network-edge-nodes/:id`]: (p) => {
+    find(db.edgeNodes, p.id).status = "INACTIVE";
+  },
+};
+
+const table = Object.entries(routes).map(([key, handler]) => {
+  const [method, path] = key.split(" ");
+  return { method, pattern: new RegExp(`^${path.replace(/:(\w+)/g, "(?<$1>[^/]+)")}$`), handler };
+});
+
+async function bodyOf(request) {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  const text = Buffer.concat(chunks).toString();
+  return text ? JSON.parse(text) : undefined;
+}
+
+createServer(async (request, response) => {
+  const url = new URL(request.url, "http://localhost");
+  const send = (status, body) => {
+    response.writeHead(status, { "content-type": "application/json" });
+    response.end(body === undefined ? undefined : JSON.stringify(body));
+  };
+  try {
+    const body = await bodyOf(request);
+    if (url.pathname === "/test/reset") {
+      reset(body);
+      return send(200, {});
+    }
+    if (url.pathname === "/test/requests") return send(200, requests);
+    if (request.method !== "GET") {
+      requests.push({ method: request.method, path: url.pathname, body });
+    }
+    for (const { method, pattern, handler } of table) {
+      const match = method === request.method && pattern.exec(url.pathname);
+      if (!match) continue;
+      const result = handler(match.groups ?? {}, body, url.searchParams);
+      return send(result === undefined ? 204 : request.method === "POST" ? 201 : 200, result);
+    }
+    // Parts of the console that these tests are not about, such as task lists.
+    return send(404, { code: "NOT_FOUND", message: "Not part of the stand-in" });
+  } catch (error) {
+    send(error.status ?? 500, { code: "REFUSED", message: error.message });
+  }
+}).listen(Number(process.argv[2]));

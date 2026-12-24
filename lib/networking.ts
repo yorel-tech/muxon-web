@@ -1,0 +1,245 @@
+import type {
+  EdgeNode,
+  EdgeNodeInput,
+  FabricNetworkCreate,
+  InternetGateway,
+  NatGateway,
+  Route,
+  SecurityGroup,
+  SecurityGroupRule,
+  SecurityGroupRuleCreate,
+} from "@/types/networking";
+import { parseCidr, parseIpv4 } from "@/lib/cidr";
+
+/** The API's own words, without the HTTP status and code that `ApiError` puts before them. */
+export function describeError(error: unknown): string {
+  const message = error instanceof Error ? error.message : "";
+  const text = message
+    .replace(/^API request failed: \d{3}[^-]*(- )?/, "")
+    .replace(/^[A-Z][A-Z_]+: /, "");
+  return text || message || "Something went wrong. Try again.";
+}
+
+/** Whole port or port range, such as "443" or "8000-8100". An empty text means every port. */
+export function parsePorts(
+  text: string
+): { portRangeMin: number | null; portRangeMax: number | null } | null {
+  if (!text.trim()) return { portRangeMin: null, portRangeMax: null };
+  const match = /^(\d{1,5})(?:\s*-\s*(\d{1,5}))?$/.exec(text.trim());
+  if (!match) return null;
+  const min = Number(match[1]);
+  const max = Number(match[2] ?? match[1]);
+  return min >= 1 && max <= 65535 && min <= max ? { portRangeMin: min, portRangeMax: max } : null;
+}
+
+export function parsePort(text: string): number | null {
+  const port = /^\d{1,5}$/.test(text.trim()) ? Number(text) : 0;
+  return port >= 1 && port <= 65535 ? port : null;
+}
+
+export function describePorts(
+  rule: Pick<SecurityGroupRule, "protocol" | "portRangeMin" | "portRangeMax">
+): string {
+  if (rule.protocol === "ICMP" || rule.protocol === "ALL") return "—";
+  if (rule.portRangeMin == null) return "All";
+  return rule.portRangeMax == null || rule.portRangeMax === rule.portRangeMin
+    ? String(rule.portRangeMin)
+    : `${rule.portRangeMin}–${rule.portRangeMax}`;
+}
+
+/** The other end of the traffic a rule allows. */
+export function describePeer(rule: SecurityGroupRule, groups: SecurityGroup[]): string {
+  if (rule.sourceSecurityGroupId) {
+    const group = groups.find((candidate) => candidate.id === rule.sourceSecurityGroupId);
+    return `Group ${group?.name ?? rule.sourceSecurityGroupId}`;
+  }
+  return !rule.cidr || rule.cidr === "0.0.0.0/0" ? "Anywhere" : rule.cidr;
+}
+
+/** What the user typed in the form for a new rule. */
+export interface RuleForm {
+  direction: SecurityGroupRule["direction"];
+  protocol: SecurityGroupRule["protocol"];
+  ports: string;
+  peer: "cidr" | "group";
+  cidr: string;
+  groupId: string;
+}
+
+/** The rule to create, or a text that says what is wrong. */
+export function ruleFromForm(form: RuleForm): SecurityGroupRuleCreate | string {
+  const hasPorts = form.protocol === "TCP" || form.protocol === "UDP";
+  const ports = parsePorts(hasPorts ? form.ports : "");
+  if (!ports) return "Enter a port such as 443, or a range such as 8000-8100.";
+  if (form.peer === "group") {
+    if (!form.groupId) return "Select a security group.";
+    return {
+      direction: form.direction,
+      protocol: form.protocol,
+      ...ports,
+      sourceSecurityGroupId: form.groupId,
+    };
+  }
+  if (!parseCidr(form.cidr)) return "Enter an IPv4 range such as 10.0.0.0/8, or 0.0.0.0/0 for all.";
+  return {
+    direction: form.direction,
+    protocol: form.protocol,
+    ...ports,
+    cidr: form.cidr.trim(),
+  };
+}
+
+/** Where a route sends its traffic. */
+export function describeRouteTarget(
+  route: Route,
+  known: {
+    internetGateway: InternetGateway | null;
+    natGateways: NatGateway[];
+    vms: { id: string; name: string }[];
+  }
+): string {
+  const name = <T extends { id: string; name: string }>(items: T[]) =>
+    items.find((item) => item.id === route.targetId)?.name ?? "deleted";
+  switch (route.targetType) {
+    case "LOCAL":
+      return "Inside the VPC";
+    case "INTERNET_GATEWAY":
+      return `Internet gateway: ${name(known.internetGateway ? [known.internetGateway] : [])}`;
+    case "NAT_GATEWAY":
+      return `NAT gateway: ${name(known.natGateways)}`;
+    case "INSTANCE":
+      return `VM: ${name(known.vms)}`;
+    default:
+      return "VPC peering";
+  }
+}
+
+/** What the user typed in the form for a provider network. */
+export interface FabricForm {
+  name: string;
+  role: FabricNetworkCreate["role"];
+  mode: "SDN" | "BRIDGE_VLAN" | "EXISTING";
+  zoneId: string;
+  zoneType: "vlan" | "vxlan" | "simple";
+  bridge: string;
+  vlanStart: string;
+  vlanEnd: string;
+  mtu: string;
+}
+
+/** The provider network to create, or a text that says what is wrong. */
+export function fabricNetworkFromForm(form: FabricForm): FabricNetworkCreate | string {
+  const name = form.name.trim();
+  const bridge = form.bridge.trim();
+  if (!name) return "Enter a name.";
+  if (!bridge) return "Enter the bridge or network on the hypervisor.";
+  if (form.mode === "EXISTING") {
+    return { name, role: form.role, type: "BRIDGE", externalId: bridge };
+  }
+  const mtu = form.mtu.trim() ? Number(form.mtu) : undefined;
+  if (mtu !== undefined && !(Number.isInteger(mtu) && mtu >= 576 && mtu <= 9000)) {
+    return "The MTU must be a number from 576 to 9000.";
+  }
+  const common = { schemaVersion: 1, realizationMode: form.mode, ...(mtu ? { mtu } : {}) };
+  if (form.mode === "SDN") {
+    const zoneId = form.zoneId.trim();
+    if (!zoneId) return "Enter the ID of the Proxmox SDN zone.";
+    return {
+      name,
+      role: form.role,
+      type: form.zoneType === "vxlan" ? "VXLAN" : "VLAN",
+      externalId: zoneId,
+      config: { ...common, zoneId, zoneType: form.zoneType, underlayBridge: bridge },
+    };
+  }
+  const [start, end] = [Number(form.vlanStart), Number(form.vlanEnd)];
+  if (
+    !Number.isInteger(start) ||
+    !Number.isInteger(end) ||
+    start < 2 ||
+    end > 4094 ||
+    start > end
+  ) {
+    return "The VLAN range must be inside 2 to 4094.";
+  }
+  return {
+    name,
+    role: form.role,
+    type: "VLAN",
+    externalId: bridge,
+    config: { ...common, bridge, vlanPool: { start, end } },
+  };
+}
+
+/** What the user typed in the form for an edge node. */
+export interface EdgeForm {
+  name: string;
+  host: string;
+  providerNode: string;
+  providerVmId: string;
+  agentIdentity: string;
+  managementEndpoint: string;
+  publicBridge: string;
+  attachmentMode: string;
+  maxNics: string;
+  maxSubnets: string;
+  /** How the public addresses reach the node: in its own network, or routed to it. */
+  advertisementMode: "ON_LINK" | "STATIC_ROUTE";
+  /** The router in front, which a routed setup needs. */
+  upstreamNextHop: string;
+}
+
+export function edgeFormOf(node?: EdgeNode): EdgeForm {
+  const text = (key: string, fallback = "") => String(node?.capabilities?.[key] ?? fallback);
+  return {
+    name: node?.name ?? "",
+    host: node?.host ?? "",
+    providerNode: text("providerNode"),
+    providerVmId: text("providerVmId"),
+    agentIdentity: text("agentIdentity"),
+    managementEndpoint: text("managementEndpoint"),
+    publicBridge: text("publicBridge"),
+    attachmentMode: text("attachmentMode", "SDN_VNET"),
+    maxNics: text("maxNics", "16"),
+    maxSubnets: text("maxSubnets", "14"),
+    advertisementMode:
+      node?.capabilities?.advertisementMode === "STATIC_ROUTE" ? "STATIC_ROUTE" : "ON_LINK",
+    upstreamNextHop: text("upstreamNextHop"),
+  };
+}
+
+/** The edge node to save, or a text that says what is wrong. Settings the form does not show stay. */
+export function edgeNodeFromForm(form: EdgeForm, node?: EdgeNode): EdgeNodeInput | string {
+  const { maxNics, maxSubnets, upstreamNextHop, ...texts } = Object.fromEntries(
+    Object.entries(form).map(([key, value]) => [key, value.trim()])
+  ) as unknown as EdgeForm;
+  if (Object.values(texts).some((value) => !value))
+    return "Fill in all fields that are not optional.";
+  if (!/^[^\s:/]+:\d{1,5}$/.test(texts.managementEndpoint)) {
+    return "The agent address must be a host and port, such as 10.0.0.20:7443.";
+  }
+  const [nics, subnets] = [Number(maxNics), Number(maxSubnets)];
+  if (!(Number.isInteger(nics) && nics > 0 && Number.isInteger(subnets) && subnets > 0)) {
+    return "The limits must be whole numbers above 0.";
+  }
+  if (!upstreamNextHop && texts.advertisementMode === "STATIC_ROUTE") {
+    return "Routed public addresses need the address of the upstream router.";
+  }
+  if (upstreamNextHop && parseIpv4(upstreamNextHop) === null) {
+    return "The upstream router must be an IPv4 address.";
+  }
+  const { name, host, ...capabilities } = texts;
+  return {
+    name,
+    host,
+    type: node?.type ?? "STANDARD",
+    capabilities: {
+      ...node?.capabilities,
+      ...capabilities,
+      maxNics: nics,
+      maxSubnets: subnets,
+      // Undefined leaves the key out of the request.
+      upstreamNextHop: upstreamNextHop || undefined,
+    },
+  };
+}
