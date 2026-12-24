@@ -37,7 +37,12 @@ export async function fetchRoles(scope: UserScope["type"]): Promise<Role[]> {
   return roles.filter((role) => (role.scopeType === "system") === (scope === "system"));
 }
 
-export async function addUsers(scope: UserScope, subs: string[], roleName: string): Promise<void> {
+export async function addUsers(
+  scope: UserScope,
+  subs: string[],
+  roleName: string,
+  expiresAt?: Date
+): Promise<void> {
   const path =
     scope.type === "system" ? "/api/v1/system-users" : `/api/v1/tenants/${scope.tenantId}/users`;
   await apiPost(path, {
@@ -47,6 +52,7 @@ export async function addUsers(scope: UserScope, subs: string[], roleName: strin
       subjectId,
       scopeType: scope.type,
       ...(scope.type === "tenant" ? { scopeId: scope.tenantId } : {}),
+      ...(expiresAt ? { expiresAt: expiresAt.toISOString() } : {}),
     })),
   });
 }

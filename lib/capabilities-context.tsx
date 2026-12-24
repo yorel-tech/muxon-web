@@ -1,6 +1,14 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  ReactNode,
+} from "react";
 import { apiGet } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 
@@ -20,26 +28,43 @@ interface CapabilitiesContextType {
 
 const CapabilitiesContext = createContext<CapabilitiesContextType | undefined>(undefined);
 
-export function CapabilitiesProvider({ children }: { children: ReactNode }) {
+/**
+ * Without a tenant, the capabilities of all the user's roles together. With one, only what the user
+ * can do in that tenant, which can be less for a system administrator.
+ */
+export function CapabilitiesProvider({
+  tenantId,
+  children,
+}: {
+  tenantId?: string;
+  children: ReactNode;
+}) {
   const { isAuthenticated } = useAuth();
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const latestRequest = useRef(0);
 
   const refresh = useCallback(async () => {
+    const request = ++latestRequest.current;
     if (!isAuthenticated) {
       setCapabilities(null);
       return;
     }
     setIsLoading(true);
+    // Do not show the controls of the previous tenant while the next one loads.
+    setCapabilities(null);
+    let next: Capabilities | null = null;
     try {
-      setCapabilities(await apiGet<Capabilities>("/api/v1/me/capabilities"));
+      const query = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : "";
+      next = await apiGet<Capabilities>(`/api/v1/me/capabilities${query}`);
     } catch {
       // Hide guarded controls rather than show actions the API may refuse.
-      setCapabilities(null);
-    } finally {
+    }
+    if (request === latestRequest.current) {
+      setCapabilities(next);
       setIsLoading(false);
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, tenantId]);
 
   useEffect(() => {
     void refresh();
