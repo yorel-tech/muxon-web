@@ -132,6 +132,7 @@ export function DistributionReplicationDrawer({
   const handleUnpublish = async () => {
     if (!distribution) return;
     setActionBusy(true);
+    setError(null);
     try {
       if (scope === "platform") {
         await unpublishPlatformContentLibraryDistribution(libraryId, distribution.id);
@@ -140,6 +141,8 @@ export function DistributionReplicationDrawer({
       }
       onParentRefresh();
       onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unpublish failed");
     } finally {
       setActionBusy(false);
     }
