@@ -3,12 +3,7 @@
  * Automatically adds Bearer token from OIDC session to all requests
  */
 
-import {
-  endExpiredSession,
-  fetchOidcConfigIfNeeded,
-  getUserManager,
-  leaveIfSignedOut,
-} from "./oidc";
+import { endExpiredSession, getAccessToken, leaveIfSignedOut } from "./oidc";
 import { Link } from "@/types/provider";
 
 // Global auth state for components to check
@@ -56,25 +51,6 @@ export interface ApiRequestOptions extends RequestInit {
    * Use for long-polling style endpoints (e.g. VM console resolve waiting on orchestrator).
    */
   timeoutMs?: number;
-}
-
-/**
- * Get the current access token from OIDC session
- */
-async function getAccessToken(): Promise<string | null> {
-  if (typeof window !== "undefined") {
-    await fetchOidcConfigIfNeeded();
-  }
-  const um = getUserManager();
-  if (!um) return null;
-
-  try {
-    const user = await um.getUser();
-    return user?.access_token || null;
-  } catch (error) {
-    console.error("Error getting access token:", error);
-    return null;
-  }
 }
 
 /**

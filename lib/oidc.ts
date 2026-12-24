@@ -108,6 +108,37 @@ export function getUserManager(): UserManager | null {
   return _manager;
 }
 
+let _renewal: Promise<unknown> | null = null;
+
+/**
+ * Access token of the stored session, or null without one. The token is normally renewed in the
+ * background; if it expired first, e.g. while the computer slept, it is renewed here.
+ */
+export async function getAccessToken(): Promise<string | null> {
+  await fetchOidcConfigIfNeeded();
+  const manager = getUserManager();
+  if (!manager) return null;
+
+  try {
+    let user = await manager.getUser();
+    if (user?.expired && user.refresh_token) {
+      // Requests made at the same time share one renewal.
+      _renewal ??= manager.signinSilent().finally(() => (_renewal = null));
+      try {
+        await _renewal;
+      } catch (error) {
+        // The API rejects the expired token, which ends the session.
+        console.warn("Could not renew the access token:", error);
+      }
+      user = await manager.getUser();
+    }
+    return user?.access_token || null;
+  } catch (error) {
+    console.error("Error getting access token:", error);
+    return null;
+  }
+}
+
 /**
  * Clear the current user session
  * Removes the user from storage and clears the session
