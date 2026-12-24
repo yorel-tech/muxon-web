@@ -19,6 +19,10 @@
         min-height: 0;
         box-sizing: border-box;
       }
+      /* The message box must take no room when there is no message. */
+      #err:empty {
+        display: none;
+      }
       #err {
         color: #f87171;
         font-family: system-ui, sans-serif;
@@ -59,20 +63,16 @@
       });
 
       try {
-        const novncMod = await import("https://cdn.jsdelivr.net/npm/@novnc/novnc@1.6.0/+esm");
-        const RFB =
-          typeof novncMod.default === "function" ? novncMod.default : novncMod.default?.default;
-        if (typeof RFB !== "function") {
-          throw new Error("noVNC RFB export not found");
-        }
+        const { default: RFB } = await import("/novnc/core/rfb.js");
         const target = document.getElementById("screen");
         errEl.textContent = "";
         rfb = new RFB(target, ws, {
           credentials: { password: pwd },
           shared: false,
         });
-        // Match remote framebuffer size to the viewer (ExtendedDesktopSize); avoid blurry CSS upscaling.
-        rfb.scaleViewport = false;
+        // Ask the VM to match the viewer's size (ExtendedDesktopSize). Many guests, such as a text console,
+        // cannot, so also scale the picture to fit instead of scrolling.
+        rfb.scaleViewport = true;
         rfb.resizeSession = true;
         rfb.qualityLevel = 9;
         rfb.addEventListener("connect", () => bumpNovncLayout());
