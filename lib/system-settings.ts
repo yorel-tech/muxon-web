@@ -1,4 +1,6 @@
-import { apiGet, apiPut } from "@/lib/api";
+import { apiGet, apiPost, apiPut } from "@/lib/api";
+
+export const MASKED_SECRET = "*****";
 
 /** The editable parts of `/api/v1/system-settings`. */
 export interface SystemSettings {
@@ -16,6 +18,9 @@ export interface SystemSettings {
     smtpHost?: string;
     smtpPort?: number;
     smtpUsername?: string;
+    /** Reads as MASKED_SECRET when one is saved. Sending that back keeps the saved password. */
+    smtpPassword?: string;
+    smtpUseTls?: boolean;
     smtpFromEmail?: string;
     webhookEnabled?: boolean;
     slackWebhookUrl?: string;
@@ -59,4 +64,9 @@ export async function saveSystemSettings(
   changes: Partial<SystemSettings>
 ): Promise<SystemSettings> {
   return withAllSections(await apiPut<Partial<SystemSettings>>("/api/v1/system-settings", changes));
+}
+
+/** Sends an email with the saved SMTP settings. Resolves once the SMTP server has accepted it. */
+export async function sendTestEmail(to: string): Promise<void> {
+  await apiPost("/api/v1/system-settings/notifications/test-email", { to });
 }
