@@ -16,6 +16,9 @@ import { useOpenFromQuery } from "@/lib/use-open-from-query";
 
 interface SystemUser {
   id: string;
+  userId: string;
+  /** Set when the role comes from a directory group. */
+  group?: string;
   externalId: string;
   name: string;
   email: string;
@@ -36,6 +39,7 @@ interface ApiUser {
   user_updated_at: string;
   role_id: string;
   role_name: string;
+  group_name?: string;
   scope_type: string;
   scope_id: string;
   expires_at: string | null;
@@ -62,7 +66,9 @@ export default function UsersPage() {
 
       // Map API response to SystemUser interface
       const mappedUsers: SystemUser[] = apiUsersList.map((apiUser: ApiUser) => ({
-        id: apiUser.user_id,
+        id: `${apiUser.user_id}:${apiUser.role_name}:${apiUser.group_name ?? ""}`,
+        userId: apiUser.user_id,
+        group: apiUser.group_name?.replace(/^\//, ""),
         externalId: apiUser.external_id,
         name: apiUser.display_name || apiUser.username,
         email: apiUser.email,
@@ -89,7 +95,7 @@ export default function UsersPage() {
       )
     ) {
       try {
-        await apiDelete(`/api/v1/system-users/${user.id}`);
+        await apiDelete(`/api/v1/system-users/${user.userId}`);
         await fetchUsers();
       } catch (error) {
         console.error("Error removing user:", error);
@@ -111,16 +117,17 @@ export default function UsersPage() {
     {
       key: "actions",
       header: "",
-      cell: (row: SystemUser) => (
-        <div className="flex justify-start" onClick={(e) => e.stopPropagation()}>
-          <Dropdown
-            trigger={<RowActionsTrigger title="Actions" />}
-            options={getContextMenuOptions(row)}
-            position="right"
-            usePortal={true}
-          />
-        </div>
-      ),
+      cell: (row: SystemUser) =>
+        row.group ? null : (
+          <div className="flex justify-start" onClick={(e) => e.stopPropagation()}>
+            <Dropdown
+              trigger={<RowActionsTrigger title="Actions" />}
+              options={getContextMenuOptions(row)}
+              position="right"
+              usePortal={true}
+            />
+          </div>
+        ),
       sortable: false,
     },
     {
@@ -144,7 +151,12 @@ export default function UsersPage() {
     {
       key: "role",
       header: "Role",
-      cell: (row: SystemUser) => <Badge variant="default">{row.role}</Badge>,
+      cell: (row: SystemUser) => (
+        <span className="flex items-center gap-2">
+          <Badge variant="default">{row.role}</Badge>
+          {row.group && <span className="text-xs text-console-muted">from group {row.group}</span>}
+        </span>
+      ),
       sortable: true,
     },
     {
@@ -190,7 +202,7 @@ export default function UsersPage() {
         {isAdding && (
           <AddUsersModal
             scope={{ type: "system" }}
-            existingExternalIds={users.map((user) => user.externalId)}
+            existingExternalIds={users.filter((u) => !u.group).map((user) => user.externalId)}
             onClose={() => setIsAdding(false)}
             onAdded={fetchUsers}
           />

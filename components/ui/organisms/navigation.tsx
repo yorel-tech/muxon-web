@@ -4,6 +4,7 @@ import {
   Building2,
   Cloud,
   HardDrive,
+  KeyRound,
   LayoutDashboard,
   ListChecks,
   Monitor,
@@ -60,6 +61,8 @@ const SYSTEM_NAV: NavGroup[] = [
     items: [
       { id: "tenants", label: "Tenants", icon: Building2, href: "/system/tenants" },
       { id: "users", label: "Users", icon: Users, href: "/system/users" },
+      { id: "accounts", label: "Accounts", icon: KeyRound, href: "/system/accounts" },
+      { id: "sign-in", label: "Sign-in", icon: Shield, href: "/system/idps" },
     ],
   },
   {

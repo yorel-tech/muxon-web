@@ -102,6 +102,7 @@ interface TenantUser {
   email?: string;
   display_name?: string;
   role_name?: string;
+  group_name?: string | null;
   scope_type?: string;
   scope_id?: string | null;
   expires_at?: string | null;
@@ -991,6 +992,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
   const ownRole = userList?.items?.find(
     (u) =>
       !!currentUser &&
+      !u.group_name &&
       u.external_id === currentUser.id &&
       (!u.expires_at || new Date(u.expires_at) > new Date())
   );
@@ -1331,7 +1333,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                       <ul className="divide-y divide-gray-100">
                         {userList.items.map((u) => (
                           <li
-                            key={u.user_id}
+                            key={`${u.user_id}:${u.role_name}:${u.group_name ?? ""}`}
                             className="py-3 flex flex-wrap items-center justify-between gap-2"
                           >
                             <div>
@@ -1353,29 +1355,35 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                                 </span>
                               )}
                             </div>
-                            <div className="flex items-center gap-1">
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => openUserRole(u)}
-                                disabled={actionLoading !== null}
-                              >
-                                Edit role
-                              </Button>
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => handleRemoveUser(u.user_id)}
-                                disabled={actionLoading === `del-${u.user_id}`}
-                                className="text-error-600 hover:text-error-700 hover:bg-error-50"
-                              >
-                                {actionLoading === `del-${u.user_id}` ? (
-                                  <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : (
-                                  "Remove"
-                                )}
-                              </Button>
-                            </div>
+                            {u.group_name ? (
+                              <span className="text-sm text-gray-500">
+                                From group {u.group_name.replace(/^\//, "")}
+                              </span>
+                            ) : (
+                              <div className="flex items-center gap-1">
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => openUserRole(u)}
+                                  disabled={actionLoading !== null}
+                                >
+                                  Edit role
+                                </Button>
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => handleRemoveUser(u.user_id)}
+                                  disabled={actionLoading === `del-${u.user_id}`}
+                                  className="text-error-600 hover:text-error-700 hover:bg-error-50"
+                                >
+                                  {actionLoading === `del-${u.user_id}` ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                  ) : (
+                                    "Remove"
+                                  )}
+                                </Button>
+                              </div>
+                            )}
                           </li>
                         ))}
                       </ul>
@@ -2090,7 +2098,9 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
       {addUserModal && (
         <AddUsersModal
           scope={{ type: "tenant", tenantId: id }}
-          existingExternalIds={(userList?.items ?? []).flatMap((u) => u.external_id ?? [])}
+          existingExternalIds={(userList?.items ?? []).flatMap((u) =>
+            u.group_name ? [] : (u.external_id ?? [])
+          )}
           onClose={() => setAddUserModal(false)}
           onAdded={fetchUsers}
         />
