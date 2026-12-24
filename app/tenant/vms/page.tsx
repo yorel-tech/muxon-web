@@ -25,6 +25,14 @@ import type { ContentLibraryRow, ContentItemRow } from "@/types/content-library"
 import type { VmTemplateSpec } from "@/types/vm-template-spec";
 import { AttachIsoModal } from "@/components/vm/AttachIsoModal";
 import { PublishTemplateModal } from "@/components/vm/PublishTemplateModal";
+import {
+  InstallFromIsoFields,
+  installPayload,
+  NO_INSTALL,
+  validateInstall,
+  type InstallChoice,
+} from "@/components/vm/InstallFromIsoFields";
+import { detachInstallIso } from "@/lib/api/vm";
 import { useCapabilities } from "@/lib/capabilities-context";
 
 interface VmRow {
@@ -37,6 +45,7 @@ interface VmRow {
   node?: string;
   ipAddresses?: string[];
   createdAt?: string;
+  installIsoId?: string;
 }
 
 /** Tenant datacenter grant (from GET /api/v1/tenants/{id}/datacenters) */
@@ -196,6 +205,12 @@ function TenantVmsPageInner() {
   const [isoCandidatesLoading, setIsoCandidatesLoading] = useState(false);
   const [contentLibraries, setContentLibraries] = useState<ContentLibraryRow[]>([]);
   const [clLoading, setClLoading] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  /** Set while "Install from ISO" is on. */
+  const [install, setInstall] = useState<InstallChoice | null>(null);
+  const [installLibraryId, setInstallLibraryId] = useState("");
+  const [installIsos, setInstallIsos] = useState<ContentItemRow[]>([]);
+  const [installIsosLoading, setInstallIsosLoading] = useState(false);
   const [attachIsoVm, setAttachIsoVm] = useState<VmRow | null>(null);
   const [publishVm, setPublishVm] = useState<VmRow | null>(null);
   const [consoleVm, setConsoleVm] = useState<VmRow | null>(null);
@@ -223,6 +238,7 @@ function TenantVmsPageInner() {
           node: vm.node_name as string | undefined,
           ipAddresses: (vm.ip_addresses as string[] | undefined) ?? [],
           createdAt: vm.createdAt as string,
+          installIsoId: vm.install_iso_content_item_id as string | undefined,
         }))
       );
     } catch (error) {
@@ -450,6 +466,30 @@ function TenantVmsPageInner() {
     })();
   }, [createModalOpen, isoLibraryId, tenantId]);
 
+  useEffect(() => {
+    if (!createModalOpen || !installLibraryId || !tenantId) {
+      setInstallIsos([]);
+      return;
+    }
+    let cancelled = false;
+    setInstallIsosLoading(true);
+    (async () => {
+      try {
+        const all = await fetchAllContentItems("tenant", installLibraryId, tenantId);
+        if (!cancelled) {
+          setInstallIsos(all.filter((i) => (i.contentType ?? "").toLowerCase() === "iso"));
+        }
+      } catch {
+        if (!cancelled) setInstallIsos([]);
+      } finally {
+        if (!cancelled) setInstallIsosLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [createModalOpen, installLibraryId, tenantId]);
+
   // When creating from a library template, preload compute + disks from templateSpec (GET item).
   useEffect(() => {
     if (
@@ -506,6 +546,8 @@ function TenantVmsPageInner() {
     setIsoLibraryId("");
     setTemplateItems([]);
     setIsoCandidates([]);
+    setInstall(null);
+    setInstallLibraryId("");
     const ci = searchParams.get("contentItemId");
     const lib = searchParams.get("libraryId");
     if (tenantId && ci && lib) {
@@ -537,6 +579,9 @@ function TenantVmsPageInner() {
       setIsoLibraryId("");
       setTemplateItems([]);
       setIsoCandidates([]);
+      // The answer file can hold a password, so it does not outlive the wizard.
+      setInstall(null);
+      setInstallLibraryId("");
     }
   };
 
@@ -568,6 +613,7 @@ function TenantVmsPageInner() {
   }
 
   function validateLogin(): string | null {
+    if (install?.answerFormat) return null;
     const { username = "", password = "", sshKey = "" } = createForm.login ?? {};
     if (createForm.spec.os?.type !== "linux" || (!username && !password && !sshKey)) return null;
     if (!username.trim()) return "Enter a username for the login.";
@@ -578,6 +624,7 @@ function TenantVmsPageInner() {
   /** The guest customization to send, or nothing when no login was asked for. */
   function loginCustomization() {
     const login = createForm.login;
+    if (install?.answerFormat) return {};
     if (createForm.spec.os?.type !== "linux" || !login?.username.trim()) return {};
     return {
       customization: {
@@ -598,6 +645,7 @@ function TenantVmsPageInner() {
   }
 
   function validateTemplateStep(): string | null {
+    if (install) return validateInstall(install);
     if (!useFromTemplate) return null;
     if (!templateLibraryId) return "Select a content library for the template.";
     if (!createForm.content_item_id) return "Select a VM template.";
@@ -669,6 +717,7 @@ function TenantVmsPageInner() {
         ...(createForm.iso_content_item_ids && createForm.iso_content_item_ids.length > 0
           ? { iso_content_item_ids: createForm.iso_content_item_ids }
           : {}),
+        ...(install ? installPayload(install) : {}),
         ...loginCustomization(),
         spec: {
           compute: createForm.spec.compute,
@@ -680,6 +729,8 @@ function TenantVmsPageInner() {
         },
       };
       await apiPost(`/api/v1/tenants/${tenantId}/vms`, payload);
+      setInstall(null);
+      setInstallLibraryId("");
       handleCloseWizard();
       setCreateForm(defaultCreateForm(grants[0]?.id ?? ""));
       await loadVms();
@@ -695,6 +746,17 @@ function TenantVmsPageInner() {
     if (status === "stopped" || status === "paused") return "default";
     if (status === "error" || status === "failed") return "error";
     return "warning";
+  };
+
+  const ejectInstallIso = async (row: VmRow) => {
+    if (!tenantId) return;
+    setActionError(null);
+    try {
+      await detachInstallIso(tenantId, row.id);
+      await loadVms();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : "Failed to eject the install ISO.");
+    }
   };
 
   const vmActionOptions = (row: VmRow): DropdownOption[] => {
@@ -728,6 +790,12 @@ function TenantVmsPageInner() {
       opts.push({
         label: "Attach ISO",
         onClick: () => setAttachIsoVm(row),
+      });
+    }
+    if (can("vm", "attachIso") && row.installIsoId) {
+      opts.push({
+        label: "Eject install ISO",
+        onClick: () => void ejectInstallIso(row),
       });
     }
     if (can("vm", "publishTemplate")) {
@@ -918,6 +986,7 @@ function TenantVmsPageInner() {
                       onChange={(e) => {
                         const on = e.target.checked;
                         setUseFromTemplate(on);
+                        if (on) setInstall(null);
                         if (!on) {
                           setTemplateLibraryId("");
                           setCreateForm((f) => ({
@@ -991,6 +1060,42 @@ function TenantVmsPageInner() {
                         </>
                       )}
                     </div>
+                  )}
+                  <label className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+                    <input
+                      type="checkbox"
+                      checked={install !== null}
+                      onChange={(e) => {
+                        setInstall(e.target.checked ? NO_INSTALL : null);
+                        setInstallLibraryId("");
+                        if (e.target.checked && useFromTemplate) {
+                          setUseFromTemplate(false);
+                          setTemplateLibraryId("");
+                          setCreateForm((f) => ({
+                            ...f,
+                            content_item_id: undefined,
+                            spec: defaultVmSpec(),
+                          }));
+                        }
+                      }}
+                      disabled={createSubmitting}
+                    />
+                    Install from ISO
+                  </label>
+                  {install && (
+                    <InstallFromIsoFields
+                      libraries={contentLibraries}
+                      libraryId={installLibraryId}
+                      onLibraryChange={(id) => {
+                        setInstallLibraryId(id);
+                        setInstall({ ...install, isoItemId: "" });
+                      }}
+                      isos={installIsos}
+                      isosLoading={installIsosLoading}
+                      value={install}
+                      onChange={setInstall}
+                      disabled={createSubmitting}
+                    />
                   )}
                   <div className="pt-2 border-t border-gray-100 dark:border-gray-800">
                     <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
@@ -1547,7 +1652,12 @@ function TenantVmsPageInner() {
                     fullWidth
                     disabled={createSubmitting}
                   />
-                  {createForm.spec.os?.type === "linux" && (
+                  {install?.answerFormat && (
+                    <p className="border-t border-gray-200 pt-4 text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                      The user and password come from the answer file.
+                    </p>
+                  )}
+                  {createForm.spec.os?.type === "linux" && !install?.answerFormat && (
                     <div className="space-y-3 border-t border-gray-200 pt-4 dark:border-gray-700">
                       <div>
                         <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -1610,6 +1720,15 @@ function TenantVmsPageInner() {
                   <p>
                     <span className="font-medium text-gray-700 dark:text-gray-300">Template:</span>{" "}
                     {createForm.content_item_id ? createForm.content_item_id : "—"}
+                  </p>
+                  <p>
+                    <span className="font-medium text-gray-700 dark:text-gray-300">
+                      Install ISO:
+                    </span>{" "}
+                    {install
+                      ? (installIsos.find((i) => i.id === install.isoItemId)?.name ?? "—") +
+                        (install.answerFormat ? ` with a ${install.answerFormat} answer file` : "")
+                      : "—"}
                   </p>
                   <p>
                     <span className="font-medium text-gray-700 dark:text-gray-300">
@@ -1679,6 +1798,12 @@ function TenantVmsPageInner() {
             </div>
           </div>
         </Modal>
+
+        {actionError && (
+          <p role="alert" className="mb-2 text-sm text-red-600 dark:text-red-400">
+            {actionError}
+          </p>
+        )}
 
         <DataRegion>
           {loading ? (
