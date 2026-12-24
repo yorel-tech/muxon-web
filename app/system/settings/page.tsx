@@ -22,12 +22,14 @@ import { Label } from "@/components/ui/atoms/label";
 import { Switch } from "@/components/ui/atoms/switch";
 import { Toast } from "@/components/ui/molecules/toast";
 import { ContentPageHeader } from "@/components/ui/organisms/content-page-header";
+import { TestEmail } from "@/components/settings/TestEmail";
 import { IdpTable } from "@/components/idp/IdpTable";
 import { LoadError } from "@/components/ui/molecules/load-error";
 import { fetchConfiguredIdp, type IdpServer } from "@/lib/idp";
 import {
   changedSettings,
   fetchSystemSettings,
+  MASKED_SECRET,
   saveSystemSettings,
   type SettingsSection,
   type SystemSettings,
@@ -387,6 +389,40 @@ export default function SystemSettingsPage() {
                       />
                     </div>
                     <div>
+                      <Label htmlFor="emailSmtpPassword">SMTP Password</Label>
+                      <Input
+                        id="emailSmtpPassword"
+                        type="password"
+                        value={
+                          settings.notifications.smtpPassword === MASKED_SECRET
+                            ? ""
+                            : (settings.notifications.smtpPassword ?? "")
+                        }
+                        onChange={(e) =>
+                          update("notifications", {
+                            smtpPassword: e.target.value || saved?.notifications.smtpPassword,
+                          })
+                        }
+                        placeholder={
+                          saved?.notifications.smtpPassword
+                            ? "Leave empty to keep the saved one"
+                            : ""
+                        }
+                      />
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <span className="text-sm text-gray-700">Use TLS</span>
+                        <p className="text-sm text-console-muted">
+                          Refuse to send if the connection to the server is not encrypted.
+                        </p>
+                      </div>
+                      <Switch
+                        checked={settings.notifications.smtpUseTls ?? true}
+                        onChange={(checked) => update("notifications", { smtpUseTls: checked })}
+                      />
+                    </div>
+                    <div>
                       <Label htmlFor="emailSmtpFrom">From Address</Label>
                       <Input
                         id="emailSmtpFrom"
@@ -396,6 +432,7 @@ export default function SystemSettingsPage() {
                         placeholder="noreply@example.com"
                       />
                     </div>
+                    <TestEmail unsaved={"notifications" in changes} />
                   </div>
                 </div>
 
