@@ -33,7 +33,7 @@ export interface TaskResult extends StartedTask {
 
 interface TaskState {
   running: StartedTask[];
-  /** Oldest first, until the user dismisses them. */
+  /** Oldest first, until the banner is dismissed or disappears. */
   results: TaskResult[];
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, ChevronLeft, ChevronRight, CircleSlash, X, XCircle } from "lucide-react";
 import { jobName } from "@/lib/jobs";
@@ -31,13 +31,36 @@ const OUTCOMES: Record<
 const ICON_BUTTON =
   "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hover:bg-black/5 disabled:pointer-events-none disabled:opacity-40 dark:hover:bg-white/10";
 
-/** Says how the user's latest VM tasks ended, one at a time, with arrows when there are several. */
+const SHOWN_FOR_MS = 10_000;
+const CHECK_INTERVAL_MS = 250;
+
+/** Says how the user's latest VM tasks ended, and disappears by itself. */
 export function TaskResultBanner() {
+  const { results } = useVmTasks();
+  return results.length > 0 ? <Results /> : null;
+}
+
+/** One result at a time, with arrows when there are several. */
+function Results() {
   const { results, dismiss, dismissAll } = useVmTasks();
   /** Task the user went to with the arrows. Without one, the latest is shown. */
   const [chosenId, setChosenId] = useState<string | null>(null);
+  const bannerRef = useRef<HTMLDivElement>(null);
 
-  if (results.length === 0) return null;
+  // The time starts again with each new result or move, and while the user cannot see the banner,
+  // points at it or is in it with the keyboard.
+  useEffect(() => {
+    let hideAt = Date.now() + SHOWN_FOR_MS;
+    const timer = setInterval(() => {
+      const banner = bannerRef.current;
+      if (document.hidden || banner?.matches(":hover") || banner?.querySelector(":focus-visible")) {
+        hideAt = Date.now() + SHOWN_FOR_MS;
+      } else if (Date.now() >= hideAt) {
+        dismissAll();
+      }
+    }, CHECK_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [results, chosenId, dismissAll]);
 
   const chosenIndex = results.findIndex((result) => result.jobId === chosenId);
   const index = chosenIndex >= 0 ? chosenIndex : results.length - 1;
@@ -57,6 +80,7 @@ export function TaskResultBanner() {
 
   return (
     <div
+      ref={bannerRef}
       role="region"
       aria-label="Task results"
       className={cn("flex h-full items-center gap-2 border-b px-3 text-sm", style)}

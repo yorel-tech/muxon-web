@@ -52,6 +52,13 @@ interface TenantDatacenterGrant {
   overrideSettings?: DatacenterSettings | null;
 }
 
+const NODE_COLUMN: Column<Vm> = {
+  key: "node_name",
+  header: "Node",
+  cell: (row) => <span className="text-sm">{row.node_name || "—"}</span>,
+  sortable: true,
+};
+
 /** Form types aligned with OpenAPI vms.yaml (ComputeSpec, StorageSpec, NetworkSpec, OsSpec) */
 interface DiskSpec {
   sizeMb: number;
@@ -734,6 +741,8 @@ function TenantVmsPageInner() {
     }
   };
 
+  // The API names the node only to system administrators.
+  const showsNodes = vms.some((vm) => vm.node_name);
   const columns: Column<Vm>[] = [
     {
       key: "actions",
@@ -801,12 +810,7 @@ function TenantVmsPageInner() {
       cell: (row) => <span className="text-console-muted">{row.datacenter_name ?? "—"}</span>,
       sortable: true,
     },
-    {
-      key: "node_name",
-      header: "Node",
-      cell: (row) => <span className="text-sm">{row.node_name || "—"}</span>,
-      sortable: true,
-    },
+    ...(showsNodes ? [NODE_COLUMN] : []),
     {
       key: "ip_addresses",
       header: "IP address",

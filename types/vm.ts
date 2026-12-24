@@ -9,7 +9,9 @@ export interface Vm {
   current_task?: VmTask | null;
   spec?: VmSpec | null;
   datacenter_name?: string | null;
+  /** Where the VM runs. Only returned to system administrators. */
   node_name?: string | null;
+  /** The hypervisor's own ID. Only returned to system administrators. */
   external_id?: string | null;
   ip_addresses?: string[] | null;
   hostname?: string | null;

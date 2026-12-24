@@ -79,7 +79,7 @@ function VmDetails({ vm }: { vm: Vm }) {
         <DetailRow label="Description" value={vm.description || undefined} />
         <DetailRow label="Power" value={vm.power_state} />
         <DetailRow label="Datacenter" value={vm.datacenter_name} />
-        <DetailRow label="Node" value={vm.node_name} />
+        {vm.node_name && <DetailRow label="Node" value={vm.node_name} />}
         <DetailRow label="Hostname" value={vm.hostname} />
         <DetailRow label="IP addresses" value={lines(vm.ip_addresses)} />
         <DetailRow label="Tags" value={vm.tags?.join(", ") || undefined} />
@@ -135,7 +135,7 @@ function VmDetails({ vm }: { vm: Vm }) {
 
       <DetailCard title="Identity and history">
         <DetailRow label="VM ID" value={<span className="font-mono text-xs">{vm.id}</span>} />
-        <DetailRow label="ID on hypervisor" value={vm.external_id} />
+        {vm.external_id && <DetailRow label="ID on hypervisor" value={vm.external_id} />}
         <DetailRow label="Created" value={formatDetailDate(vm.createdAt)} />
         <DetailRow label="Last started" value={formatDetailDate(vm.started_at)} />
         <DetailRow label="Last stopped" value={formatDetailDate(vm.stopped_at)} />
