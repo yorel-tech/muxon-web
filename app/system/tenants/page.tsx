@@ -256,7 +256,24 @@ export default function TenantsPage() {
       key: "name",
       header: "Name",
       cell: (row: Tenant) => (
-        <div className="font-medium text-gray-900">{row.displayName ?? row.name}</div>
+        <div className="flex items-center gap-1.5">
+          <span className="font-medium text-gray-900">{row.displayName ?? row.name}</span>
+          <button
+            type="button"
+            onClick={() => openTenantPortal(row)}
+            aria-label={`Open tenant portal for ${row.displayName ?? row.name}`}
+            className="group relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-accent-ink hover:bg-accent-soft"
+          >
+            <ExternalLink size={14} aria-hidden />
+            {/* Opens sideways: the table frame clips anything above or below the rows. */}
+            <span
+              role="tooltip"
+              className="pointer-events-none invisible absolute left-full top-1/2 z-10 ml-1.5 -translate-y-1/2 whitespace-nowrap rounded-md border border-console-separator bg-console-surface px-2 py-1 text-xs font-normal text-content shadow-md group-hover:visible group-focus-visible:visible"
+            >
+              Open tenant portal
+            </span>
+          </button>
+        </div>
       ),
       sortable: true,
     },
