@@ -1,4 +1,4 @@
-import { fetchOidcConfigIfNeeded, getUserManager } from "@/lib/oidc";
+import { fetchOidcConfigIfNeeded, getUserManager, leaveIfSignedOut } from "@/lib/oidc";
 import { apiGet, apiPost } from "@/lib/api";
 
 export const DEFAULT_CHUNK_SIZE = 64 * 1024 * 1024; // 64 MiB
@@ -121,7 +121,10 @@ export async function uploadFileInChunks(options: UploadFileInChunksOptions): Pr
   } = options;
 
   const token = await getBearerToken();
-  if (!token) throw new Error("Authentication required for upload");
+  if (!token) {
+    await leaveIfSignedOut();
+    throw new Error("Authentication required for upload");
+  }
 
   const base = uploadBasePath(scope, libraryId, itemId, tenantId);
   let uploaded = 0;

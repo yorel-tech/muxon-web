@@ -122,3 +122,47 @@ export async function clearUserSession(): Promise<void> {
     }
   }
 }
+
+/** Set while this tab signs out through the identity provider, so nothing replaces that navigation. */
+let _isSigningOut = false;
+
+/** Sign out of Muxon and of the identity provider. */
+export async function signOut(): Promise<void> {
+  await fetchOidcConfigIfNeeded();
+  _isSigningOut = true;
+  // The browser may keep this page and show it again on Back.
+  window.addEventListener("pagehide", () => (_isSigningOut = false), { once: true });
+  try {
+    await getUserManager()?.signoutRedirect();
+  } catch (error) {
+    _isSigningOut = false;
+    throw error;
+  }
+}
+
+/** Forget the stored session, which the API no longer accepts, and go to the sign-in page. */
+export async function endExpiredSession(): Promise<void> {
+  await clearUserSession();
+  goToSignIn();
+}
+
+/**
+ * Go to the sign-in page if this browser holds no session, e.g. because another tab ended it.
+ * Stays on the page when the session cannot be read, such as when the OIDC settings fail to load.
+ */
+export async function leaveIfSignedOut(): Promise<void> {
+  await fetchOidcConfigIfNeeded();
+  const manager = getUserManager();
+  if (!manager) return;
+  try {
+    if ((await manager.getUser()) === null) goToSignIn();
+  } catch (error) {
+    console.error("Error reading user session:", error);
+  }
+}
+
+function goToSignIn(): void {
+  if (_isSigningOut) return;
+  // Replace, so that Back does not return to a page that needs a session.
+  window.location.replace("/");
+}

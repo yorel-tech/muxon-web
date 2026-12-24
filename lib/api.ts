@@ -3,7 +3,12 @@
  * Automatically adds Bearer token from OIDC session to all requests
  */
 
-import { fetchOidcConfigIfNeeded, getUserManager, clearUserSession } from "./oidc";
+import {
+  endExpiredSession,
+  fetchOidcConfigIfNeeded,
+  getUserManager,
+  leaveIfSignedOut,
+} from "./oidc";
 import { Link } from "@/types/provider";
 
 // Global auth state for components to check
@@ -118,6 +123,7 @@ export async function apiRequest<T = any>(
 
   // Check if auth is required but no token is available
   if (requireAuth && !token) {
+    await leaveIfSignedOut();
     throw new Error("Authentication required but no access token available");
   }
 
@@ -189,9 +195,7 @@ export async function apiRequest<T = any>(
 
     // Handle 401 Unauthorized - token expired or invalid
     if (response.status === 401) {
-      // Clear the user session and redirect to home page
-      await clearUserSession();
-      window.location.href = "/";
+      await endExpiredSession();
       // Throw to prevent further processing
       throw new Error("Authentication expired. Redirecting to login...");
     }
