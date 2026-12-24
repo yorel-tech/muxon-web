@@ -183,113 +183,59 @@ export default function SystemDashboardPage() {
   const providerActionText = isBootstrapped ? "Add" : "Connect";
   const systemUsersActionText = isBootstrapped ? "Edit" : "Add";
 
-  // Check bootstrap status on mount
+  const isSetupComplete = setupSteps.every((step) => step.completed);
+
+  const markStepsCompleted = (stepIds: string[]) => {
+    setSetupSteps((prev) =>
+      prev.map((step) => (stepIds.includes(step.id) ? { ...step, completed: true } : step))
+    );
+  };
+
+  // Load the state of every step before showing the page, so that a finished setup never flashes up
   useEffect(() => {
-    fetchBootstrapStatus();
-    fetchExistingEntities();
+    Promise.all([fetchBootstrapStatus(), fetchExistingEntities()]).finally(() =>
+      setIsLoading(false)
+    );
   }, []);
 
-  // Redirect to dashboard if status is READY
+  // Go to the dashboard when the system is READY or no setup step is left
   useEffect(() => {
     if (isReady) {
-      window.location.href = "/system/dashboard";
+      window.location.replace("/system/dashboard");
+    } else if (isSetupComplete) {
+      // Recording READY needs the system settings permission. Without it, the dashboard still opens.
+      apiPut("/api/v1/status/ready")
+        .catch((error) => console.error("Error marking bootstrap as ready:", error))
+        .finally(() => window.location.replace("/system/dashboard"));
     }
-  }, [isReady]);
+  }, [isReady, isSetupComplete]);
 
-  // Update setup steps when bootstrap status changes
+  // Fetch existing configurations if bootstrapped
   useEffect(() => {
-    if (bootstrapStatus) {
-      const isBootstrapped =
-        bootstrapStatus.systemStatus === "BOOTSTRAPPED" || bootstrapStatus.systemStatus === "READY";
-      setSetupSteps((prev) =>
-        prev.map((step) => {
-          if (isBootstrapped && (step.id === "idp" || step.id === "system-users")) {
-            return { ...step, completed: true };
-          }
-          return step;
-        })
-      );
-
-      // Fetch existing configurations if bootstrapped
-      if (isBootstrapped) {
-        fetchExistingConfigs();
-      }
+    if (isBootstrapped) {
+      fetchExistingConfigs();
     }
   }, [bootstrapStatus]);
 
-  // Fetch existing entities to mark steps as completed
-  const [existingProviders, setExistingProviders] = useState(false);
-  const [existingDatacenters, setExistingDatacenters] = useState(false);
-  const [existingTenants, setExistingTenants] = useState(false);
-
+  // Mark the steps whose entities already exist as completed
   const fetchExistingEntities = async () => {
-    try {
-      // Check if providers exist
-      const providersData = await apiGet("/api/v1/providers");
-      const providers = Array.isArray(providersData) ? providersData : providersData?.items || [];
-      const hasProviders = providers.length > 0;
-      setExistingProviders(hasProviders);
-      console.log("Providers data:", providersData, "Has providers:", hasProviders);
-
-      // Check if datacenters exist
-      const datacentersData = await apiGet("/api/v1/datacenters");
-      const datacenters = Array.isArray(datacentersData)
-        ? datacentersData
-        : datacentersData?.items || [];
-      const hasDatacenters = datacenters.length > 0;
-      setExistingDatacenters(hasDatacenters);
-      console.log("Datacenters data:", datacentersData, "Has datacenters:", hasDatacenters);
-
-      // Check if tenants exist
-      const tenantsData = await apiGet("/api/v1/tenants");
-      const tenants = Array.isArray(tenantsData) ? tenantsData : tenantsData?.items || [];
-      const hasTenants = tenants.length > 0;
-      setExistingTenants(hasTenants);
-      console.log("Tenants data:", tenantsData, "Has tenants:", hasTenants);
-    } catch (error) {
-      console.error("Error fetching existing entities:", error);
-    }
+    const sources = [
+      { stepId: "provider", url: "/api/v1/providers" },
+      { stepId: "datacenter", url: "/api/v1/datacenters" },
+      { stepId: "tenant", url: "/api/v1/tenants" },
+    ];
+    await Promise.all(
+      sources.map(async ({ stepId, url }) => {
+        try {
+          const data = await apiGet(url);
+          const items = Array.isArray(data) ? data : data?.items || [];
+          if (items.length > 0) markStepsCompleted([stepId]);
+        } catch (error) {
+          console.error(`Error fetching ${url}:`, error);
+        }
+      })
+    );
   };
-
-  // Update setup steps when existing entities change
-  useEffect(() => {
-    if (existingProviders) {
-      setSetupSteps((prev) =>
-        prev.map((step) => {
-          if (step.id === "provider") {
-            return { ...step, completed: true };
-          }
-          return step;
-        })
-      );
-    }
-  }, [existingProviders]);
-
-  useEffect(() => {
-    if (existingDatacenters) {
-      setSetupSteps((prev) =>
-        prev.map((step) => {
-          if (step.id === "datacenter") {
-            return { ...step, completed: true };
-          }
-          return step;
-        })
-      );
-    }
-  }, [existingDatacenters]);
-
-  useEffect(() => {
-    if (existingTenants) {
-      setSetupSteps((prev) =>
-        prev.map((step) => {
-          if (step.id === "tenant") {
-            return { ...step, completed: true };
-          }
-          return step;
-        })
-      );
-    }
-  }, [existingTenants]);
 
   // Fetch IDP servers when bootstrapped
   useEffect(() => {
@@ -349,11 +295,10 @@ export default function SystemDashboardPage() {
     try {
       const status: BootstrapStatusDto = await apiGet("/api/v1/status");
       setBootstrapStatus(status);
+      if (status.systemStatus !== "NOTREADY") markStepsCompleted(["idp", "system-users"]);
     } catch (error) {
       console.error("Error fetching bootstrap status:", error);
       setBootstrapStatus({ systemStatus: "NOTREADY" });
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -592,9 +537,7 @@ export default function SystemDashboardPage() {
       }
 
       // Mark step as completed
-      setSetupSteps((prev) =>
-        prev.map((step) => (step.id === activeWizard ? { ...step, completed: true } : step))
-      );
+      if (activeWizard) markStepsCompleted([activeWizard]);
 
       setActiveWizard(null);
       setUntrustedFingerprint(null);
@@ -1108,8 +1051,8 @@ export default function SystemDashboardPage() {
     return null;
   }
 
-  // Show loading state while checking bootstrap status
-  if (isLoading) {
+  // Show loading state while checking the setup steps, and while leaving a finished setup
+  if (isLoading || isSetupComplete) {
     return (
       <div className="min-h-screen bg-app flex items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
