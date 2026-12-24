@@ -48,6 +48,7 @@ const JOB_NAMES: Record<string, string> = {
   CONTENT_ITEM_FETCH: "Import content item",
   CONTENT_LIBRARY_REPLICATE: "Download content library",
   CONTENT_DATACENTER_REPLICATE: "Copy content to datacenter",
+  CONTENT_DATACENTER_CLEANUP: "Delete content copies",
 };
 
 /** "CONTENT_LIBRARY" becomes "Content library"; short codes such as "VM" stay as they are. */
