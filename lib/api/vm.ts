@@ -11,6 +11,13 @@ export async function attachIsoToVm(
   });
 }
 
+/** Takes the ISO a VM was installed from out of its drive. */
+export async function detachInstallIso(tenantId: string, vmId: string): Promise<unknown> {
+  return apiPost(`/api/v1/tenants/${tenantId}/vms/${vmId}/detach-iso`, {
+    device_name: "install",
+  });
+}
+
 export async function publishVmAsTemplate(
   tenantId: string,
   vmId: string,
