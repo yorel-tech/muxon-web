@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { CollapsibleSidebar } from "@/components/ui/organisms/collapsible-sidebar";
 import { Header } from "@/components/ui/organisms/header";
 import { findNavLocation, type ConsoleRole } from "@/components/ui/organisms/navigation";
-import { fetchOidcConfigIfNeeded, getUserManager } from "@/lib/oidc";
+import { leaveIfSignedOut, signOut } from "@/lib/oidc";
 import { useProductInfo } from "@/lib/product-info-context";
 import { cn } from "@/lib/utils";
 
@@ -14,14 +14,29 @@ const BANNER_HEIGHT = 48;
 
 async function handleSignOut() {
   try {
-    await fetchOidcConfigIfNeeded();
-    const manager = getUserManager();
-    if (manager) {
-      await manager.signoutRedirect();
-    }
+    await signOut();
   } catch (error) {
     console.error("Error signing out:", error);
   }
+}
+
+/** Leaves the console when it is opened, or returned to, without a session, or when another tab ends it. */
+function useLeaveWhenSignedOut() {
+  useEffect(() => {
+    void leaveIfSignedOut();
+    const onStorage = (event: StorageEvent) => {
+      if (event.newValue === null) void leaveIfSignedOut();
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) void leaveIfSignedOut();
+    };
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, []);
 }
 
 export interface AppShellProps {
@@ -54,6 +69,7 @@ export function AppShell({
   const { isEnterprise, loading } = useProductInfo();
   const pathname = usePathname();
   const router = useRouter();
+  useLeaveWhenSignedOut();
   const sidebarInset = isSidebarOpen ? "left-64" : "left-16";
   // The two editions place the chrome differently, so hold it back until the edition is known.
   const chromeVisibility = loading ? "invisible" : undefined;

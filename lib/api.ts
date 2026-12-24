@@ -3,7 +3,7 @@
  * Automatically adds Bearer token from OIDC session to all requests
  */
 
-import { fetchOidcConfigIfNeeded, getUserManager, clearUserSession } from "./oidc";
+import { endExpiredSession, getAccessToken, leaveIfSignedOut } from "./oidc";
 import { Link } from "@/types/provider";
 
 // Global auth state for components to check
@@ -54,25 +54,6 @@ export interface ApiRequestOptions extends RequestInit {
 }
 
 /**
- * Get the current access token from OIDC session
- */
-async function getAccessToken(): Promise<string | null> {
-  if (typeof window !== "undefined") {
-    await fetchOidcConfigIfNeeded();
-  }
-  const um = getUserManager();
-  if (!um) return null;
-
-  try {
-    const user = await um.getUser();
-    return user?.access_token || null;
-  } catch (error) {
-    console.error("Error getting access token:", error);
-    return null;
-  }
-}
-
-/**
  * Convert HeadersInit to Record<string, string>
  */
 function headersToRecord(headers: HeadersInit | undefined): Record<string, string> {
@@ -118,6 +99,7 @@ export async function apiRequest<T = any>(
 
   // Check if auth is required but no token is available
   if (requireAuth && !token) {
+    await leaveIfSignedOut();
     throw new Error("Authentication required but no access token available");
   }
 
@@ -189,9 +171,7 @@ export async function apiRequest<T = any>(
 
     // Handle 401 Unauthorized - token expired or invalid
     if (response.status === 401) {
-      // Clear the user session and redirect to home page
-      await clearUserSession();
-      window.location.href = "/";
+      await endExpiredSession();
       // Throw to prevent further processing
       throw new Error("Authentication expired. Redirecting to login...");
     }

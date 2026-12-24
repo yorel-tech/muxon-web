@@ -1,4 +1,4 @@
-import { fetchOidcConfigIfNeeded, getUserManager } from "@/lib/oidc";
+import { endExpiredSession, getAccessToken, leaveIfSignedOut } from "@/lib/oidc";
 import { apiGet, apiPost } from "@/lib/api";
 
 export const DEFAULT_CHUNK_SIZE = 64 * 1024 * 1024; // 64 MiB
@@ -13,20 +13,6 @@ export interface UploadSessionDto {
   checksumAlgorithm?: string;
   expectedChecksum?: string;
   expiresAt?: string;
-}
-
-async function getBearerToken(): Promise<string | null> {
-  if (typeof window !== "undefined") {
-    await fetchOidcConfigIfNeeded();
-  }
-  const um = getUserManager();
-  if (!um) return null;
-  try {
-    const user = await um.getUser();
-    return user?.access_token ?? null;
-  } catch {
-    return null;
-  }
 }
 
 function uploadBasePath(
@@ -120,9 +106,6 @@ export async function uploadFileInChunks(options: UploadFileInChunksOptions): Pr
     signal,
   } = options;
 
-  const token = await getBearerToken();
-  if (!token) throw new Error("Authentication required for upload");
-
   const base = uploadBasePath(scope, libraryId, itemId, tenantId);
   let uploaded = 0;
 
@@ -138,6 +121,13 @@ export async function uploadFileInChunks(options: UploadFileInChunksOptions): Pr
       phase: "uploading",
       message: `Uploading ${uploaded}–${end + 1} of ${totalSize}`,
     });
+
+    // The upload can outlast a token, so each chunk uses the current one.
+    const token = await getAccessToken();
+    if (!token) {
+      await leaveIfSignedOut();
+      throw new Error("Authentication required for upload");
+    }
 
     const res = await fetch(`${base}/${uploadId}`, {
       method: "PUT",
@@ -155,6 +145,11 @@ export async function uploadFileInChunks(options: UploadFileInChunksOptions): Pr
       const session = await getUploadSession(scope, libraryId, itemId, uploadId, tenantId);
       uploaded = Number(session.uploadedBytes ?? uploaded);
       continue;
+    }
+
+    if (res.status === 401) {
+      await endExpiredSession();
+      throw new Error("Authentication expired. Redirecting to login...");
     }
 
     if (!res.ok) {

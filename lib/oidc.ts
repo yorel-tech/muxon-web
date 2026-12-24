@@ -108,6 +108,37 @@ export function getUserManager(): UserManager | null {
   return _manager;
 }
 
+let _renewal: Promise<unknown> | null = null;
+
+/**
+ * Access token of the stored session, or null without one. The token is normally renewed in the
+ * background; if it expired first, e.g. while the computer slept, it is renewed here.
+ */
+export async function getAccessToken(): Promise<string | null> {
+  await fetchOidcConfigIfNeeded();
+  const manager = getUserManager();
+  if (!manager) return null;
+
+  try {
+    let user = await manager.getUser();
+    if (user?.expired && user.refresh_token) {
+      // Requests made at the same time share one renewal.
+      _renewal ??= manager.signinSilent().finally(() => (_renewal = null));
+      try {
+        await _renewal;
+      } catch (error) {
+        // The API rejects the expired token, which ends the session.
+        console.warn("Could not renew the access token:", error);
+      }
+      user = await manager.getUser();
+    }
+    return user?.access_token || null;
+  } catch (error) {
+    console.error("Error getting access token:", error);
+    return null;
+  }
+}
+
 /**
  * Clear the current user session
  * Removes the user from storage and clears the session
@@ -121,4 +152,48 @@ export async function clearUserSession(): Promise<void> {
       console.error("Error clearing user session:", error);
     }
   }
+}
+
+/** Set while this tab signs out through the identity provider, so nothing replaces that navigation. */
+let _isSigningOut = false;
+
+/** Sign out of Muxon and of the identity provider. */
+export async function signOut(): Promise<void> {
+  await fetchOidcConfigIfNeeded();
+  _isSigningOut = true;
+  // The browser may keep this page and show it again on Back.
+  window.addEventListener("pagehide", () => (_isSigningOut = false), { once: true });
+  try {
+    await getUserManager()?.signoutRedirect();
+  } catch (error) {
+    _isSigningOut = false;
+    throw error;
+  }
+}
+
+/** Forget the stored session, which the API no longer accepts, and go to the sign-in page. */
+export async function endExpiredSession(): Promise<void> {
+  await clearUserSession();
+  goToSignIn();
+}
+
+/**
+ * Go to the sign-in page if this browser holds no session, e.g. because another tab ended it.
+ * Stays on the page when the session cannot be read, such as when the OIDC settings fail to load.
+ */
+export async function leaveIfSignedOut(): Promise<void> {
+  await fetchOidcConfigIfNeeded();
+  const manager = getUserManager();
+  if (!manager) return;
+  try {
+    if ((await manager.getUser()) === null) goToSignIn();
+  } catch (error) {
+    console.error("Error reading user session:", error);
+  }
+}
+
+function goToSignIn(): void {
+  if (_isSigningOut) return;
+  // Replace, so that Back does not return to a page that needs a session.
+  window.location.replace("/");
 }
