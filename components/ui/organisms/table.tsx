@@ -61,6 +61,7 @@ export interface TableProps {
 // Helper function to safely get string representation of any value for filtering
 function getFilterableValue(value: unknown): string {
   if (value === null || value === undefined) return "";
+  if (typeof value === "object" && !Array.isArray(value)) return "";
   return String(value);
 }
 

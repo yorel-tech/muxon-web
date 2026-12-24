@@ -1,18 +1,43 @@
-import { apiPost } from "@/lib/api";
+import { apiGet, apiPost } from "@/lib/api";
+import type { JobList } from "@/lib/jobs";
 import type { VmPublishTemplateBody, VmPublishTemplateResponse } from "@/types/content-library";
+import type { Vm } from "@/types/vm";
+
+/** Answer to a request that a background job carries out; `operation_id` is the job's ID. */
+export interface VmOperationResponse {
+  operation_id: string;
+  message?: string;
+}
+
+export async function fetchVms(tenantId: string): Promise<Vm[]> {
+  const data = await apiGet<{ items?: Vm[] }>(`/api/v1/tenants/${tenantId}/vms`);
+  return data?.items ?? [];
+}
+
+export async function fetchVm(tenantId: string, vmId: string): Promise<Vm> {
+  return apiGet<Vm>(`/api/v1/tenants/${tenantId}/vms/${vmId}`);
+}
+
+/** The latest jobs on a VM, newest first. */
+export async function fetchVmJobs(tenantId: string, vmId: string, size: number): Promise<JobList> {
+  return apiGet<JobList>(`/api/v1/tenants/${tenantId}/jobs?entityId=${vmId}&size=${size}`);
+}
 
 export async function attachIsoToVm(
   tenantId: string,
   vmId: string,
   contentItemId: string
-): Promise<unknown> {
+): Promise<VmOperationResponse> {
   return apiPost(`/api/v1/tenants/${tenantId}/vms/${vmId}/attach-iso`, {
     content_item_id: contentItemId,
   });
 }
 
 /** Takes the ISO a VM was installed from out of its drive. */
-export async function detachInstallIso(tenantId: string, vmId: string): Promise<unknown> {
+export async function detachInstallIso(
+  tenantId: string,
+  vmId: string
+): Promise<VmOperationResponse> {
   return apiPost(`/api/v1/tenants/${tenantId}/vms/${vmId}/detach-iso`, {
     device_name: "install",
   });

@@ -63,7 +63,13 @@ const COLUMNS: Column<TaskRow>[] = [
       <div className="max-w-xs">
         <Badge variant={STATUS_VARIANT[row.status] ?? "default"}>
           {row.status.charAt(0) + row.status.slice(1).toLowerCase()}
+          {row.status === "RUNNING" && row.progressPercentage > 0 && ` ${row.progressPercentage}%`}
         </Badge>
+        {row.currentStep && (
+          <p className="mt-1 whitespace-normal break-words text-xs text-console-muted">
+            {row.currentStep}
+          </p>
+        )}
         {row.errorMessage && (
           <p className="mt-1 whitespace-normal break-words text-xs text-error-600">
             {row.errorMessage}
@@ -127,9 +133,18 @@ export interface TaskTableProps {
   emptyMessage: string;
   /** Shows the status tabs above the table. */
   withStatusTabs?: boolean;
+  /** Leaves out the resource, for a list of tasks on one resource. */
+  hideResource?: boolean;
 }
 
-export function TaskTable({ jobs, emptyMessage, withStatusTabs = false }: TaskTableProps) {
+const COLUMNS_WITHOUT_RESOURCE = COLUMNS.filter((column) => column.key !== "entityName");
+
+export function TaskTable({
+  jobs,
+  emptyMessage,
+  withStatusTabs = false,
+  hideResource = false,
+}: TaskTableProps) {
   const rows = useMemo<TaskRow[]>(() => {
     const now = Date.now();
     return jobs.map((job) => ({
@@ -142,7 +157,7 @@ export function TaskTable({ jobs, emptyMessage, withStatusTabs = false }: TaskTa
 
   return (
     <Table
-      columns={COLUMNS}
+      columns={hideResource ? COLUMNS_WITHOUT_RESOURCE : COLUMNS}
       data={rows}
       getRowId={(row: TaskRow) => row.id}
       itemLabel="tasks"

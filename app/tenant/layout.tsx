@@ -1,15 +1,17 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactElement } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Clock } from "lucide-react";
 import { AppShell } from "@/components/ui/organisms/app-shell";
+import { TaskResultBanner } from "@/components/tasks/TaskResultBanner";
 import { TemporaryAccessBanner } from "@/components/users/TemporaryAccessBanner";
 import { useAuth } from "@/lib/auth-context";
 import { CapabilitiesProvider, useCapabilities } from "@/lib/capabilities-context";
 import { TenantProvider, useTenant } from "@/lib/tenant-context";
 import { formatDetailDate } from "@/components/entity-detail/DetailRow";
 import { useTemporaryRoles, type TemporaryRole } from "@/lib/use-temporary-roles";
+import { VmTasksProvider, useVmTasks } from "@/lib/vm-tasks-context";
 
 function TenantSwitcherSelect() {
   const { activeTenant, tenantList, setActiveTenant } = useTenant();
@@ -75,7 +77,25 @@ function TenantShell({ children }: { children: React.ReactNode }) {
     isAuthenticated ? activeTenant?.id : undefined
   );
   useRefreshOnRoleChange(activeTenant?.id, active);
+  const { results } = useVmTasks();
   const bannerRole = ending ?? ended;
+
+  const banners: ReactElement[] = [];
+  if (activeTenant && bannerRole) {
+    banners.push(
+      <TemporaryAccessBanner
+        key={bannerRole.roleName}
+        role={bannerRole}
+        hasEnded={!ending}
+        tenantId={activeTenant.id}
+        tenantName={activeTenant.displayName || activeTenant.name}
+        userId={user?.id}
+        onExtended={reload}
+        onDismiss={dismissEnded}
+      />
+    );
+  }
+  if (results.length > 0) banners.push(<TaskResultBanner key="task-results" />);
 
   return (
     <AppShell
@@ -85,21 +105,7 @@ function TenantShell({ children }: { children: React.ReactNode }) {
       userStatus={active.map((role) => (
         <TemporaryRoleLabel key={role.roleName} role={role} />
       ))}
-      banner={
-        activeTenant &&
-        bannerRole && (
-          <TemporaryAccessBanner
-            key={bannerRole.roleName}
-            role={bannerRole}
-            hasEnded={!ending}
-            tenantId={activeTenant.id}
-            tenantName={activeTenant.displayName || activeTenant.name}
-            userId={user?.id}
-            onExtended={reload}
-            onDismiss={dismissEnded}
-          />
-        )
-      }
+      banners={banners}
       tenantIdForSidebarCounts={activeTenant?.id ?? null}
     >
       {children}
@@ -112,7 +118,9 @@ function TenantConsole({ children }: { children: React.ReactNode }) {
 
   return (
     <CapabilitiesProvider tenantId={activeTenant?.id}>
-      <TenantShell>{children}</TenantShell>
+      <VmTasksProvider tenantId={activeTenant?.id}>
+        <TenantShell>{children}</TenantShell>
+      </VmTasksProvider>
     </CapabilitiesProvider>
   );
 }
