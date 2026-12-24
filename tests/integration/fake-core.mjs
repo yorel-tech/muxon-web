@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 const ALLOWED = {
   network: ["view", "create", "update", "delete", "editContents", "manageSubnetAccess"],
   stack: ["view", "create", "update", "delete"],
-  vm: ["view", "create"],
+  vm: ["view", "create", "attachIso"],
 };
 
 let db;
@@ -34,6 +34,7 @@ function reset(options = {}) {
     floatingIps: [],
     stacks: [],
     vms: [],
+    jobs: [],
     fabricNetworks: [],
     pools: [],
     edgeNodes: [],
@@ -85,6 +86,24 @@ const takeIp = (id) => {
   const ip = find(db.floatingIps, id);
   const inUse = [...db.natGateways, ...db.balancers].some((item) => item.floatingIpId === id);
   if (ip.status !== "AVAILABLE" || inUse) throw new Refusal(409, "Floating IP is already in use");
+};
+
+/** A device change is a job that is done at once. */
+const deviceJob = (vmId, jobType) => {
+  const job = add(db.jobs, { jobType, entityType: "VM", entityId: vmId, status: "COMPLETED" });
+  return { operation_id: job.id, status: "PENDING" };
+};
+const addDevice = (vmId, part, list, values) => {
+  const jobType = list === "disks" ? "VM_ADD_DISK" : "VM_ADD_NIC";
+  const devices = find(db.vms, vmId).spec[part][list];
+  const slot = Math.max(-1, ...devices.map((device) => device.slot)) + 1;
+  devices.push({ ...values, slot });
+  return deviceJob(vmId, jobType);
+};
+const removeDevice = (vmId, part, list, slot) => {
+  const spec = find(db.vms, vmId).spec[part];
+  spec[list] = spec[list].filter((device) => device.slot !== Number(slot));
+  return deviceJob(vmId, list === "disks" ? "VM_REMOVE_DISK" : "VM_REMOVE_NIC");
 };
 
 const T = "/api/v1/tenants/:tenant";
@@ -248,6 +267,20 @@ const routes = {
     return { ...vm, job: { id: randomUUID() } };
   },
   [`GET ${D}/storage-classes`]: () => ["standard"],
+  [`GET ${T}/datacenters/:dc/storage-classes`]: () => ["standard", "fast"],
+
+  [`GET ${T}/vms/:vm`]: (p) => find(db.vms, p.vm),
+  [`GET ${T}/jobs`]: (p, b, query) => ({
+    jobs: db.jobs.filter((job) => job.entityId === query.get("entityId")),
+  }),
+  [`GET ${T}/jobs/:id`]: (p) => find(db.jobs, p.id),
+  [`POST ${T}/vms/:vm/disks`]: (p, body) => addDevice(p.vm, "storage", "disks", body),
+  [`DELETE ${T}/vms/:vm/disks/:slot`]: (p) => {
+    if (Number(p.slot) === 0) throw new Refusal(409, "The boot disk cannot be removed");
+    return removeDevice(p.vm, "storage", "disks", p.slot);
+  },
+  [`POST ${T}/vms/:vm/nics`]: (p, body) => addDevice(p.vm, "network", "nics", body),
+  [`DELETE ${T}/vms/:vm/nics/:slot`]: (p) => removeDevice(p.vm, "network", "nics", p.slot),
 
   [`GET ${S}/fabric-networks`]: () => db.fabricNetworks,
   [`POST ${S}/fabric-networks`]: (p, body) => add(db.fabricNetworks, { ...body, status: "ACTIVE" }),
