@@ -59,12 +59,7 @@
       });
 
       try {
-        const novncMod = await import("https://cdn.jsdelivr.net/npm/@novnc/novnc@1.6.0/+esm");
-        const RFB =
-          typeof novncMod.default === "function" ? novncMod.default : novncMod.default?.default;
-        if (typeof RFB !== "function") {
-          throw new Error("noVNC RFB export not found");
-        }
+        const { default: RFB } = await import("/novnc/core/rfb.js");
         const target = document.getElementById("screen");
         errEl.textContent = "";
         rfb = new RFB(target, ws, {

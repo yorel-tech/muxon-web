@@ -19,9 +19,9 @@ export interface VmConsoleProps {
 }
 
 /**
- * VNC is rendered via `public/vm-console.html`, which loads noVNC from jsDelivr's ESM bundle (`+esm`;
- * esm.sh’s deep file URL returned errors / wrong MIME for this package). SPICE/SERIAL are not supported
- * in-browser here.
+ * VNC is rendered via `public/vm-console.html`, which loads noVNC from `/novnc/` on this app (copied from
+ * node_modules by `scripts/copy-novnc.mjs`), so the console needs no internet access. SPICE/SERIAL are not
+ * supported in-browser here.
  */
 export function VmConsole({
   wsUrl,
