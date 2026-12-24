@@ -66,8 +66,9 @@
           credentials: { password: pwd },
           shared: false,
         });
-        // Match remote framebuffer size to the viewer (ExtendedDesktopSize); avoid blurry CSS upscaling.
-        rfb.scaleViewport = false;
+        // Ask the VM to match the viewer's size (ExtendedDesktopSize). Many guests, such as a text console,
+        // cannot, so also scale the picture to fit instead of scrolling.
+        rfb.scaleViewport = true;
         rfb.resizeSession = true;
         rfb.qualityLevel = 9;
         rfb.addEventListener("connect", () => bumpNovncLayout());

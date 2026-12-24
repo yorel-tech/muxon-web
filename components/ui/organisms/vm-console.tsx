@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/atoms/button";
 import { Maximize2, Minimize2 } from "lucide-react";
 
@@ -16,6 +17,8 @@ export interface VmConsoleProps {
   className?: string;
   /** Classes for the iframe (height, flex, etc.). */
   iframeClassName?: string;
+  /** Where to put the fullscreen button, such as a dialog header. Defaults to above the console. */
+  toolbarTarget?: HTMLElement | null;
 }
 
 /**
@@ -30,6 +33,7 @@ export function VmConsole({
   onDisconnect,
   className = "",
   iframeClassName = "w-full min-h-[480px] rounded-lg border border-gray-700 bg-black",
+  toolbarTarget,
 }: VmConsoleProps) {
   const fullscreenRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -86,6 +90,31 @@ export function VmConsole({
 
   const src = `/vm-console.html?ws=${encodeURIComponent(wsUrl)}&pwd=${encodeURIComponent(remotePassword ?? "")}`;
 
+  const toolbar = (
+    <>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        onClick={() => void toggleFullscreen()}
+        leftIcon={
+          isFullscreen ? (
+            <Minimize2 className="h-4 w-4" aria-hidden />
+          ) : (
+            <Maximize2 className="h-4 w-4" aria-hidden />
+          )
+        }
+      >
+        {isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+      </Button>
+      {onDisconnect && (
+        <Button type="button" variant="secondary" size="sm" onClick={() => onDisconnect()}>
+          Close
+        </Button>
+      )}
+    </>
+  );
+
   return (
     <div className={`flex flex-col gap-2 min-h-0 ${className}`.trim()}>
       <div
@@ -93,33 +122,16 @@ export function VmConsole({
         className="flex flex-col gap-2 min-h-0 flex-1 rounded-lg bg-app p-2 -m-2 data-[fullscreen=true]:bg-black data-[fullscreen=true]:p-2"
         data-fullscreen={isFullscreen ? "true" : "false"}
       >
-        <div className="flex justify-end gap-2 shrink-0">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => void toggleFullscreen()}
-            leftIcon={
-              isFullscreen ? (
-                <Minimize2 className="h-4 w-4" aria-hidden />
-              ) : (
-                <Maximize2 className="h-4 w-4" aria-hidden />
-              )
-            }
-          >
-            {isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-          </Button>
-          {onDisconnect && (
-            <Button type="button" variant="secondary" size="sm" onClick={() => onDisconnect()}>
-              Close
-            </Button>
-          )}
-        </div>
+        {toolbarTarget && !isFullscreen ? (
+          createPortal(toolbar, toolbarTarget)
+        ) : (
+          <div className="flex justify-end gap-2 shrink-0">{toolbar}</div>
+        )}
         <div className="flex flex-col min-h-0 flex-1 bg-black rounded-lg overflow-hidden">
           <iframe
             ref={iframeRef}
             title="VM console"
-            className={iframeClassName}
+            className={isFullscreen ? "flex-1 min-h-0 w-full bg-black" : iframeClassName}
             src={src}
             allow="fullscreen"
             onLoad={() => notifyIframeLayout()}

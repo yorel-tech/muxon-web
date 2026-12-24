@@ -26,6 +26,7 @@ export function VmConsoleModal({ isOpen, tenantId, vmId, vmName, onClose }: VmCo
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [session, setSession] = useState<ConsoleSessionResponse | null>(null);
+  const [toolbar, setToolbar] = useState<HTMLSpanElement | null>(null);
 
   const loadSession = useCallback(async () => {
     setLoading(true);
@@ -85,20 +86,23 @@ export function VmConsoleModal({ isOpen, tenantId, vmId, vmName, onClose }: VmCo
       onClose={onClose}
       title={vmName ? `Console — ${vmName}` : "VM console"}
       titleActions={
-        <button
-          type="button"
-          onClick={openConsoleInNewTab}
-          className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-          title="Open console in a new browser tab"
-        >
-          <ExternalLink className="h-4 w-4 shrink-0" aria-hidden />
-          <span className="hidden sm:inline">New tab</span>
-        </button>
+        <>
+          <span ref={setToolbar} className="inline-flex items-center gap-2" />
+          <button
+            type="button"
+            onClick={openConsoleInNewTab}
+            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+            title="Open console in a new browser tab"
+          >
+            <ExternalLink className="h-4 w-4 shrink-0" aria-hidden />
+            <span className="hidden sm:inline">New tab</span>
+          </button>
+        </>
       }
       size="full"
       closeOnOverlayClick={false}
     >
-      <div className="p-4 flex flex-col gap-3 max-h-[85vh] overflow-auto">
+      <div className="flex flex-col gap-3">
         {loading && (
           <div className="flex items-center gap-2 text-gray-600 dark:text-gray-300">
             <Loader2 className="h-5 w-5 animate-spin" />
@@ -118,7 +122,8 @@ export function VmConsoleModal({ isOpen, tenantId, vmId, vmName, onClose }: VmCo
             wsUrl={wsUrl}
             remotePassword={session.remote_password}
             consoleType={protocol === "SPICE" || protocol === "SERIAL" ? protocol : "VNC"}
-            onDisconnect={onClose}
+            toolbarTarget={toolbar}
+            iframeClassName="w-full h-[62vh] rounded-lg border border-gray-700 bg-black"
           />
         )}
         {session?.expires_at && (
