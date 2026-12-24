@@ -664,8 +664,9 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
 
     return {
       vmClasses: uniqueStrings(vmClasses),
+      // VM create accepts only classes on the datacenter's list, when it has one.
       storageClasses: uniqueStrings(
-        providerStorageClasses.length ? providerStorageClasses : storageClasses
+        storageClasses.length ? storageClasses : providerStorageClasses
       ),
       networkDomains: uniqueStrings(networkDomains),
     };

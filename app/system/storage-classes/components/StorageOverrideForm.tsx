@@ -32,6 +32,7 @@ export default function StorageOverrideForm({
   const [priority, setPriority] = useState(100);
   const [datacenterId, setDatacenterId] = useState("");
   const [addPickerKey, setAddPickerKey] = useState(0);
+  const [typedName, setTypedName] = useState("");
 
   const { data: storageClasses = [] } = useStorageClasses();
   const { data: allProviderStorage = [] } = useProviderStorage(null);
@@ -74,6 +75,11 @@ export default function StorageOverrideForm({
       setProviderStorageNames([...providerStorageNames, raw]);
     }
     setAddPickerKey((k) => k + 1);
+  };
+
+  const handleAddTyped = () => {
+    handleAddStorage(typedName.trim());
+    setTypedName("");
   };
 
   const handleRemoveStorage = (storageName: string) => {
@@ -195,8 +201,8 @@ export default function StorageOverrideForm({
             </span>
             {addStorageOptions.length === 0 ? (
               <p className="text-sm text-gray-500 border rounded-md px-3 py-2 border-gray-200">
-                No inventory for this provider type. Sync storage from provider details or the
-                Provider storage tab.
+                No inventory for this provider type. Type the storage name below, as the hypervisor
+                shows it.
               </p>
             ) : (
               <Select
@@ -208,6 +214,31 @@ export default function StorageOverrideForm({
                 fullWidth
               />
             )}
+
+            <div
+              className="flex gap-2 mt-2"
+              onKeyDown={(e) => {
+                // Enter adds the name; without this it would submit the whole rule.
+                if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
+                  e.preventDefault();
+                  handleAddTyped();
+                }
+              }}
+            >
+              <Input
+                aria-label="Storage name"
+                value={typedName}
+                onChange={(e) => setTypedName(e.target.value)}
+                placeholder="Storage name, e.g. local-lvm"
+                fullWidth
+              />
+              <Button type="button" variant="secondary" onClick={handleAddTyped}>
+                Add
+              </Button>
+            </div>
+            <p className="text-xs text-gray-500 mt-1">
+              New VM disks of this class go on the first storage in the list.
+            </p>
 
             <div className="flex gap-2 flex-wrap min-h-[40px] border border-gray-200 rounded-md p-2 mt-2">
               {providerStorageNames.length === 0 ? (
