@@ -7,12 +7,22 @@ import { Card, CardContent, CardHeader } from "@/components/ui/atoms/card";
 import { Button } from "@/components/ui/atoms/button";
 import { Input } from "@/components/ui/atoms/input";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, Loader2, Pencil, Settings, FileText, Server, X } from "lucide-react";
+import {
+  ArrowLeft,
+  HardDriveDownload,
+  Loader2,
+  Pencil,
+  Settings,
+  FileText,
+  Server,
+  X,
+} from "lucide-react";
 import { apiGet, apiPut, executeLinkAction } from "@/lib/api";
 import { findLink, normalizeEntityLinks } from "@/lib/hateoas";
 import { DetailRow, formatDetailDate } from "@/components/entity-detail/DetailRow";
 import { Tabs } from "@/components/ui/molecules/tabs";
 import { CapacityMeter } from "@/components/ui/molecules/capacity-meter";
+import { ExistingVmsTab } from "@/components/datacenter/ExistingVmsTab";
 import { HealthBadge, formatNodes } from "@/components/datacenter/HealthBadge";
 import { formatGb, measuredCapacity } from "@/lib/capacity";
 import type { DatacenterDetail } from "@/types/datacenter";
@@ -27,6 +37,7 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState("general");
   const [editModal, setEditModal] = useState<"general" | "settings" | "metadata" | null>(null);
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
@@ -233,6 +244,7 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
   const cap = measuredCapacity(datacenter);
   const settings = datacenter.settings ?? {};
   const metadata = datacenter.metadata ?? {};
+  const isProxmox = settings.providerType?.toLowerCase() === "proxmox";
 
   return (
     <div className="min-h-screen bg-app">
@@ -291,6 +303,7 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
         <Tabs
           variant="underline"
           defaultTab="general"
+          onChange={setActiveTab}
           tabs={[
             {
               id: "general",
@@ -392,6 +405,17 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
                 </Card>
               ),
             },
+            ...(isProxmox
+              ? [
+                  {
+                    id: "existing-vms",
+                    label: "Existing VMs",
+                    icon: <HardDriveDownload className="h-4 w-4" />,
+                    // Reads from Proxmox, so it loads only when the tab is open.
+                    content: activeTab === "existing-vms" && <ExistingVmsTab datacenterId={id} />,
+                  },
+                ]
+              : []),
             {
               id: "metadata",
               label: "Metadata",
