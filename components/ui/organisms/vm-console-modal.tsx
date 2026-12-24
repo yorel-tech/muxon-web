@@ -123,7 +123,7 @@ export function VmConsoleModal({ isOpen, tenantId, vmId, vmName, onClose }: VmCo
             remotePassword={session.remote_password}
             consoleType={protocol === "SPICE" || protocol === "SERIAL" ? protocol : "VNC"}
             toolbarTarget={toolbar}
-            iframeClassName="w-full h-[62vh] rounded-lg border border-gray-700 bg-black"
+            iframeClassName="w-full h-[calc(90vh-13rem)] rounded-lg border border-gray-700 bg-black"
           />
         )}
         {session?.expires_at && (

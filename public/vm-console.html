@@ -19,6 +19,10 @@
         min-height: 0;
         box-sizing: border-box;
       }
+      /* The message box must take no room when there is no message. */
+      #err:empty {
+        display: none;
+      }
       #err {
         color: #f87171;
         font-family: system-ui, sans-serif;
