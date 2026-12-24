@@ -242,5 +242,7 @@ export interface VmPublishTemplateBody {
 export interface VmPublishTemplateResponse {
   content_item_id?: string;
   contentItemId?: string;
+  /** ID of the job that publishes the template. */
+  operation_id: string;
   message?: string;
 }

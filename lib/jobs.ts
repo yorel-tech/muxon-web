@@ -11,6 +11,10 @@ export interface Job {
   entityName: string | null;
   taskCount: number;
   tasksDone: number;
+  /** 0 until the worker reports progress. */
+  progressPercentage: number;
+  /** What the worker is doing, when it says so. */
+  currentStep: string | null;
   createdAt: string;
   /** Null until a worker starts the job. */
   startedAt: string | null;

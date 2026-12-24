@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { CollapsibleSidebar } from "@/components/ui/organisms/collapsible-sidebar";
 import { Header } from "@/components/ui/organisms/header";
@@ -45,8 +45,8 @@ export interface AppShellProps {
   tenantSwitcher?: ReactNode;
   /** Shown in the header beside the user's name. */
   userStatus?: ReactNode;
-  /** Shown under the header on every page, while there is something to say. */
-  banner?: ReactNode;
+  /** Shown under the header on every page, one below the other. Leave out empty ones. */
+  banners?: ReactElement[];
   tenantIdForSidebarCounts?: string | null;
   children: ReactNode;
 }
@@ -61,7 +61,7 @@ export function AppShell({
   settingsHref,
   tenantSwitcher,
   userStatus,
-  banner,
+  banners = [],
   tenantIdForSidebarCounts,
   children,
 }: AppShellProps) {
@@ -89,16 +89,20 @@ export function AppShell({
           chromeVisibility
         )}
       />
-      {banner && (
+      {banners.length > 0 && (
         <div
-          style={{ top: HEADER_HEIGHT, height: BANNER_HEIGHT }}
+          style={{ top: HEADER_HEIGHT }}
           className={cn(
             "fixed right-0 z-30 transition-[left] duration-200",
             sidebarInset,
             chromeVisibility
           )}
         >
-          {banner}
+          {banners.map((banner, index) => (
+            <div key={banner.key ?? index} style={{ height: BANNER_HEIGHT }}>
+              {banner}
+            </div>
+          ))}
         </div>
       )}
       <CollapsibleSidebar
@@ -115,7 +119,7 @@ export function AppShell({
           "console-main transition-[margin] duration-200",
           isSidebarOpen ? "ml-64" : "ml-16"
         )}
-        style={{ paddingTop: HEADER_HEIGHT + (banner ? BANNER_HEIGHT : 0) }}
+        style={{ paddingTop: HEADER_HEIGHT + banners.length * BANNER_HEIGHT }}
       >
         {children}
       </main>

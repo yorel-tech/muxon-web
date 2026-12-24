@@ -1,19 +1,18 @@
 "use client";
 
-import { Suspense, useState, useEffect, useCallback } from "react";
-import { useSearchParams } from "next/navigation";
+import { Suspense, useState, useEffect, useCallback, useRef } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Table, Column } from "@/components/ui/organisms/table";
 import { ContentPageHeader } from "@/components/ui/organisms/content-page-header";
 import { LoadError } from "@/components/ui/molecules/load-error";
 import { DataRegion } from "@/components/ui/organisms/data-region";
-import { Badge } from "@/components/ui/atoms/badge";
 import { Button } from "@/components/ui/atoms/button";
 import { Input } from "@/components/ui/atoms/input";
 import { Modal } from "@/components/ui/molecules/modal";
-import { Dropdown, DropdownOption } from "@/components/ui/molecules/dropdown";
+import { Dropdown } from "@/components/ui/molecules/dropdown";
 import { RowActionsTrigger } from "@/components/DynamicContextMenu";
 import { Plus, Loader2, ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
-import { VmConsoleModal } from "@/components/ui/organisms/vm-console-modal";
 import { apiGet, apiPost } from "@/lib/api";
 import { useTenantId } from "@/lib/use-tenant-id";
 import {
@@ -23,8 +22,6 @@ import {
 } from "@/lib/api/content-library";
 import type { ContentLibraryRow, ContentItemRow } from "@/types/content-library";
 import type { VmTemplateSpec } from "@/types/vm-template-spec";
-import { AttachIsoModal } from "@/components/vm/AttachIsoModal";
-import { PublishTemplateModal } from "@/components/vm/PublishTemplateModal";
 import {
   InstallFromIsoFields,
   installPayload,
@@ -32,21 +29,14 @@ import {
   validateInstall,
   type InstallChoice,
 } from "@/components/vm/InstallFromIsoFields";
-import { detachInstallIso } from "@/lib/api/vm";
+import { useVmActions } from "@/components/vm/useVmActions";
+import { VmStatusBadge } from "@/components/vm/VmStatusBadge";
+import { fetchVms } from "@/lib/api/vm";
 import { useCapabilities } from "@/lib/capabilities-context";
-
-interface VmRow {
-  id: string;
-  name: string;
-  status?: string;
-  flavor?: string;
-  image?: string;
-  datacenter?: string;
-  node?: string;
-  ipAddresses?: string[];
-  createdAt?: string;
-  installIsoId?: string;
-}
+import { usePoll } from "@/lib/use-poll";
+import { vmSizeLabel } from "@/lib/vm";
+import { useOnVmTaskEnd, useVmTasks } from "@/lib/vm-tasks-context";
+import type { Vm } from "@/types/vm";
 
 /** Tenant datacenter grant (from GET /api/v1/tenants/{id}/datacenters) */
 interface DatacenterSettings {
@@ -181,8 +171,10 @@ function computeFromProfile(profile: ComputeProfile, current: ComputeSpec): Comp
 function TenantVmsPageInner() {
   const { tenantId } = useTenantId();
   const { can } = useCapabilities();
+  const router = useRouter();
+  const { follow } = useVmTasks();
   const searchParams = useSearchParams();
-  const [vms, setVms] = useState<VmRow[]>([]);
+  const [vms, setVms] = useState<Vm[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -205,54 +197,46 @@ function TenantVmsPageInner() {
   const [isoCandidatesLoading, setIsoCandidatesLoading] = useState(false);
   const [contentLibraries, setContentLibraries] = useState<ContentLibraryRow[]>([]);
   const [clLoading, setClLoading] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
   /** Set while "Install from ISO" is on. */
   const [install, setInstall] = useState<InstallChoice | null>(null);
   const [installLibraryId, setInstallLibraryId] = useState("");
   const [installIsos, setInstallIsos] = useState<ContentItemRow[]>([]);
   const [installIsosLoading, setInstallIsosLoading] = useState(false);
-  const [attachIsoVm, setAttachIsoVm] = useState<VmRow | null>(null);
-  const [publishVm, setPublishVm] = useState<VmRow | null>(null);
-  const [consoleVm, setConsoleVm] = useState<VmRow | null>(null);
 
+  const latestLoad = useRef(0);
   const loadVms = useCallback(async () => {
+    const load = ++latestLoad.current;
     if (!tenantId) {
       setVms([]);
       setLoading(false);
       return;
     }
-    setLoadError(null);
+    // Only the latest request counts, also when an older one is answered later.
+    const isLatest = () => load === latestLoad.current;
     try {
-      const data = await apiGet<{ items?: unknown[]; total?: number }>(
-        `/api/v1/tenants/${tenantId}/vms`
-      );
-      const list = Array.isArray(data) ? data : (data?.items ?? []);
-      setVms(
-        (list as Record<string, unknown>[]).map((vm) => ({
-          id: String(vm.id ?? ""),
-          name: String(vm.name ?? vm.id ?? ""),
-          status: (vm.status as string) ?? "unknown",
-          flavor: (vm.flavor as string) ?? (vm.vmClass as string),
-          image: (vm.image as string) ?? (vm.imageId as string),
-          datacenter: (vm.datacenterId as string) ?? (vm.datacenter as string),
-          node: vm.node_name as string | undefined,
-          ipAddresses: (vm.ip_addresses as string[] | undefined) ?? [],
-          createdAt: vm.createdAt as string,
-          installIsoId: vm.install_iso_content_item_id as string | undefined,
-        }))
-      );
-    } catch (error) {
-      setVms([]);
-      setLoadError(error instanceof Error ? error.message : "Unknown error");
-    } finally {
-      setLoading(false);
+      const next = await fetchVms(tenantId);
+      if (!isLatest()) return;
+      setVms(next);
+      setLoadError(null);
+    } catch (e) {
+      if (!isLatest()) return;
+      setLoadError(e instanceof Error ? e.message : "Unknown error");
     }
+    setLoading(false);
   }, [tenantId]);
 
   useEffect(() => {
     setLoading(true);
+    setVms([]);
     loadVms();
   }, [loadVms]);
+
+  usePoll(
+    loadVms,
+    vms.some((vm) => vm.current_task)
+  );
+  useOnVmTaskEnd(loadVms);
+  const { optionsFor, dialogs } = useVmActions(tenantId, loadVms);
 
   const loadGrants = useCallback(async () => {
     if (!tenantId) {
@@ -728,7 +712,16 @@ function TenantVmsPageInner() {
           os: createForm.spec.os,
         },
       };
-      await apiPost(`/api/v1/tenants/${tenantId}/vms`, payload);
+      const created = await apiPost<{ id: string; name: string; job: { id: string } }>(
+        `/api/v1/tenants/${tenantId}/vms`,
+        payload
+      );
+      follow({
+        jobId: created.job.id,
+        jobType: "VM_CREATE",
+        vmId: created.id,
+        vmName: created.name,
+      });
       setInstall(null);
       setInstallLibraryId("");
       handleCloseWizard();
@@ -741,86 +734,21 @@ function TenantVmsPageInner() {
     }
   };
 
-  const getStatusVariant = (status: string): "success" | "warning" | "error" | "default" => {
-    if (status === "running" || status === "active") return "success";
-    if (status === "stopped" || status === "paused") return "default";
-    if (status === "error" || status === "failed") return "error";
-    return "warning";
-  };
-
-  const ejectInstallIso = async (row: VmRow) => {
-    if (!tenantId) return;
-    setActionError(null);
-    try {
-      await detachInstallIso(tenantId, row.id);
-      await loadVms();
-    } catch (e) {
-      setActionError(e instanceof Error ? e.message : "Failed to eject the install ISO.");
-    }
-  };
-
-  const vmActionOptions = (row: VmRow): DropdownOption[] => {
-    const opts: DropdownOption[] = [];
-    if ((row.status ?? "").toUpperCase() === "ACTIVE" && can("vm", "consoleAccess")) {
-      opts.push(
-        {
-          label: "View console",
-          onClick: () => setConsoleVm(row),
-        },
-        {
-          label: "Open console in new tab",
-          onClick: () => {
-            const q = row.name ? `?name=${encodeURIComponent(row.name)}` : "";
-            const hadModalForThisVm = consoleVm?.id === row.id;
-            if (hadModalForThisVm) {
-              setConsoleVm(null);
-            }
-            const open = () =>
-              window.open(`/tenant/vms/${row.id}/console${q}`, "_blank", "noopener,noreferrer");
-            if (hadModalForThisVm) {
-              window.setTimeout(open, 300);
-            } else {
-              open();
-            }
-          },
-        }
-      );
-    }
-    if (can("vm", "attachIso")) {
-      opts.push({
-        label: "Attach ISO",
-        onClick: () => setAttachIsoVm(row),
-      });
-    }
-    if (can("vm", "attachIso") && row.installIsoId) {
-      opts.push({
-        label: "Eject install ISO",
-        onClick: () => void ejectInstallIso(row),
-      });
-    }
-    if (can("vm", "publishTemplate")) {
-      opts.push({
-        label: "Publish as template",
-        onClick: () => setPublishVm(row),
-      });
-    }
-    return opts;
-  };
-
-  const columns: Column<VmRow>[] = [
+  const columns: Column<Vm>[] = [
     {
       key: "actions",
       header: "",
       cell: (row) => (
-        <div className="flex justify-start" onClick={(e) => e.stopPropagation()}>
-          {vmActionOptions(row).length > 0 && (
-            <Dropdown
-              trigger={<RowActionsTrigger title="VM actions" />}
-              options={vmActionOptions(row)}
-              position="right"
-              usePortal
-            />
-          )}
+        <div className="flex justify-start">
+          <Dropdown
+            trigger={<RowActionsTrigger title="VM actions" />}
+            options={[
+              { label: "View details", onClick: () => router.push(`/tenant/vms/${row.id}`) },
+              ...optionsFor(row),
+            ]}
+            position="right"
+            usePortal
+          />
         </div>
       ),
       sortable: false,
@@ -828,60 +756,68 @@ function TenantVmsPageInner() {
     {
       key: "name",
       header: "Name",
-      cell: (row) => <div className="font-medium text-gray-900 dark:text-gray-100">{row.name}</div>,
+      cell: (row) => (
+        <Link
+          href={`/tenant/vms/${row.id}`}
+          className="font-medium text-content hover:text-accent-ink hover:underline"
+        >
+          {row.name}
+        </Link>
+      ),
       sortable: true,
     },
     {
       key: "status",
       header: "Status",
-      cell: (row) => (
-        <Badge variant={getStatusVariant(row.status ?? "")}>{row.status ?? "—"}</Badge>
-      ),
+      cell: (row) => <VmStatusBadge vm={row} stacked />,
       sortable: true,
     },
     {
-      key: "flavor",
-      header: "Flavor",
+      key: "size",
+      header: "Size",
       cell: (row) => (
-        <span className="text-gray-600 dark:text-gray-400 text-sm">{row.flavor ?? "—"}</span>
+        <span className="tabular-nums text-console-muted">{vmSizeLabel(row.spec) ?? "—"}</span>
       ),
       sortable: true,
+      sortValue: (row) => row.spec?.compute?.cpus ?? 0,
     },
     {
-      key: "image",
+      key: "content_item_name",
       header: "Image",
       cell: (row) => (
-        <span className="text-gray-600 dark:text-gray-400 text-sm truncate max-w-[120px] block">
-          {row.image ?? "—"}
+        <span
+          className="block max-w-32 truncate text-console-muted"
+          title={row.content_item_name ?? row.install_iso_name ?? undefined}
+        >
+          {row.content_item_name ?? row.install_iso_name ?? "—"}
         </span>
       ),
       sortable: true,
+      sortValue: (row) => row.content_item_name ?? row.install_iso_name ?? "",
     },
     {
-      key: "datacenter",
+      key: "datacenter_name",
       header: "Datacenter",
-      cell: (row) => (
-        <span className="text-gray-600 dark:text-gray-400 text-sm">{row.datacenter ?? "—"}</span>
-      ),
+      cell: (row) => <span className="text-console-muted">{row.datacenter_name ?? "—"}</span>,
       sortable: true,
     },
     {
-      key: "node",
+      key: "node_name",
       header: "Node",
-      cell: (row) => <span className="text-sm">{row.node || "—"}</span>,
+      cell: (row) => <span className="text-sm">{row.node_name || "—"}</span>,
       sortable: true,
     },
     {
-      key: "ipAddresses",
+      key: "ip_addresses",
       header: "IP address",
-      cell: (row) => <span className="text-sm">{row.ipAddresses?.join(", ") || "—"}</span>,
+      cell: (row) => <span className="text-sm">{row.ip_addresses?.join(", ") || "—"}</span>,
       sortable: false,
     },
     {
       key: "createdAt",
       header: "Created",
       cell: (row) => (
-        <span className="text-gray-500 dark:text-gray-400 text-sm">
+        <span className="text-console-muted">
           {row.createdAt ? new Date(row.createdAt).toLocaleDateString() : "—"}
         </span>
       ),
@@ -1799,24 +1735,20 @@ function TenantVmsPageInner() {
           </div>
         </Modal>
 
-        {actionError && (
-          <p role="alert" className="mb-2 text-sm text-red-600 dark:text-red-400">
-            {actionError}
-          </p>
-        )}
-
         <DataRegion>
           {loading ? (
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-8 w-8 animate-spin text-console-muted" />
             </div>
-          ) : loadError ? (
+          ) : loadError && vms.length === 0 ? (
             <LoadError what="VMs" message={loadError} onRetry={loadVms} />
           ) : (
             <Table
               itemLabel="VMs"
               columns={columns}
               data={vms}
+              getRowId={(vm: Vm) => vm.id}
+              onRowClick={(vm: Vm) => router.push(`/tenant/vms/${vm.id}`)}
               emptyMessage={
                 can("vm", "create") ? "No VMs yet. Create one to get started." : "No VMs yet."
               }
@@ -1826,35 +1758,7 @@ function TenantVmsPageInner() {
         </DataRegion>
       </div>
 
-      {tenantId && attachIsoVm && (
-        <AttachIsoModal
-          isOpen
-          onClose={() => setAttachIsoVm(null)}
-          tenantId={tenantId}
-          vmId={attachIsoVm.id}
-          vmName={attachIsoVm.name}
-          onSuccess={() => void loadVms()}
-        />
-      )}
-      {tenantId && publishVm && (
-        <PublishTemplateModal
-          isOpen
-          onClose={() => setPublishVm(null)}
-          tenantId={tenantId}
-          vmId={publishVm.id}
-          vmName={publishVm.name}
-          onSuccess={() => void loadVms()}
-        />
-      )}
-      {tenantId && consoleVm && (
-        <VmConsoleModal
-          isOpen
-          onClose={() => setConsoleVm(null)}
-          tenantId={tenantId}
-          vmId={consoleVm.id}
-          vmName={consoleVm.name}
-        />
-      )}
+      {dialogs}
     </div>
   );
 }

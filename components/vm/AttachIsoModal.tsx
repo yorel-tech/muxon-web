@@ -18,7 +18,8 @@ export interface AttachIsoModalProps {
   tenantId: string;
   vmId: string;
   vmName: string;
-  onSuccess: () => void;
+  /** Receives the ID of the job that attaches the ISO. */
+  onSuccess: (jobId: string) => void;
 }
 
 type Step = "library" | "iso";
@@ -129,8 +130,8 @@ export function AttachIsoModal({
     setSubmitting(true);
     setError(null);
     try {
-      await attachIsoToVm(tenantId, vmId, selectedIsoId);
-      onSuccess();
+      const { operation_id } = await attachIsoToVm(tenantId, vmId, selectedIsoId);
+      onSuccess(operation_id);
       handleClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Attach failed");

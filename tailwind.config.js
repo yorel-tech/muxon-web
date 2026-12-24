@@ -32,6 +32,15 @@ module.exports = {
   content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
   theme: {
     extend: {
+      keyframes: {
+        indeterminate: {
+          from: { transform: "translateX(-100%)" },
+          to: { transform: "translateX(300%)" },
+        },
+      },
+      animation: {
+        indeterminate: "indeterminate 1.6s ease-in-out infinite",
+      },
       colors: {
         primary: scale("--color-primary"),
         accent: {

@@ -17,7 +17,8 @@ export interface PublishTemplateModalProps {
   tenantId: string;
   vmId: string;
   vmName: string;
-  onSuccess: () => void;
+  /** Receives the ID of the job that publishes the template. */
+  onSuccess: (jobId: string) => void;
 }
 
 export function PublishTemplateModal({
@@ -89,7 +90,7 @@ export function PublishTemplateModal({
         contentItemId: res.content_item_id ?? res.contentItemId,
         libraryId,
       });
-      onSuccess();
+      onSuccess(res.operation_id);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Publish failed");
     } finally {
