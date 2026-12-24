@@ -30,11 +30,14 @@ export async function fetchIdpUsers(idpId: string = DEFAULT_IDP_ID): Promise<Idp
   }));
 }
 
-/** Roles that can be given in this scope. The API returns every role whatever the query says. */
-export async function fetchRoles(scope: UserScope["type"]): Promise<Role[]> {
-  const data = await apiGet("/api/v1/roles");
+/** Roles that can be given in this scope. */
+export async function fetchRoles(scope: UserScope): Promise<Role[]> {
+  // Tenant administrators cannot read the platform's list, so a tenant has its own.
+  const path =
+    scope.type === "system" ? "/api/v1/roles" : `/api/v1/tenants/${scope.tenantId}/roles`;
+  const data = await apiGet(path);
   const roles: Role[] = Array.isArray(data) ? data : (data?.items ?? []);
-  return roles.filter((role) => (role.scopeType === "system") === (scope === "system"));
+  return roles.filter((role) => (role.scopeType === "system") === (scope.type === "system"));
 }
 
 export async function addUsers(

@@ -4,6 +4,7 @@ import {
   Building2,
   Cloud,
   HardDrive,
+  KeyRound,
   LayoutDashboard,
   ListChecks,
   Monitor,
@@ -60,6 +61,8 @@ const SYSTEM_NAV: NavGroup[] = [
     items: [
       { id: "tenants", label: "Tenants", icon: Building2, href: "/system/tenants" },
       { id: "users", label: "Users", icon: Users, href: "/system/users" },
+      { id: "roles", label: "Roles", icon: Shield, href: "/system/roles" },
+      { id: "api-tokens", label: "API tokens", icon: KeyRound, href: "/system/api-tokens" },
     ],
   },
   {
@@ -100,6 +103,7 @@ const TENANT_NAV: NavGroup[] = [
     items: [
       { id: "users", label: "Users", icon: Users, href: "/tenant/users" },
       { id: "roles", label: "Roles", icon: Shield, href: "/tenant/roles" },
+      { id: "api-tokens", label: "API tokens", icon: KeyRound, href: "/tenant/api-tokens" },
     ],
   },
   {
