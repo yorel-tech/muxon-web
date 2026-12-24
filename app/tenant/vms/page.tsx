@@ -289,41 +289,6 @@ function TenantVmsPageInner() {
         setStorageClassesError(null);
         return;
       }
-      const overrideStorageClasses = Array.from(
-        new Set((selectedGrant.overrideSettings?.storageClasses ?? []).filter(Boolean))
-      );
-      if (overrideStorageClasses.length > 0) {
-        setStorageClasses(overrideStorageClasses);
-        setStorageClassesLoading(false);
-        setStorageClassesError(null);
-        const allowed = new Set(overrideStorageClasses);
-        setCreateForm((f) => {
-          const vmStorageClass = f.spec.storage.vmStorageClass;
-          const nextVmStorageClass =
-            vmStorageClass && allowed.has(vmStorageClass) ? vmStorageClass : undefined;
-          const nextDisks = f.spec.storage.disks.map((disk) => ({
-            ...disk,
-            storageClass:
-              disk.storageClass && allowed.has(disk.storageClass) ? disk.storageClass : undefined,
-          }));
-          const diskChanged = nextDisks.some(
-            (d, i) => d.storageClass !== f.spec.storage.disks[i]?.storageClass
-          );
-          if (!diskChanged && nextVmStorageClass === vmStorageClass) return f;
-          return {
-            ...f,
-            spec: {
-              ...f.spec,
-              storage: {
-                ...f.spec.storage,
-                vmStorageClass: nextVmStorageClass,
-                disks: nextDisks,
-              },
-            },
-          };
-        });
-        return;
-      }
       const datacenterId = selectedGrant?.datacenterId || selectedGrant?.datacenter?.id;
       if (!datacenterId) {
         setStorageClasses([]);

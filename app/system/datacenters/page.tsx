@@ -321,7 +321,6 @@ export default function DatacentersPage() {
         },
         settings: {
           vmClasses: ["small", "medium", "large"],
-          storageClasses: ["gold", "silver"],
           networkDomains: ["private", "public"],
         },
       };
