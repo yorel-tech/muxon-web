@@ -1,12 +1,18 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import { Loader2 } from "lucide-react";
+import { TaskTable } from "@/components/tasks/task-table";
+import { Card, CardContent, CardHeader } from "@/components/ui/atoms/card";
 import { SummaryBand } from "@/components/ui/organisms/summary-band";
 import { LoadError } from "@/components/ui/molecules/load-error";
+import { RoleChangesCard } from "@/components/users/RoleChangesCard";
 import { formatNumber } from "@/lib/capacity";
 import { apiGet } from "@/lib/api";
+import { useCapabilities } from "@/lib/capabilities-context";
+import type { Job, JobList } from "@/lib/jobs";
 import { useTenantId } from "@/lib/use-tenant-id";
 
 interface TenantOverviewResponse {
@@ -15,8 +21,60 @@ interface TenantOverviewResponse {
   vmCount: number;
 }
 
+const RECENT_JOB_COUNT = 10;
+
+function RecentActivityCard({ tenantId }: { tenantId: string }) {
+  const [jobs, setJobs] = useState<Job[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const data = await apiGet<JobList>(
+        `/api/v1/tenants/${tenantId}/jobs?size=${RECENT_JOB_COUNT}`
+      );
+      setJobs(data?.jobs ?? []);
+    } catch (e) {
+      setJobs(null);
+      setError(e instanceof Error ? e.message : "Unknown error");
+    }
+  }, [tenantId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold text-content">Recent Activity</h2>
+          <Link
+            href="/tenant/tasks"
+            className="text-sm font-medium text-accent-ink hover:underline"
+          >
+            View all tasks
+          </Link>
+        </div>
+      </CardHeader>
+      <CardContent className="p-0">
+        {jobs ? (
+          <TaskTable jobs={jobs} emptyMessage="No recent activity" />
+        ) : error ? (
+          <LoadError what="recent activity" message={error} onRetry={load} />
+        ) : (
+          <div className="flex justify-center py-12">
+            <Loader2 className="h-6 w-6 animate-spin text-console-muted" />
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function TenantDashboardPage() {
   const { tenantId } = useTenantId();
+  const { can } = useCapabilities();
   const [overview, setOverview] = useState<TenantOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -73,6 +131,13 @@ export default function TenantDashboardPage() {
             { label: "VMs", value: count(overview?.vmCount) },
           ]}
         />
+      )}
+
+      {tenantId && (
+        <div key={tenantId} className="mt-6 space-y-6">
+          {can("user", "view") && <RoleChangesCard tenantId={tenantId} />}
+          {can("vm", "view") && <RecentActivityCard tenantId={tenantId} />}
+        </div>
       )}
     </div>
   );

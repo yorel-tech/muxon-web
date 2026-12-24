@@ -17,6 +17,8 @@ export interface HeaderProps {
   location?: { group?: string; item: NavItem } | null;
   /** Optional slot rendered between the logo and the right-side actions (e.g. a tenant switcher). */
   tenantSwitcher?: React.ReactNode;
+  /** Optional slot beside the user's name (e.g. a role that is about to end). */
+  userStatus?: React.ReactNode;
   onSettingsClick?: () => void;
   onLogout?: () => void;
   className?: string;
@@ -28,6 +30,7 @@ export const Header = forwardRef<HTMLDivElement, HeaderProps>(
       variant = "core",
       location,
       tenantSwitcher,
+      userStatus,
       onSettingsClick,
       onLogout,
       className = "",
@@ -75,6 +78,7 @@ export const Header = forwardRef<HTMLDivElement, HeaderProps>(
 
           {/* Right: User menu */}
           <div className="flex items-center gap-1">
+            {userStatus}
             {/* User profile menu */}
             {canShowUserMenu && (
               <div ref={userMenuRef} className="relative">

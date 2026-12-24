@@ -10,6 +10,7 @@ import { useProductInfo } from "@/lib/product-info-context";
 import { cn } from "@/lib/utils";
 
 const HEADER_HEIGHT = 56;
+const BANNER_HEIGHT = 48;
 
 async function handleSignOut() {
   try {
@@ -27,6 +28,10 @@ export interface AppShellProps {
   role: ConsoleRole;
   settingsHref: string;
   tenantSwitcher?: ReactNode;
+  /** Shown in the header beside the user's name. */
+  userStatus?: ReactNode;
+  /** Shown under the header on every page, while there is something to say. */
+  banner?: ReactNode;
   tenantIdForSidebarCounts?: string | null;
   children: ReactNode;
 }
@@ -40,6 +45,8 @@ export function AppShell({
   role,
   settingsHref,
   tenantSwitcher,
+  userStatus,
+  banner,
   tenantIdForSidebarCounts,
   children,
 }: AppShellProps) {
@@ -57,6 +64,7 @@ export function AppShell({
         variant={isEnterprise ? "enterprise" : "core"}
         location={findNavLocation(role, pathname)}
         tenantSwitcher={tenantSwitcher}
+        userStatus={userStatus}
         onSettingsClick={() => router.push(settingsHref)}
         onLogout={handleSignOut}
         className={cn(
@@ -65,6 +73,18 @@ export function AppShell({
           chromeVisibility
         )}
       />
+      {banner && (
+        <div
+          style={{ top: HEADER_HEIGHT, height: BANNER_HEIGHT }}
+          className={cn(
+            "fixed right-0 z-30 transition-[left] duration-200",
+            sidebarInset,
+            chromeVisibility
+          )}
+        >
+          {banner}
+        </div>
+      )}
       <CollapsibleSidebar
         isOpen={isSidebarOpen}
         onToggle={() => setIsSidebarOpen((open) => !open)}
@@ -79,7 +99,7 @@ export function AppShell({
           "console-main transition-[margin] duration-200",
           isSidebarOpen ? "ml-64" : "ml-16"
         )}
-        style={{ paddingTop: HEADER_HEIGHT }}
+        style={{ paddingTop: HEADER_HEIGHT + (banner ? BANNER_HEIGHT : 0) }}
       >
         {children}
       </main>
