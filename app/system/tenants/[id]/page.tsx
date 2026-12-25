@@ -6,9 +6,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader } from "@/components/ui/atoms/card";
 import { Button } from "@/components/ui/atoms/button";
 import { Input } from "@/components/ui/atoms/input";
+import { LeaseRulesCard } from "@/components/tenants/LeaseRulesCard";
 import { AddUsersModal } from "@/components/users/AddUsersModal";
 import { TemporaryAccessModal } from "@/components/users/TemporaryAccessModal";
 import { useAuth } from "@/lib/auth-context";
+import { LEASE_RULES } from "@/lib/lease";
 import { useProductInfo } from "@/lib/product-info-context";
 import { Select } from "@/components/ui/atoms/select";
 import { fetchRoles, type Role } from "@/lib/users";
@@ -20,6 +22,7 @@ import { RowActionsTrigger } from "@/components/DynamicContextMenu";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft,
+  CalendarClock,
   Loader2,
   Pencil,
   Trash2,
@@ -339,7 +342,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
   const [addUserModal, setAddUserModal] = useState(false);
   const [temporaryAccessModal, setTemporaryAccessModal] = useState(false);
   const { user: currentUser } = useAuth();
-  const { isEnterprise } = useProductInfo();
+  const { isEnterprise, hasCapability } = useProductInfo();
   const [addDatacenterModal, setAddDatacenterModal] = useState(false);
 
   // Add Datacenter wizard state
@@ -870,7 +873,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
   const loadTenantRoles = async () => {
     setRolesError(null);
     try {
-      setTenantRoles(await fetchRoles("tenant"));
+      setTenantRoles(await fetchRoles({ type: "tenant", tenantId: id }));
     } catch (e) {
       setRolesError(e instanceof Error ? e.message : "Unknown error");
     }
@@ -1309,6 +1312,16 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                 </Card>
               ),
             },
+            ...(hasCapability(LEASE_RULES)
+              ? [
+                  {
+                    id: "leases",
+                    label: "Leases",
+                    icon: <CalendarClock className="h-4 w-4" />,
+                    content: <LeaseRulesCard tenantId={id} />,
+                  },
+                ]
+              : []),
             {
               id: "users",
               label: "Users",

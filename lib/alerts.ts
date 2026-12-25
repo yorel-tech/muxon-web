@@ -1,0 +1,74 @@
+import { apiGet, apiPost, apiPut } from "@/lib/api";
+
+export type AlertSeverity = "WARNING" | "CRITICAL";
+
+export interface PlatformAlert {
+  id: string;
+  rule: string;
+  severity: AlertSeverity;
+  resourceType: string;
+  resourceId: string;
+  resourceName: string;
+  message: string;
+  openedAt: string;
+  resolvedAt?: string | null;
+  acknowledgedAt?: string | null;
+  acknowledgedBy?: string | null;
+}
+
+export interface AlertList {
+  items: PlatformAlert[];
+  total: number;
+}
+
+export interface NotificationSettings {
+  emailEnabled: boolean;
+  emailRecipients: string[];
+  webhookEnabled: boolean;
+  webhookUrl?: string | null;
+  /** Sent only; the API never returns it. */
+  webhookSecret?: string;
+  webhookSecretSet?: boolean;
+  minimumSeverity: AlertSeverity;
+}
+
+const TITLES: Record<string, string> = {
+  PROVIDER_ERROR: "Provider connection failed",
+  PROVIDER_UNREACHABLE: "Provider is not answering",
+  NODE_DOWN: "Node is down",
+  CLUSTER_MEMORY_HIGH: "Cluster memory is nearly full",
+  CLUSTER_STORAGE_HIGH: "Cluster storage is nearly full",
+  VM_ERROR: "VM is in error",
+  JOB_FAILED: "Task failed",
+};
+
+export function alertTitle(alert: PlatformAlert): string {
+  return `${TITLES[alert.rule] ?? alert.rule}: ${alert.resourceName}`;
+}
+
+/** The console page of what the alert is about, where the system portal has one. */
+export function alertLink(alert: PlatformAlert): string | null {
+  return alert.resourceType === "PROVIDER" ? `/system/providers/${alert.resourceId}` : null;
+}
+
+export function fetchAlerts(state: "open" | "resolved", perPage = 100): Promise<AlertList> {
+  return apiGet<AlertList>(`/api/v1/alerts?state=${state}&per_page=${perPage}`);
+}
+
+export function acknowledgeAlert(id: string): Promise<PlatformAlert> {
+  return apiPost<PlatformAlert>(`/api/v1/alerts/${id}/acknowledge`);
+}
+
+export function fetchNotificationSettings(): Promise<NotificationSettings> {
+  return apiGet<NotificationSettings>("/api/v1/alert-notification-settings");
+}
+
+export function saveNotificationSettings(
+  settings: NotificationSettings
+): Promise<NotificationSettings> {
+  return apiPut<NotificationSettings>("/api/v1/alert-notification-settings", settings);
+}
+
+export function sendTestAlert(): Promise<void> {
+  return apiPost<void>("/api/v1/alert-notification-settings/test");
+}

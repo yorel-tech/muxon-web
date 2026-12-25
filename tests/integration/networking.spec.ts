@@ -1,0 +1,267 @@
+import { expect, rowAction, test, type Core } from "./console";
+
+/** A VPC with one subnet per name. */
+async function createVpc(core: Core, ...subnets: { name: string; public: boolean }[]) {
+  const vpc = await core.create("/vpcs", { name: "production", cidr: "10.0.0.0/16" });
+  const created: { id: string }[] = [];
+  for (const [index, subnet] of subnets.entries()) {
+    created.push(
+      await core.create(`/vpcs/${vpc.id}/subnets`, {
+        ...subnet,
+        cidr: `10.0.${index}.0/24`,
+        gatewayIp: `10.0.${index}.1`,
+        datacenterId: "dc-1",
+      })
+    );
+  }
+  return { id: vpc.id, subnets: created };
+}
+
+const addEdgeNode = (core: Core) =>
+  core.post("/api/v1/datacenters/dc-1/network-edge-nodes", {
+    name: "edge-1",
+    host: "10.0.0.20",
+    type: "STANDARD",
+    capabilities: {},
+  });
+
+test("creates a VPC and a subnet, and shows the subnet becoming active", async ({ page, core }) => {
+  await page.goto("/tenant/vpcs");
+  await expect(page.getByText("No VPCs yet")).toBeVisible();
+
+  await page.getByRole("button", { name: "Create VPC" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("production");
+  await page.getByLabel("IPv4 range").fill("8.8.0.0/16");
+  await page.getByRole("button", { name: "Create VPC" }).last().click();
+  await expect(page.getByRole("alert").first()).toBeVisible();
+  await page.getByLabel("IPv4 range").fill("10.0.0.0/16");
+  await page.getByRole("button", { name: "Create VPC" }).last().click();
+  await page.getByRole("link", { name: "production" }).click();
+
+  await page.getByRole("button", { name: "Create subnet" }).click();
+  await expect(page.getByLabel("IPv4 range")).toHaveValue("10.0.0.0/24");
+  await page.getByLabel("Name", { exact: true }).fill("web");
+  await page.getByRole("button", { name: "Create subnet" }).last().click();
+  const row = page.getByRole("row", { name: /web/ });
+  await expect(row).toContainText("Pending");
+  await expect(row).toContainText("Active", { timeout: 10_000 });
+  expect(await core.lastBody("POST", "/subnets")).toEqual({
+    name: "web",
+    cidr: "10.0.0.0/24",
+    datacenterId: "dc-1",
+    gatewayIp: "10.0.0.1",
+    dnsServers: [],
+    public: false,
+  });
+});
+
+test("keeps a dialog open with the API's reason when it refuses", async ({ page, core }) => {
+  await createVpc(core, { name: "web", public: false });
+  await page.goto("/tenant/vpcs");
+  await rowAction(page, "production", "Delete");
+  await page.getByRole("button", { name: "Delete VPC" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "VPC still has subnets" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("link", { name: "production" })).toBeVisible();
+});
+
+test("limits a subnet to one stack", async ({ page, core }) => {
+  const vpc = await createVpc(core, { name: "web", public: false });
+  const stack = await core.create("/datacenters/dc-1/stacks", { name: "shop" });
+  await page.goto(`/tenant/vpcs/${vpc.id}`);
+  await rowAction(page, "web", "Who can use it");
+  await page.getByRole("button", { name: "Remove All stacks of the tenant" }).click();
+  await expect(page.getByText("No stack can use this subnet.")).toBeVisible();
+  await page.getByLabel("Allow").selectOption({ label: "Stack shop" });
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Stack shop" })).toBeVisible();
+  expect(await core.lastBody("POST", "/access")).toEqual({
+    principalType: "STACK",
+    principalId: stack.id,
+    permissions: ["ATTACH", "VIEW"],
+  });
+});
+
+test("adds and deletes a security group rule", async ({ page, core }) => {
+  const vpc = await createVpc(core);
+  await page.goto(`/tenant/vpcs/${vpc.id}`);
+  await page.getByRole("button", { name: "Security groups" }).click();
+  await page.getByRole("button", { name: "Create security group" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("web-servers");
+  await page.getByRole("button", { name: "Create security group" }).last().click();
+  await page.getByRole("button", { name: "web-servers", exact: true }).click();
+
+  await page.getByRole("button", { name: "Add rule" }).click();
+  await page.getByLabel("Ports").fill("443");
+  await page.getByRole("button", { name: "Add rule" }).click();
+  await expect(page.getByRole("row", { name: /Incoming.*TCP.*443.*Anywhere/ })).toBeVisible();
+
+  await rowAction(page, "Incoming TCP 443", "Delete");
+  await page.getByRole("button", { name: "Delete rule" }).click();
+  await expect(page.getByRole("row", { name: /Outgoing/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Incoming/ })).toHaveCount(0);
+});
+
+test("connects a VPC to the internet once there is an edge node", async ({ page, core }) => {
+  const vpc = await createVpc(core, { name: "dmz", public: true });
+  await core.create("/datacenters/dc-1/floating-ips");
+  await page.goto(`/tenant/vpcs/${vpc.id}`);
+  await page.getByRole("button", { name: "Gateways" }).click();
+
+  await page.getByRole("button", { name: "Create internet gateway" }).click();
+  await page.getByRole("button", { name: "Create internet gateway" }).last().click();
+  await expect(page.getByText("No active edge node in this datacenter")).toBeVisible();
+  await addEdgeNode(core);
+  await page.getByRole("button", { name: "Create internet gateway" }).last().click();
+  await expect(page.getByRole("region", { name: "Internet gateway" })).toContainText("Active", {
+    timeout: 10_000,
+  });
+
+  await page.getByRole("button", { name: "Create NAT gateway" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("nat");
+  await page.getByLabel("Public subnet").selectOption({ label: "dmz (Frankfurt)" });
+  await page.getByLabel("Floating IP").selectOption({ label: "203.0.113.10" });
+  await page.getByRole("button", { name: "Create NAT gateway" }).last().click();
+  await expect(page.getByRole("region", { name: "NAT gateways" })).toContainText("203.0.113.10");
+
+  await page.getByRole("button", { name: "Routes" }).click();
+  await page.getByRole("button", { name: "Add route" }).click();
+  await page.getByRole("button", { name: "Add route" }).last().click();
+  await expect(page.getByRole("row", { name: /0\.0\.0\.0\/0.*Internet gateway/ })).toBeVisible();
+  // The route inside the VPC belongs to the VPC and has no menu.
+  await expect(page.getByTitle("Actions for 10.0.0.0/16")).toHaveCount(0);
+});
+
+test("balances traffic over a VM", async ({ page, core }) => {
+  const vpc = await createVpc(core, { name: "web", public: true });
+  await core.create("/datacenters/dc-1/floating-ips");
+  const vm = await core.create("/vms", {
+    name: "web-1",
+    spec: { network: { nics: [{ subnetId: vpc.subnets[0].id, ip_address: "10.0.0.20" }] } },
+  });
+  await core.create("/vms", { name: "elsewhere", spec: { network: { nics: [] } } });
+  await page.goto(`/tenant/vpcs/${vpc.id}`);
+  await page.getByRole("button", { name: "Load balancers" }).click();
+  await page.getByRole("button", { name: "Create load balancer" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("front");
+  await page.getByLabel("Subnet", { exact: true }).selectOption({ label: "web (Frankfurt)" });
+  await page.getByLabel("Floating IP").selectOption({ label: "203.0.113.10" });
+  await page.getByRole("button", { name: "Create load balancer" }).last().click();
+  await page.getByRole("button", { name: "front", exact: true }).click();
+
+  await page.getByRole("button", { name: "Add listener" }).click();
+  await page.getByLabel("Port", { exact: true }).fill("443");
+  await page.getByRole("button", { name: "Add listener" }).click();
+  await expect(page.getByRole("region", { name: "Listeners" })).toContainText("443");
+  expect(await core.lastBody("POST", "/listeners")).toEqual({
+    protocol: "TCP",
+    port: 443,
+    targetPort: 443,
+  });
+
+  await page.getByRole("button", { name: "Add target" }).click();
+  await expect(page.getByLabel("VM", { exact: true }).locator("option")).not.toContainText([
+    "elsewhere",
+  ]);
+  await page.getByLabel("VM", { exact: true }).selectOption({ label: "web-1" });
+  await page.getByLabel("Port", { exact: true }).fill("443");
+  await page.getByRole("button", { name: "Add target" }).click();
+  await expect(page.getByRole("region", { name: "Targets" })).toContainText("web-1");
+  expect(await core.lastBody("POST", "/targets")).toEqual({ vmId: vm.id, port: 443, weight: 1 });
+});
+
+test("allocates, attaches, detaches and releases a floating IP", async ({ page, core }) => {
+  const vpc = await createVpc(core, { name: "web", public: false });
+  const vm = await core.create("/vms", {
+    name: "web-1",
+    spec: { network: { nics: [{ subnetId: vpc.subnets[0].id, ip_address: "10.0.0.20" }] } },
+  });
+  await page.goto("/tenant/floating-ips");
+  await page.getByRole("button", { name: "Allocate floating IP" }).click();
+  await page.getByRole("button", { name: "Allocate", exact: true }).click();
+
+  await rowAction(page, "203.0.113.10", "Attach to VM");
+  await page.getByLabel("VM", { exact: true }).selectOption({ label: "web-1" });
+  await expect(page.getByLabel("Private IP address")).toHaveValue("10.0.0.20");
+  await page.getByRole("button", { name: "Attach", exact: true }).click();
+  await expect(page.getByRole("row", { name: /203\.0\.113\.10/ })).toContainText("Associated");
+  expect(await core.lastBody("POST", "/associate")).toEqual({
+    vmId: vm.id,
+    privateIp: "10.0.0.20",
+  });
+
+  await rowAction(page, "203.0.113.10", "Detach from VM");
+  await page.getByRole("button", { name: "Detach", exact: true }).click();
+  await rowAction(page, "203.0.113.10", "Release");
+  await page.getByRole("button", { name: "Release", exact: true }).click();
+  await expect(page.getByText("No floating IPs yet")).toBeVisible();
+});
+
+test("shows no controls to someone who may only look", async ({ page, core }) => {
+  const vpc = await createVpc(core, { name: "web", public: false });
+  await core.reset({ readOnly: true });
+  await core.create("/vpcs", { name: "production", cidr: "10.0.0.0/16" });
+  await page.goto("/tenant/vpcs");
+  await expect(page.getByRole("link", { name: "production" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create VPC" })).toHaveCount(0);
+  await expect(page.getByTitle("Actions for production")).toHaveCount(0);
+
+  await page.goto(`/tenant/vpcs/${vpc.id}`);
+  await expect(page.getByText("This VPC was not found in the open tenant.")).toBeVisible();
+});
+
+test("sets up a datacenter for tenant networks", async ({ page, core }) => {
+  await page.goto("/system/networking");
+  await page.getByRole("button", { name: "Add provider network" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("tenants");
+  await page.getByLabel("Bridge on the hypervisor").fill("vmbr0");
+  await page.getByRole("button", { name: "Add provider network" }).last().click();
+  await expect(page.getByRole("row", { name: /tenants.*Tenant subnets/ })).toBeVisible();
+  expect(await core.lastBody("POST", "/fabric-networks")).toMatchObject({
+    role: "TENANT_OVERLAY",
+    config: { bridge: "vmbr0", vlanPool: { start: 100, end: 199 } },
+  });
+
+  await page.getByRole("button", { name: "Public IP pools" }).click();
+  await page.getByRole("button", { name: "Add pool" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("public");
+  await page.getByLabel("IPv4 range").fill("203.0.113.0/24");
+  await page.getByRole("button", { name: "Add pool" }).last().click();
+  await expect(page.getByRole("row", { name: /public.*0 of 254/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "Edge nodes" }).click();
+  await page.getByRole("button", { name: "Add edge node" }).click();
+  for (const [label, value] of Object.entries({
+    Name: "edge-1",
+    Host: "10.0.0.20",
+    "Agent address": "10.0.0.20:7443",
+    "Agent identity": "edge-1.example.net",
+    "Hypervisor node": "pve1",
+    "VM ID on the hypervisor": "900",
+    "Public bridge": "vmbr1",
+  })) {
+    await page.getByLabel(label, { exact: true }).fill(value);
+  }
+  const network = page.getByLabel("Network of the public bridge (optional)");
+  await network.fill("192.168.0.0");
+  await page.getByRole("button", { name: "Add edge node" }).last().click();
+  await expect(page.getByText("must be an IPv4 range")).toBeVisible();
+  await network.fill("192.168.0.0/24");
+  await page.getByRole("button", { name: "Add edge node" }).last().click();
+  await expect(page.getByRole("row", { name: /edge-1.*Active/ })).toBeVisible();
+  expect(await core.lastBody("POST", "/network-edge-nodes")).toMatchObject({
+    capabilities: { upstreamOnLinkCidr: "192.168.0.0/24" },
+  });
+
+  await rowAction(page, "edge-1", "Edit");
+  await expect(network).toHaveValue("192.168.0.0/24");
+  await network.fill("");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(network).toBeHidden();
+  const changed = await core.lastBody("PUT", "");
+  expect(changed).toMatchObject({ name: "edge-1" });
+  expect(JSON.stringify(changed)).not.toContain("upstreamOnLinkCidr");
+  await rowAction(page, "edge-1", "Deactivate");
+  await page.getByRole("button", { name: "Deactivate", exact: true }).click();
+  await expect(page.getByRole("row", { name: /edge-1.*Inactive/ })).toBeVisible();
+});
