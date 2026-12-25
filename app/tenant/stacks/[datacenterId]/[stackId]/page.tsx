@@ -9,9 +9,12 @@ import { ResourceStatus } from "@/components/networking/ResourceStatus";
 import { DeleteStackDialog, EditStackDialog } from "@/components/stacks/StackDialogs";
 import { Button } from "@/components/ui/atoms/button";
 import { ResourceTable, TableIntro } from "@/components/ui/organisms/resource-table";
+import { ExpiryModal } from "@/components/vm/ExpiryModal";
+import { ExpiryNotice } from "@/components/vm/ExpiryNotice";
 import { VmStatusBadge } from "@/components/vm/VmStatusBadge";
 import { fetchTenantDatacenters } from "@/lib/api/networking";
 import { stackApi } from "@/lib/api/stacks";
+import { stackPath } from "@/lib/lease";
 import { useCapabilities } from "@/lib/capabilities-context";
 import { useLoaded } from "@/lib/use-loaded";
 import { usePoll } from "@/lib/use-poll";
@@ -37,7 +40,7 @@ function StackDetail({ tenantId, datacenterId, stackId }: StackDetailProps) {
   const datacenters = useLoaded(useCallback(() => fetchTenantDatacenters(tenantId), [tenantId]));
   usePoll(vms.reload, vms.data?.some((vm) => vm.current_task) ?? false);
   useOnVmTaskEnd(vms.reload);
-  const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "expiry" | "delete" | null>(null);
   const datacenter = datacenters.data?.find(({ id }) => id === datacenterId)?.name;
 
   return (
@@ -60,12 +63,22 @@ function StackDetail({ tenantId, datacenterId, stackId }: StackDetailProps) {
                   <ResourceStatus status={data.status} />
                 </div>
                 <p className="mt-1 break-words text-sm text-console-muted">
-                  {[datacenter, data.description, `Created ${formatDetailDate(data.createdAt)}`]
+                  {[
+                    datacenter,
+                    data.description,
+                    `Created ${formatDetailDate(data.createdAt)}`,
+                    data.lease && `Expires ${formatDetailDate(data.lease.expiresAt)}`,
+                  ]
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
               </div>
               <div className="flex gap-2">
+                {can("stack", "create") && (
+                  <Button variant="secondary" onClick={() => setDialog("expiry")}>
+                    {data.lease ? "Change expiry date" : "Set expiry date"}
+                  </Button>
+                )}
                 {can("stack", "update") && (
                   <Button variant="secondary" onClick={() => setDialog("edit")}>
                     Edit
@@ -78,6 +91,7 @@ function StackDetail({ tenantId, datacenterId, stackId }: StackDetailProps) {
                 )}
               </div>
             </div>
+            {data.lease && <ExpiryNotice lease={data.lease} kind="STACK" />}
             <TableIntro text="VMs in this stack. To add one, select the stack when you create the VM." />
             <ResourceTable
               what="VMs"
@@ -119,6 +133,20 @@ function StackDetail({ tenantId, datacenterId, stackId }: StackDetailProps) {
             />
             {dialog === "edit" && (
               <EditStackDialog {...dialogProps} onDone={() => void stack.reload()} />
+            )}
+            {dialog === "expiry" && (
+              <ExpiryModal
+                tenantId={tenantId}
+                kind="STACK"
+                name={data.name}
+                path={stackPath(tenantId, datacenterId, stackId)}
+                lease={data.lease}
+                onClose={() => setDialog(null)}
+                onSaved={() => {
+                  void stack.reload();
+                  void vms.reload();
+                }}
+              />
             )}
             {dialog === "delete" && (
               <DeleteStackDialog {...dialogProps} onDone={() => router.push("/tenant/stacks")} />

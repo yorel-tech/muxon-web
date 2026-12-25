@@ -8,6 +8,8 @@ export interface Vm {
   tenant_datacenter_grant_id?: string;
   /** The job waiting or running on the VM. Null when the VM is not busy. */
   current_task?: VmTask | null;
+  /** When the VM expires. Null when it does not. */
+  lease?: Lease | null;
   spec?: VmSpec | null;
   datacenter_name?: string | null;
   /** Where the VM runs. Only returned to system administrators. */
@@ -30,6 +32,16 @@ export interface Vm {
   updatedAt?: string;
   started_at?: string | null;
   stopped_at?: string | null;
+}
+
+export interface Lease {
+  expiresAt: string;
+  expired: boolean;
+  /** STACK when the VM follows the date of its stack. */
+  source: "VM" | "STACK";
+  renewals: number;
+  /** When it is deleted. Null when it is kept. */
+  deletesAt?: string | null;
 }
 
 export interface VmTask {

@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 const ALLOWED = {
   network: ["view", "create", "update", "delete", "editContents", "manageSubnetAccess"],
   stack: ["view", "create", "update", "delete"],
-  vm: ["view", "create", "attachIso"],
+  vm: ["view", "create", "stop", "attachIso"],
 };
 
 let db;
@@ -15,6 +15,7 @@ let requests;
 let readOnly;
 /** Set in the Enterprise edition only. */
 let license;
+let leaseRules;
 
 function reset(options = {}) {
   const datacenter = { id: "dc-1", name: "Frankfurt" };
@@ -41,6 +42,7 @@ function reset(options = {}) {
     pools: [],
     edgeNodes: [],
   };
+  leaseRules = {};
   requests = [];
   readOnly = options.readOnly ?? false;
   license = options.license;
@@ -109,6 +111,37 @@ const removeDevice = (vmId, part, list, slot) => {
   return deviceJob(vmId, list === "disks" ? "VM_REMOVE_DISK" : "VM_REMOVE_NIC");
 };
 
+/** Expiry dates: a VM follows its stack if that has one. */
+const leaseOf = (item, source) =>
+  item?.expiresAt && {
+    expiresAt: item.expiresAt,
+    expired: Date.parse(item.expiresAt) <= Date.now(),
+    source,
+    renewals: item.renewals ?? 0,
+    deletesAt: null,
+  };
+const withLease = (item) => ({ ...item, lease: leaseOf(item, "STACK") || null });
+const vmWithLease = (vm) => {
+  const stack = db.stacks.find((candidate) => candidate.id === vm.stackId);
+  return { ...vm, lease: leaseOf(stack, "STACK") || leaseOf(vm, "VM") || null };
+};
+const newExpiry = (requested) => {
+  const days = leaseRules.defaultDays ?? leaseRules.maxDays;
+  if (requested || !days) return requested;
+  return new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+};
+const setLease = (item, source, expiresAt) => {
+  const isRenewal = item.expiresAt && Date.parse(expiresAt) > Date.parse(item.expiresAt);
+  if (isRenewal && (item.renewals ?? 0) >= (leaseRules.maxRenewals ?? Infinity)) {
+    throw new Refusal(422, "The expiry date was moved as often as this tenant allows");
+  }
+  Object.assign(item, { expiresAt, renewals: (item.renewals ?? 0) + (isRenewal ? 1 : 0) });
+  return leaseOf(item, source);
+};
+const clearLease = (item) => {
+  delete item.expiresAt;
+};
+
 const T = "/api/v1/tenants/:tenant";
 const V = `${T}/vpcs/:vpc`;
 const D = `${T}/datacenters/:dc`;
@@ -116,7 +149,10 @@ const S = "/api/v1/datacenters/:dc";
 const inVpc = (list) => (p) => list().filter((item) => item.vpcId === p.vpc);
 
 const routes = {
-  "GET /api/v1/info": () => ({ edition: license ? "enterprise" : "core", capabilities: [] }),
+  "GET /api/v1/info": () => ({
+    edition: license ? "enterprise" : "core",
+    capabilities: license ? ["governance.leases"] : [],
+  }),
   "GET /api/v1/enterprise/license": () => {
     if (!license) throw new Refusal(404, "Not found");
     return license;
@@ -265,27 +301,55 @@ const routes = {
   },
 
   [`GET ${D}/stacks`]: (p, b, q) =>
-    paged(db.stacks.filter((stack) => stack.datacenterId === p.dc))(p, b, q),
+    paged(db.stacks.filter((stack) => stack.datacenterId === p.dc).map(withLease))(p, b, q),
   [`POST ${D}/stacks`]: (p, body) =>
-    add(db.stacks, { ...body, datacenterId: p.dc, status: "ACTIVE" }),
-  [`GET ${D}/stacks/:id`]: (p) => find(db.stacks, p.id),
+    withLease(
+      add(db.stacks, {
+        ...body,
+        expiresAt: newExpiry(body.expiresAt),
+        datacenterId: p.dc,
+        status: "ACTIVE",
+      })
+    ),
+  [`GET ${D}/stacks/:id`]: (p) => withLease(find(db.stacks, p.id)),
+  [`PUT ${D}/stacks/:id/lease`]: (p, body) =>
+    setLease(find(db.stacks, p.id), "STACK", body.expiresAt),
+  [`DELETE ${D}/stacks/:id/lease`]: (p) => clearLease(find(db.stacks, p.id)),
   [`PUT ${D}/stacks/:id`]: (p, body) => Object.assign(find(db.stacks, p.id), body),
   [`DELETE ${D}/stacks/:id`]: (p) => {
     if (db.vms.some((vm) => vm.stackId === p.id)) throw new Refusal(409, "Stack has active VMs");
     remove(db.stacks, p.id);
   },
   [`GET ${D}/stacks/:id/vms`]: (p, b, q) =>
-    paged(db.vms.filter((vm) => vm.stackId === p.id))(p, b, q),
+    paged(db.vms.filter((vm) => vm.stackId === p.id).map(vmWithLease))(p, b, q),
 
-  [`GET ${T}/vms`]: (p, b, q) => paged(db.vms)(p, b, q),
+  [`GET ${T}/vms`]: (p, b, q) => paged(db.vms.map(vmWithLease))(p, b, q),
   [`POST ${T}/vms`]: (p, body) => {
-    const vm = add(db.vms, { ...body, status: "ACTIVE", datacenter_name: "Frankfurt" });
+    const vm = add(db.vms, {
+      ...body,
+      expiresAt: newExpiry(body.expires_at),
+      status: "ACTIVE",
+      datacenter_name: "Frankfurt",
+    });
     return { ...vm, job: { id: randomUUID() } };
   },
   [`GET ${D}/storage-classes`]: () => ["standard"],
   [`GET ${T}/datacenters/:dc/storage-classes`]: () => ["standard", "fast"],
 
-  [`GET ${T}/vms/:vm`]: (p) => find(db.vms, p.vm),
+  [`GET ${T}/vms/:vm`]: (p) => vmWithLease(find(db.vms, p.vm)),
+  [`PUT ${T}/vms/:vm/lease`]: (p, body) => setLease(find(db.vms, p.vm), "VM", body.expiresAt),
+  [`DELETE ${T}/vms/:vm/lease`]: (p) => clearLease(find(db.vms, p.vm)),
+
+  [`GET ${T}`]: (p) => ({ id: p.tenant, name: "Example", status: "ACTIVE" }),
+  [`GET ${T}/lease-rules`]: () => leaseRules,
+  "GET /api/v1/lease-rules/:tenant": () => leaseRules,
+  "PUT /api/v1/lease-rules/:tenant": (p, body) => (leaseRules = body),
+  "POST /api/v1/lease-rules/:tenant/apply": () => {
+    const without = [...db.stacks, ...db.vms].filter((item) => !item.expiresAt);
+    without.forEach((item) => (item.expiresAt = newExpiry()));
+    return { changed: without.length };
+  },
+
   [`GET ${T}/jobs`]: (p, b, query) => ({
     jobs: db.jobs.filter((job) => job.entityId === query.get("entityId")),
   }),
