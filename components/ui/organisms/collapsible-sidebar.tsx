@@ -122,7 +122,7 @@ export function CollapsibleSidebar({
           !isEnterprise && "pt-4"
         )}
       >
-        {getNavigation(userRole).map((group, index) => (
+        {getNavigation(userRole, isEnterprise).map((group, index) => (
           <div key={group.id} className={index > 0 ? "mt-5" : undefined}>
             {group.label &&
               (isOpen ? (

@@ -28,7 +28,9 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
-    readonly code: string | null = null
+    readonly code: string | null = null,
+    /** What the API said about the problem, without the HTTP status. */
+    readonly detail: string | null = null
   ) {
     super(message);
     this.name = "ApiError";
@@ -186,6 +188,11 @@ export async function apiRequest<T = any>(
       throw new Error("Tenant context is no longer valid. Redirecting to tenant selection...");
     }
 
+    // Not about the user's permissions: the license does not allow Enterprise changes at the moment.
+    if (response.status === 403 && errorCode === "LICENSE_READ_ONLY") {
+      throw new ApiError(403, errorBodyText, errorCode, errorBodyText);
+    }
+
     if (response.status === 403) {
       throw new ApiError(403, FORBIDDEN_MESSAGE, errorCode);
     }
@@ -193,7 +200,8 @@ export async function apiRequest<T = any>(
     throw new ApiError(
       response.status,
       `API request failed: ${response.status} ${response.statusText}${errorBodyText ? ` - ${errorBodyText}` : ""}`,
-      errorCode
+      errorCode,
+      errorBodyText || null
     );
   }
 
