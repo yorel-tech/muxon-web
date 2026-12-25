@@ -14,7 +14,7 @@ export const fetchStacks = async (tenantId: string, datacenterId: string) =>
 export const createStack = (
   tenantId: string,
   datacenterId: string,
-  body: { name: string; description?: string }
+  body: { name: string; description?: string; expiresAt?: string }
 ) => apiPost<Stack>(stacksPath(tenantId, datacenterId), body);
 
 /** One stack. */

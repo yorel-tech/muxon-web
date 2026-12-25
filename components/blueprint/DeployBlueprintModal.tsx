@@ -24,6 +24,8 @@ import {
 } from "@/lib/api/blueprints";
 import { MonthlyEstimate } from "@/components/showback/MonthlyEstimate";
 import { blueprintEstimate } from "@/lib/showback";
+import { ExpiryField, useLeaseRules } from "@/components/vm/ExpiryField";
+import { newExpiryHint } from "@/lib/lease";
 import { useVmTasks } from "@/lib/vm-tasks-context";
 import type {
   Blueprint,
@@ -47,6 +49,8 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
   const [grants, setGrants] = useState<DatacenterGrant[] | null>(null);
   const [grantId, setGrantId] = useState("");
   const [stackName, setStackName] = useState("");
+  const [expires, setExpires] = useState("");
+  const leaseRules = useLeaseRules(tenantId);
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(blueprint.inputs.map((input) => [input.name, initialFieldText(input)]))
   );
@@ -137,6 +141,7 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
       const result = await deployBlueprint(tenantId, blueprint.id, {
         tenantDatacenterGrantId: grantId,
         stackName,
+        ...(expires ? { expiresAt: new Date(expires).toISOString() } : {}),
         inputs: inputValues(true),
       });
       for (const vm of result.vms) {
@@ -242,6 +247,14 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
             disabled={submitting}
           />
         ))}
+        <ExpiryField
+          label="Expiry date (optional)"
+          value={expires}
+          onChange={setExpires}
+          rules={leaseRules}
+          hint={newExpiryHint("STACK", leaseRules)}
+          disabled={submitting}
+        />
         <MonthlyEstimate
           request={
             canEstimate

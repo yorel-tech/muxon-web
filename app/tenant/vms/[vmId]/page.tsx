@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/atoms/
 import { Dropdown } from "@/components/ui/molecules/dropdown";
 import { LoadError } from "@/components/ui/molecules/load-error";
 import { CurrentTaskCard } from "@/components/vm/CurrentTaskCard";
+import { ExpiryNotice } from "@/components/vm/ExpiryNotice";
 import { SnapshotsCard } from "@/components/vm/SnapshotsCard";
 import { useVmActions } from "@/components/vm/useVmActions";
 import { VmDevicesCard } from "@/components/vm/VmDevicesCard";
@@ -78,6 +79,17 @@ function VmDetails({ vm, devices }: { vm: Vm; devices: ReactNode }) {
         {vm.node_name && <DetailRow label="Node" value={vm.node_name} />}
         <DetailRow label="Hostname" value={vm.hostname} />
         <DetailRow label="IP addresses" value={lines(vm.ip_addresses)} />
+        <DetailRow
+          label="Expires"
+          value={
+            vm.lease
+              ? lines([
+                  formatDetailDate(vm.lease.expiresAt),
+                  vm.lease.source === "STACK" ? "Set on its stack" : null,
+                ])
+              : "Never"
+          }
+        />
         <DetailRow label="Tags" value={vm.tags?.join(", ") || undefined} />
         {metadata.length > 0 && (
           <DetailRow label="Metadata" value={lines(metadata.map(([k, v]) => `${k}: ${v}`))} />
@@ -209,6 +221,8 @@ export default function VmDetailPage({ params }: { params: Promise<{ vmId: strin
                 />
               )}
             </div>
+
+            {vm.data.lease && <ExpiryNotice lease={vm.data.lease} kind="VM" />}
 
             {task && <CurrentTaskCard key={task.id} task={task} />}
 

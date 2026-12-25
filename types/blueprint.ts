@@ -39,6 +39,8 @@ export interface BlueprintDeployBody {
   tenantDatacenterGrantId: string;
   stackName: string;
   description?: string;
+  /** When the stack and its VMs expire. */
+  expiresAt?: string;
   inputs: Record<string, BlueprintInputValue>;
 }
 

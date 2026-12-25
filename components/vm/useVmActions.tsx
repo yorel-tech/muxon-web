@@ -4,6 +4,8 @@ import { useState, type ReactNode } from "react";
 import type { DropdownOption } from "@/components/ui/molecules/dropdown";
 import { VmConsoleModal } from "@/components/ui/organisms/vm-console-modal";
 import { AttachIsoModal } from "@/components/vm/AttachIsoModal";
+import { ExpiryModal } from "@/components/vm/ExpiryModal";
+import { vmPath } from "@/lib/lease";
 import { PublishTemplateModal } from "@/components/vm/PublishTemplateModal";
 import { ResizeVmModal } from "@/components/vm/ResizeVmModal";
 import { TakeSnapshotModal } from "@/components/vm/TakeSnapshotModal";
@@ -25,6 +27,7 @@ export function useVmActions(tenantId: string | null, onStarted: () => void): Vm
   const { follow, reportRefused } = useVmTasks();
   const [attachIsoVm, setAttachIsoVm] = useState<Vm | null>(null);
   const [publishVm, setPublishVm] = useState<Vm | null>(null);
+  const [expiryVm, setExpiryVm] = useState<Vm | null>(null);
   const [consoleVm, setConsoleVm] = useState<Vm | null>(null);
   const [resizeVmTarget, setResizeVmTarget] = useState<Vm | null>(null);
   const [snapshotVm, setSnapshotVm] = useState<Vm | null>(null);
@@ -83,6 +86,13 @@ export function useVmActions(tenantId: string | null, onStarted: () => void): Vm
         onClick: () => setPublishVm(vm),
       });
     }
+    // A VM that follows its stack has no date of its own to change.
+    if (can("vm", "stop") && vm.lease?.source !== "STACK") {
+      options.push({
+        label: vm.lease ? "Change expiry date" : "Set expiry date",
+        onClick: () => setExpiryVm(vm),
+      });
+    }
     return options;
   };
 
@@ -122,6 +132,17 @@ export function useVmActions(tenantId: string | null, onStarted: () => void): Vm
           vmId={publishVm.id}
           vmName={publishVm.name}
           onSuccess={(jobId) => followJob(publishVm, "VM_PUBLISH_TEMPLATE", jobId)}
+        />
+      )}
+      {expiryVm && (
+        <ExpiryModal
+          tenantId={tenantId}
+          kind="VM"
+          name={expiryVm.name}
+          path={vmPath(tenantId, expiryVm.id)}
+          lease={expiryVm.lease}
+          onClose={() => setExpiryVm(null)}
+          onSaved={onStarted}
         />
       )}
       {consoleVm && (

@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { ActionDialog } from "@/components/ui/molecules/action-dialog";
 import { SelectField, TextField } from "@/components/ui/molecules/form-fields";
+import { ExpiryField, useLeaseRules } from "@/components/vm/ExpiryField";
 import { createStack, stackApi } from "@/lib/api/stacks";
+import { newExpiryHint } from "@/lib/lease";
 import type { TenantDatacenter } from "@/types/networking";
 import type { Stack } from "@/types/stack";
 
@@ -21,6 +23,8 @@ export function CreateStackDialog({
 }: DialogProps & { datacenters: TenantDatacenter[] }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [expires, setExpires] = useState("");
+  const rules = useLeaseRules(tenantId);
   const [datacenterId, setDatacenterId] = useState(datacenters[0]?.id ?? "");
   return (
     <ActionDialog
@@ -33,6 +37,7 @@ export function CreateStackDialog({
         await createStack(tenantId, datacenterId, {
           name: name.trim(),
           description: description.trim() || undefined,
+          expiresAt: expires ? new Date(expires).toISOString() : undefined,
         });
         onDone();
       }}
@@ -47,6 +52,13 @@ export function CreateStackDialog({
         helperText="All VMs of a stack run in this datacenter."
       />
       <TextField label="Description (optional)" value={description} onChange={setDescription} />
+      <ExpiryField
+        label="Expiry date (optional)"
+        value={expires}
+        onChange={setExpires}
+        rules={rules}
+        hint={newExpiryHint("STACK", rules)}
+      />
     </ActionDialog>
   );
 }

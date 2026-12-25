@@ -30,6 +30,7 @@ import {
   validateInstall,
   type InstallChoice,
 } from "@/components/vm/InstallFromIsoFields";
+import { ExpiryField, useLeaseRules } from "@/components/vm/ExpiryField";
 import { NicFields, useSubnetChoices } from "@/components/vm/NicFields";
 import { useVmActions } from "@/components/vm/useVmActions";
 import { VmStatusBadge } from "@/components/vm/VmStatusBadge";
@@ -37,6 +38,7 @@ import { fetchStacks } from "@/lib/api/stacks";
 import { fetchVms } from "@/lib/api/vm";
 import { useCapabilities } from "@/lib/capabilities-context";
 import { MonthlyEstimate } from "@/components/showback/MonthlyEstimate";
+import { daysWithoutDate, newExpiryHint } from "@/lib/lease";
 import { describeError } from "@/lib/networking";
 import { vmEstimate } from "@/lib/showback";
 import { useLoaded } from "@/lib/use-loaded";
@@ -105,6 +107,8 @@ interface VmCreateForm {
   compute_profile_id?: string;
   content_item_id?: string;
   iso_content_item_ids?: string[];
+  /** Value of a `datetime-local` input; empty for no date. */
+  expires?: string;
   /** First-boot user for Linux images with cloud-init. */
   login?: { username: string; password: string; sshKey: string };
 }
@@ -238,6 +242,8 @@ function TenantVmsPageInner() {
   );
   useOnVmTaskEnd(loadVms);
   const { optionsFor, dialogs } = useVmActions(tenantId, loadVms);
+  const leaseRules = useLeaseRules(tenantId);
+  const defaultLeaseDays = daysWithoutDate(leaseRules);
 
   const loadGrants = useCallback(async () => {
     if (!tenantId) {
@@ -697,6 +703,7 @@ function TenantVmsPageInner() {
         ...(createForm.iso_content_item_ids && createForm.iso_content_item_ids.length > 0
           ? { iso_content_item_ids: createForm.iso_content_item_ids }
           : {}),
+        ...(createForm.expires ? { expires_at: new Date(createForm.expires).toISOString() } : {}),
         ...(install ? installPayload(install) : {}),
         ...loginCustomization(),
         spec: {
@@ -923,6 +930,14 @@ function TenantVmsPageInner() {
                   <p className="text-xs text-gray-500 dark:text-gray-400">
                     Name: letters, numbers, hyphens only; 1–63 characters.
                   </p>
+                  <ExpiryField
+                    label="Expiry date (optional)"
+                    value={createForm.expires ?? ""}
+                    onChange={(expires) => setCreateForm((f) => ({ ...f, expires }))}
+                    rules={leaseRules}
+                    hint={newExpiryHint("VM", leaseRules)}
+                    disabled={createSubmitting}
+                  />
                 </div>
               )}
 
@@ -1574,6 +1589,14 @@ function TenantVmsPageInner() {
                   <p>
                     <span className="font-medium text-gray-700 dark:text-gray-300">Stack:</span>{" "}
                     {stacks.data?.find((stack) => stack.id === createForm.stackId)?.name ?? "—"}
+                  </p>
+                  <p>
+                    <span className="font-medium text-gray-700 dark:text-gray-300">Expires:</span>{" "}
+                    {createForm.expires
+                      ? new Date(createForm.expires).toLocaleString()
+                      : defaultLeaseDays
+                        ? `After ${defaultLeaseDays} days`
+                        : "Never"}
                   </p>
                   <p>
                     <span className="font-medium text-gray-700 dark:text-gray-300">Template:</span>{" "}
