@@ -89,8 +89,27 @@ export interface CostEstimate {
   vms: { compute: number; storage: number; total: number }[];
 }
 
-export function estimateCost(tenantId: string, vms: VmToPrice[]): Promise<CostEstimate> {
-  return apiPost<CostEstimate>(`/api/v1/tenants/${tenantId}/cost-estimates`, { vms });
+/** What to estimate: the endpoint and its request. */
+export interface EstimateRequest {
+  path: string;
+  body: object;
+}
+
+export function vmEstimate(tenantId: string, vms: VmToPrice[]): EstimateRequest {
+  return { path: `/api/v1/tenants/${tenantId}/cost-estimates`, body: { vms } };
+}
+
+/** Secret inputs are not needed, because they do not change the size of a VM. */
+export function blueprintEstimate(
+  tenantId: string,
+  blueprintId: string,
+  body: { tenantDatacenterGrantId: string; inputs: Record<string, unknown> }
+): EstimateRequest {
+  return { path: `/api/v1/tenants/${tenantId}/blueprints/${blueprintId}/cost-estimates`, body };
+}
+
+export function estimateCost({ path, body }: EstimateRequest): Promise<CostEstimate> {
+  return apiPost<CostEstimate>(path, body);
 }
 
 /** The report of one tenant as that tenant sees it. */

@@ -34,6 +34,7 @@ import { VmStatusBadge } from "@/components/vm/VmStatusBadge";
 import { fetchVms } from "@/lib/api/vm";
 import { useCapabilities } from "@/lib/capabilities-context";
 import { MonthlyEstimate } from "@/components/showback/MonthlyEstimate";
+import { vmEstimate } from "@/lib/showback";
 import { usePoll } from "@/lib/use-poll";
 import { profileCpus, vmSizeLabel, type ComputeProfile } from "@/lib/vm";
 import { useOnVmTaskEnd, useVmTasks } from "@/lib/vm-tasks-context";
@@ -1665,8 +1666,7 @@ function TenantVmsPageInner() {
 
             {wizardStep >= 2 && tenantId && (
               <MonthlyEstimate
-                tenantId={tenantId}
-                vms={[
+                request={vmEstimate(tenantId, [
                   {
                     cpus: createForm.spec.compute.cpus,
                     memoryMb: createForm.spec.compute.memorySizeMb,
@@ -1675,7 +1675,7 @@ function TenantVmsPageInner() {
                       storageClass: disk.storageClass ?? createForm.spec.storage.vmStorageClass,
                     })),
                   },
-                ]}
+                ])}
               />
             )}
 

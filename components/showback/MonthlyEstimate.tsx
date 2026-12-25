@@ -7,27 +7,30 @@ import {
   formatMoney,
   SHOWBACK_CAPABILITY,
   type CostEstimate,
-  type VmToPrice,
+  type EstimateRequest,
 } from "@/lib/showback";
 
 const TYPING_PAUSE_MS = 300;
 
 /** What VMs like these cost in a month at today's prices. Shows nothing without a price list. */
-export function MonthlyEstimate({ tenantId, vms }: { tenantId: string; vms: VmToPrice[] }) {
+export function MonthlyEstimate({ request }: { request: EstimateRequest | null }) {
   const { hasCapability } = useProductInfo();
   const available = hasCapability(SHOWBACK_CAPABILITY);
-  const request = JSON.stringify(vms);
+  const key = request && JSON.stringify(request);
   const [estimate, setEstimate] = useState<CostEstimate | null>(null);
 
   useEffect(() => {
-    if (!available) return;
+    if (!available || !key) {
+      setEstimate(null);
+      return;
+    }
     let current = true;
     const timer = setTimeout(async () => {
       let next: CostEstimate | null = null;
       try {
-        next = await estimateCost(tenantId, JSON.parse(request));
+        next = await estimateCost(JSON.parse(key));
       } catch {
-        // The estimate is a help only. Creating the VM must not depend on it.
+        // The estimate is a help only. Creating VMs must not depend on it.
       }
       if (current) setEstimate(next);
     }, TYPING_PAUSE_MS);
@@ -35,7 +38,7 @@ export function MonthlyEstimate({ tenantId, vms }: { tenantId: string; vms: VmTo
       current = false;
       clearTimeout(timer);
     };
-  }, [available, tenantId, request]);
+  }, [available, key]);
 
   if (!estimate?.priced) return null;
   const compute = estimate.vms.reduce((sum, vm) => sum + vm.compute, 0);
@@ -47,7 +50,7 @@ export function MonthlyEstimate({ tenantId, vms }: { tenantId: string; vms: VmTo
       className="mt-4 flex items-baseline justify-between gap-4 rounded-lg bg-sunken px-4 py-3 text-sm"
     >
       <span className="text-content-secondary">
-        Estimated cost
+        Estimated cost{estimate.vms.length > 1 && ` of ${estimate.vms.length} VMs`}
         <span className="block text-xs text-console-muted">
           Running all month at today&apos;s prices: compute{" "}
           {formatMoney(compute, estimate.currency)}, storage{" "}
