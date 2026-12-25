@@ -5,6 +5,8 @@ import type { DropdownOption } from "@/components/ui/molecules/dropdown";
 import { VmConsoleModal } from "@/components/ui/organisms/vm-console-modal";
 import { AttachIsoModal } from "@/components/vm/AttachIsoModal";
 import { PublishTemplateModal } from "@/components/vm/PublishTemplateModal";
+import { ResizeVmModal } from "@/components/vm/ResizeVmModal";
+import { TakeSnapshotModal } from "@/components/vm/TakeSnapshotModal";
 import { detachInstallIso } from "@/lib/api/vm";
 import { useCapabilities } from "@/lib/capabilities-context";
 import { useVmTasks } from "@/lib/vm-tasks-context";
@@ -24,6 +26,8 @@ export function useVmActions(tenantId: string | null, onStarted: () => void): Vm
   const [attachIsoVm, setAttachIsoVm] = useState<Vm | null>(null);
   const [publishVm, setPublishVm] = useState<Vm | null>(null);
   const [consoleVm, setConsoleVm] = useState<Vm | null>(null);
+  const [resizeVmTarget, setResizeVmTarget] = useState<Vm | null>(null);
+  const [snapshotVm, setSnapshotVm] = useState<Vm | null>(null);
 
   const followJob = (vm: Vm, jobType: string, jobId: string) => {
     follow({ jobId, jobType, vmId: vm.id, vmName: vm.name });
@@ -55,6 +59,13 @@ export function useVmActions(tenantId: string | null, onStarted: () => void): Vm
         { label: "Open console in new tab", onClick: () => openConsoleInNewTab(vm) }
       );
     }
+    const isSettled = vm.status === "ACTIVE" || vm.status === "STOPPED";
+    if (isSettled && can("vm", "resize")) {
+      options.push({ label: "Resize", disabled: isBusy, onClick: () => setResizeVmTarget(vm) });
+    }
+    if (isSettled && can("vm", "snapshot")) {
+      options.push({ label: "Take snapshot", disabled: isBusy, onClick: () => setSnapshotVm(vm) });
+    }
     if (can("vm", "attachIso")) {
       options.push({ label: "Attach ISO", disabled: isBusy, onClick: () => setAttachIsoVm(vm) });
       if (vm.install_iso_content_item_id) {
@@ -85,6 +96,22 @@ export function useVmActions(tenantId: string | null, onStarted: () => void): Vm
           vmId={attachIsoVm.id}
           vmName={attachIsoVm.name}
           onSuccess={(jobId) => followJob(attachIsoVm, "VM_ATTACH_ISO", jobId)}
+        />
+      )}
+      {resizeVmTarget && (
+        <ResizeVmModal
+          vm={resizeVmTarget}
+          tenantId={tenantId}
+          onClose={() => setResizeVmTarget(null)}
+          onSuccess={(jobId) => followJob(resizeVmTarget, "VM_RESIZE", jobId)}
+        />
+      )}
+      {snapshotVm && (
+        <TakeSnapshotModal
+          vm={snapshotVm}
+          tenantId={tenantId}
+          onClose={() => setSnapshotVm(null)}
+          onSuccess={(jobId) => followJob(snapshotVm, "VM_SNAPSHOT", jobId)}
         />
       )}
       {publishVm && (
