@@ -7,6 +7,7 @@ import {
   HardDrive,
   KeyRound,
   LayoutDashboard,
+  LayoutTemplate,
   ListChecks,
   Monitor,
   Server,
@@ -91,6 +92,7 @@ const TENANT_NAV: NavGroup[] = [
     items: [
       { id: "datacenters", label: "Datacenters", icon: Server, href: "/tenant/datacenters" },
       { id: "vms", label: "VMs", icon: Monitor, href: "/tenant/vms" },
+      { id: "blueprints", label: "Blueprints", icon: LayoutTemplate, href: "/tenant/blueprints" },
       {
         id: "content-libraries",
         label: "Content Libraries",
