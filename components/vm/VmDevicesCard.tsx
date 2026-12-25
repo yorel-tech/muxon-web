@@ -379,9 +379,9 @@ export function VmDevicesCard({ vm, tenantId, onStarted }: Props) {
             return (
               <DeviceRow
                 key={slot}
-                text={describeDisk(disk, slot, vm.spec?.storage?.vmStorageClass)}
+                text={describeDisk(disk, index, vm.spec?.storage?.vmStorageClass)}
                 remove={
-                  mayChange && slot !== 0
+                  mayChange && slot !== 0 && !disk.fixed
                     ? {
                         label: `Remove the ${size} disk`,
                         disabled: isOff || Boolean(disk.state),

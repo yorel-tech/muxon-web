@@ -70,6 +70,8 @@ export interface VmDisk {
   storageClass?: string;
   /** The device number on the VM. Absent means the position in the list. */
   slot?: number | null;
+  /** A disk of an adopted VM that Muxon cannot resize or remove. */
+  fixed?: boolean | null;
   state?: DeviceState | null;
 }
 
