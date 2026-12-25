@@ -241,7 +241,7 @@ function TenantVmsPageInner() {
     vms.some((vm) => vm.current_task)
   );
   useOnVmTaskEnd(loadVms);
-  const { optionsFor, dialogs } = useVmActions(tenantId, loadVms);
+  const { powerOptionsFor, optionsFor, dialogs } = useVmActions(tenantId, loadVms);
   const leaseRules = useLeaseRules(tenantId);
   const defaultLeaseDays = daysWithoutDate(leaseRules);
 
@@ -747,19 +747,25 @@ function TenantVmsPageInner() {
     {
       key: "actions",
       header: "",
-      cell: (row) => (
-        <div className="flex justify-start">
-          <Dropdown
-            trigger={<RowActionsTrigger title="VM actions" />}
-            options={[
-              { label: "View details", onClick: () => router.push(`/tenant/vms/${row.id}`) },
-              ...optionsFor(row),
-            ]}
-            position="right"
-            usePortal
-          />
-        </div>
-      ),
+      cell: (row) => {
+        const powerOptions = powerOptionsFor(row);
+        return (
+          <div className="flex justify-start">
+            <Dropdown
+              trigger={<RowActionsTrigger title={`Actions for ${row.name}`} />}
+              options={[
+                { label: "View details", onClick: () => router.push(`/tenant/vms/${row.id}`) },
+                ...powerOptions.filter(({ variant }) => variant !== "danger"),
+                ...optionsFor(row),
+                // Delete comes last, away from what is used every day.
+                ...powerOptions.filter(({ variant }) => variant === "danger"),
+              ]}
+              position="right"
+              usePortal
+            />
+          </div>
+        );
+      },
       sortable: false,
     },
     {

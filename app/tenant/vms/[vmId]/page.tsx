@@ -177,9 +177,10 @@ export default function VmDetailPage({ params }: { params: Promise<{ vmId: strin
   const task = vm.data?.current_task;
   usePoll(load, Boolean(task));
   useOnVmTaskEnd(load);
-  const { optionsFor, dialogs } = useVmActions(tenantId, load);
+  const { powerOptionsFor, optionsFor, dialogs } = useVmActions(tenantId, load);
 
   const isMissing = vm.error instanceof ApiError && vm.error.status === 404;
+  const powerOptions = vm.data ? powerOptionsFor(vm.data) : [];
   const actions = vm.data ? optionsFor(vm.data) : [];
 
   return (
@@ -208,18 +209,30 @@ export default function VmDetailPage({ params }: { params: Promise<{ vmId: strin
                 </h1>
                 <VmStatusBadge vm={vm.data} />
               </div>
-              {actions.length > 0 && (
-                <Dropdown
-                  trigger={
-                    <Button variant="secondary" rightIcon={<ChevronDown size={16} aria-hidden />}>
-                      Actions
-                    </Button>
-                  }
-                  options={actions}
-                  position="right"
-                  usePortal
-                />
-              )}
+              <div className="flex flex-wrap gap-2">
+                {powerOptions.map(({ label, variant, disabled, onClick }) => (
+                  <Button
+                    key={label}
+                    variant={variant === "danger" ? "danger" : "secondary"}
+                    disabled={disabled}
+                    onClick={onClick}
+                  >
+                    {label}
+                  </Button>
+                ))}
+                {actions.length > 0 && (
+                  <Dropdown
+                    trigger={
+                      <Button variant="secondary" rightIcon={<ChevronDown size={16} aria-hidden />}>
+                        Actions
+                      </Button>
+                    }
+                    options={actions}
+                    position="right"
+                    usePortal
+                  />
+                )}
+              </div>
             </div>
 
             {vm.data.lease && <ExpiryNotice lease={vm.data.lease} kind="VM" />}

@@ -1,5 +1,6 @@
 import { apiDelete, apiGet, apiPost } from "@/lib/api";
 import type { JobList } from "@/lib/jobs";
+import type { VmPowerAction } from "@/lib/vm-power";
 import type { VmPublishTemplateBody, VmPublishTemplateResponse } from "@/types/content-library";
 import type { Vm, VmSnapshot } from "@/types/vm";
 
@@ -16,6 +17,16 @@ export async function fetchVms(tenantId: string): Promise<Vm[]> {
 
 export async function fetchVm(tenantId: string, vmId: string): Promise<Vm> {
   return apiGet<Vm>(`/api/v1/tenants/${tenantId}/vms/${vmId}`);
+}
+
+/** Starts, stops, restarts or deletes a VM. */
+export async function runVmPowerAction(
+  tenantId: string,
+  vmId: string,
+  action: VmPowerAction
+): Promise<VmOperationResponse> {
+  const path = `/api/v1/tenants/${tenantId}/vms/${vmId}`;
+  return action === "delete" ? apiDelete(path) : apiPost(`${path}/${action}`);
 }
 
 /** The latest jobs on a VM, newest first. */

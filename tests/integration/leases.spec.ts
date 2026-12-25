@@ -29,7 +29,7 @@ const daysAhead = (body: unknown, field: string) =>
 async function vmAction(page: Page, vm: string, action: string) {
   await page
     .getByRole("row", { name: new RegExp(vm) })
-    .getByTitle("VM actions")
+    .getByTitle(/^Actions for /)
     .click();
   await page.getByRole("button", { name: action }).click();
 }
