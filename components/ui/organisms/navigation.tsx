@@ -1,4 +1,5 @@
 import {
+  BadgeCheck,
   Bell,
   BookOpen,
   BookTemplate,
@@ -7,6 +8,7 @@ import {
   HardDrive,
   KeyRound,
   LayoutDashboard,
+  Layers,
   LayoutTemplate,
   ListChecks,
   Monitor,
@@ -25,6 +27,8 @@ export interface NavItem {
   label: string;
   icon: LucideIcon;
   href: string;
+  /** Hidden in the Core edition. */
+  enterpriseOnly?: boolean;
 }
 
 export interface NavGroup {
@@ -73,6 +77,13 @@ const SYSTEM_NAV: NavGroup[] = [
     label: "Platform",
     items: [
       { id: "settings", label: "System Settings", icon: Settings, href: "/system/settings" },
+      {
+        id: "license",
+        label: "License",
+        icon: BadgeCheck,
+        href: "/system/license",
+        enterpriseOnly: true,
+      },
       { id: "swagger", label: "API Documentation", icon: BookOpen, href: "/swagger-ui" },
     ],
   },
@@ -92,6 +103,7 @@ const TENANT_NAV: NavGroup[] = [
     items: [
       { id: "datacenters", label: "Datacenters", icon: Server, href: "/tenant/datacenters" },
       { id: "vms", label: "VMs", icon: Monitor, href: "/tenant/vms" },
+      { id: "stacks", label: "Stacks", icon: Layers, href: "/tenant/stacks" },
       { id: "blueprints", label: "Blueprints", icon: LayoutTemplate, href: "/tenant/blueprints" },
       {
         id: "content-libraries",
@@ -124,8 +136,12 @@ const TENANT_NAV: NavGroup[] = [
   },
 ];
 
-export function getNavigation(role: ConsoleRole): NavGroup[] {
-  return role === "system" ? SYSTEM_NAV : TENANT_NAV;
+export function getNavigation(role: ConsoleRole, isEnterprise: boolean): NavGroup[] {
+  const groups = role === "system" ? SYSTEM_NAV : TENANT_NAV;
+  return groups.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => isEnterprise || !item.enterpriseOnly),
+  }));
 }
 
 export function isNavItemActive(pathname: string, href: string): boolean {
@@ -135,9 +151,10 @@ export function isNavItemActive(pathname: string, href: string): boolean {
 /** Section and page for the current route, shown as the header trail. */
 export function findNavLocation(
   role: ConsoleRole,
-  pathname: string
+  pathname: string,
+  isEnterprise: boolean
 ): { group?: string; item: NavItem } | null {
-  for (const group of getNavigation(role)) {
+  for (const group of getNavigation(role, isEnterprise)) {
     const item = group.items.find((candidate) => isNavItemActive(pathname, candidate.href));
     if (item) return { group: group.label, item };
   }

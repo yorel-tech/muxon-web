@@ -4,24 +4,31 @@ import { useState } from "react";
 import { Button } from "@/components/ui/atoms/button";
 import { Modal } from "@/components/ui/molecules/modal";
 import { ExpiryField, useLeaseRules } from "@/components/vm/ExpiryField";
-import { removeVmExpiry, setVmExpiry, toDateTimeInput } from "@/lib/lease";
-import type { Vm } from "@/types/vm";
+import { removeExpiry, setExpiry, toDateTimeInput } from "@/lib/lease";
+import type { Lease } from "@/types/vm";
 
-/** Sets, moves or removes the expiry date of a VM. */
+/** Sets, moves or removes the expiry date of a VM or stack. */
 export function ExpiryModal({
   tenantId,
-  vm,
+  kind,
+  name,
+  path,
+  lease,
   onClose,
   onSaved,
 }: {
   tenantId: string;
-  vm: Vm;
+  kind: "VM" | "STACK";
+  name: string;
+  /** API path of the VM or stack. */
+  path: string;
+  lease?: Lease | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const rules = useLeaseRules(tenantId);
   const [value, setValue] = useState(
-    vm.lease && !vm.lease.expired ? toDateTimeInput(new Date(vm.lease.expiresAt)) : ""
+    lease && !lease.expired ? toDateTimeInput(new Date(lease.expiresAt)) : ""
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,14 +50,16 @@ export function ExpiryModal({
   const limits = [
     rules?.maxDays != null && `At most ${rules.maxDays} days from now.`,
     rules?.maxRenewals != null &&
-      `Moved later ${vm.lease?.renewals ?? 0} of ${rules.maxRenewals} times.`,
+      `Moved later ${lease?.renewals ?? 0} of ${rules.maxRenewals} times.`,
   ].filter(Boolean);
 
   return (
-    <Modal isOpen onClose={onClose} title={`Expiry date of ${vm.name}`} size="md">
+    <Modal isOpen onClose={onClose} title={`Expiry date of ${name}`} size="md">
       <div className="space-y-4">
         <p className="text-sm text-content">
-          Muxon stops the VM at this time and does not start it again until you set a later date.
+          {kind === "STACK"
+            ? "Muxon stops all VMs of the stack at this time and does not start them again until you set a later date. This date replaces any dates of the VMs."
+            : "Muxon stops the VM at this time and does not start it again until you set a later date."}{" "}
           You get an email 7 days and 1 day before, if email is set up.
         </p>
         <ExpiryField
@@ -67,11 +76,11 @@ export function ExpiryModal({
           </p>
         )}
         <div className="flex flex-wrap justify-end gap-2">
-          {vm.lease && !isRequired && (
+          {lease && !isRequired && (
             <Button
               variant="secondary"
               disabled={saving}
-              onClick={() => void save(() => removeVmExpiry(tenantId, vm.id))}
+              onClick={() => void save(() => removeExpiry(path))}
               className="mr-auto"
             >
               Remove date
@@ -82,7 +91,7 @@ export function ExpiryModal({
           </Button>
           <Button
             disabled={saving || !value}
-            onClick={() => void save(() => setVmExpiry(tenantId, vm.id, new Date(value)))}
+            onClick={() => void save(() => setExpiry(path, new Date(value)))}
           >
             Save
           </Button>

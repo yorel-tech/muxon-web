@@ -11,17 +11,19 @@ import { Dropdown } from "@/components/ui/molecules/dropdown";
 import { LoadError } from "@/components/ui/molecules/load-error";
 import { CurrentTaskCard } from "@/components/vm/CurrentTaskCard";
 import { ExpiryNotice } from "@/components/vm/ExpiryNotice";
+import { SnapshotsCard } from "@/components/vm/SnapshotsCard";
 import { useVmActions } from "@/components/vm/useVmActions";
+import { VmDevicesCard } from "@/components/vm/VmDevicesCard";
 import { VmMetricsCard } from "@/components/vm/VmMetricsCard";
 import { VmStatusBadge } from "@/components/vm/VmStatusBadge";
 import { ApiError } from "@/lib/api";
-import { fetchVm, fetchVmJobs } from "@/lib/api/vm";
+import { fetchVm, fetchVmJobs, fetchVmSnapshots } from "@/lib/api/vm";
 import type { Job } from "@/lib/jobs";
 import { usePoll } from "@/lib/use-poll";
 import { useTenantId } from "@/lib/use-tenant-id";
 import { formatMb } from "@/lib/vm";
 import { useOnVmTaskEnd } from "@/lib/vm-tasks-context";
-import type { Vm, VmNic } from "@/types/vm";
+import type { Vm, VmSnapshot } from "@/types/vm";
 
 const RECENT_TASKS = 20;
 
@@ -52,13 +54,6 @@ function lines(values: (string | null | undefined)[] | null | undefined): ReactN
   ));
 }
 
-function describeNic(nic: VmNic): string {
-  const network =
-    nic.networkName ?? nic.network ?? (nic.subnetId ? `Subnet ${nic.subnetId}` : "Default");
-  const address = nic.ip_address ?? nic.ip_allocation?.toUpperCase();
-  return [network, address, nic.isPrimary ? "primary" : null].filter(Boolean).join(" · ");
-}
-
 function DetailCard({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Card>
@@ -70,8 +65,8 @@ function DetailCard({ title, children }: { title: string; children: ReactNode })
   );
 }
 
-function VmDetails({ vm }: { vm: Vm }) {
-  const { compute, storage, network, os } = vm.spec ?? {};
+function VmDetails({ vm, devices }: { vm: Vm; devices: ReactNode }) {
+  const { compute, os } = vm.spec ?? {};
   const setup = vm.customization_status;
   const metadata = Object.entries(vm.metadata ?? {});
 
@@ -111,18 +106,9 @@ function VmDetails({ vm }: { vm: Vm }) {
           label="Nested virtualization"
           value={compute ? (compute.nestedVirtualization ? "On" : "Off") : undefined}
         />
-        <DetailRow
-          label="Disks"
-          value={lines(
-            storage?.disks?.map((disk) =>
-              [formatMb(disk.sizeMb), disk.storageClass ?? storage.vmStorageClass]
-                .filter(Boolean)
-                .join(" · ")
-            )
-          )}
-        />
-        <DetailRow label="Network cards" value={lines(network?.nics?.map(describeNic))} />
       </DetailCard>
+
+      {devices}
 
       <DetailCard title="Operating system and media">
         <DetailRow
@@ -164,22 +150,27 @@ export default function VmDetailPage({ params }: { params: Promise<{ vmId: strin
   const [vm, setVm] = useState<Loaded<Vm>>({ data: null, error: null });
   const [jobs, setJobs] = useState<Loaded<Job[]>>({ data: null, error: null });
 
+  const [snapshots, setSnapshots] = useState<Loaded<VmSnapshot[]>>({ data: null, error: null });
+
   const latestLoad = useRef(0);
   const load = useCallback(async () => {
     if (!tenantId) return;
     const current = ++latestLoad.current;
-    const [vmResult, jobsResult] = await Promise.allSettled([
+    const [vmResult, jobsResult, snapshotsResult] = await Promise.allSettled([
       fetchVm(tenantId, vmId),
       fetchVmJobs(tenantId, vmId, RECENT_TASKS).then((list) => list?.jobs ?? []),
+      fetchVmSnapshots(tenantId, vmId),
     ]);
     if (current !== latestLoad.current) return;
     setVm((previous) => settle(previous, vmResult));
     setJobs((previous) => settle(previous, jobsResult));
+    setSnapshots((previous) => settle(previous, snapshotsResult));
   }, [tenantId, vmId]);
 
   useEffect(() => {
     setVm({ data: null, error: null });
     setJobs({ data: null, error: null });
+    setSnapshots({ data: null, error: null });
     void load();
   }, [load]);
 
@@ -231,11 +222,14 @@ export default function VmDetailPage({ params }: { params: Promise<{ vmId: strin
               )}
             </div>
 
-            {vm.data.lease && <ExpiryNotice lease={vm.data.lease} />}
+            {vm.data.lease && <ExpiryNotice lease={vm.data.lease} kind="VM" />}
 
             {task && <CurrentTaskCard key={task.id} task={task} />}
 
-            <VmDetails vm={vm.data} />
+            <VmDetails
+              vm={vm.data}
+              devices={<VmDevicesCard vm={vm.data} tenantId={tenantId} onStarted={load} />}
+            />
 
             {tenantId && <VmMetricsCard key={vm.data.id} tenantId={tenantId} vmId={vm.data.id} />}
           </>
@@ -245,6 +239,17 @@ export default function VmDetailPage({ params }: { params: Promise<{ vmId: strin
           <div className="flex justify-center py-12">
             <Loader2 className="h-8 w-8 animate-spin text-console-muted" />
           </div>
+        )}
+
+        {!isMissing && vm.data && tenantId && (
+          <SnapshotsCard
+            vm={vm.data}
+            tenantId={tenantId}
+            snapshots={snapshots.data}
+            error={snapshots.error}
+            onRetry={load}
+            onStarted={load}
+          />
         )}
 
         {!isMissing && vm.data && (

@@ -23,6 +23,7 @@ import {
   type ReferenceChoice,
 } from "@/lib/api/blueprints";
 import { ExpiryField, useLeaseRules } from "@/components/vm/ExpiryField";
+import { newExpiryHint } from "@/lib/lease";
 import { useVmTasks } from "@/lib/vm-tasks-context";
 import type {
   Blueprint,
@@ -48,7 +49,6 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
   const [stackName, setStackName] = useState("");
   const [expires, setExpires] = useState("");
   const leaseRules = useLeaseRules(tenantId);
-  const defaultLeaseDays = leaseRules?.defaultDays ?? leaseRules?.maxDays;
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(blueprint.inputs.map((input) => [input.name, initialFieldText(input)]))
   );
@@ -242,11 +242,7 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
           value={expires}
           onChange={setExpires}
           rules={leaseRules}
-          hint={
-            defaultLeaseDays
-              ? `All VMs of the stack are stopped at this time. Without a date it expires after ${defaultLeaseDays} days.`
-              : "All VMs of the stack are stopped at this time. Leave empty for a stack that does not expire."
-          }
+          hint={newExpiryHint("STACK", leaseRules)}
           disabled={submitting}
         />
         <FormError message={error} />

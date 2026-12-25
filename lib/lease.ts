@@ -17,14 +17,17 @@ export interface LeaseRules {
   deleteAfterDays?: number | null;
 }
 
-export function setVmExpiry(tenantId: string, vmId: string, expiresAt: Date): Promise<Lease> {
-  return apiPut<Lease>(`/api/v1/tenants/${tenantId}/vms/${vmId}/lease`, {
-    expiresAt: expiresAt.toISOString(),
-  });
+/** API path of a VM or stack that can have an expiry date. */
+export const vmPath = (tenantId: string, vmId: string) => `/api/v1/tenants/${tenantId}/vms/${vmId}`;
+export const stackPath = (tenantId: string, datacenterId: string, stackId: string) =>
+  `/api/v1/tenants/${tenantId}/datacenters/${datacenterId}/stacks/${stackId}`;
+
+export function setExpiry(path: string, expiresAt: Date): Promise<Lease> {
+  return apiPut<Lease>(`${path}/lease`, { expiresAt: expiresAt.toISOString() });
 }
 
-export function removeVmExpiry(tenantId: string, vmId: string): Promise<void> {
-  return apiDelete(`/api/v1/tenants/${tenantId}/vms/${vmId}/lease`);
+export function removeExpiry(path: string): Promise<void> {
+  return apiDelete(`${path}/lease`);
 }
 
 /** The rules that apply to the users of a tenant. */
@@ -67,4 +70,20 @@ export function expiryLabel(lease: Lease): string {
   const [count, unit] =
     left < 2 * DAY ? [Math.floor(left / HOUR), "hour"] : [Math.floor(left / DAY), "day"];
   return `Expires in ${count} ${unit}${count === 1 ? "" : "s"}`;
+}
+
+/** Days that a VM or stack gets when its creator picks no date, or null for no date. */
+export function daysWithoutDate(rules: LeaseRules | null): number | null {
+  return rules?.defaultDays ?? rules?.maxDays ?? null;
+}
+
+/** What an expiry date does, for the forms that create something. */
+export function newExpiryHint(kind: "VM" | "STACK", rules: LeaseRules | null): string {
+  const days = daysWithoutDate(rules);
+  const stopped = kind === "STACK" ? "All VMs of the stack are" : "The VM is";
+  const without =
+    days === null
+      ? `Leave empty for a ${kind === "STACK" ? "stack" : "VM"} that does not expire.`
+      : `Without a date it expires after ${days} days.`;
+  return `${stopped} stopped at this time. ${without}`;
 }

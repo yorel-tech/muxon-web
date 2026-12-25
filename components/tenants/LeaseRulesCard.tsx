@@ -118,7 +118,7 @@ export function LeaseRulesCard({ tenantId }: { tenantId: string }) {
       const { changed } = await applyLeaseRules(tenantId);
       return changed === 0
         ? "Every VM and stack already has an expiry date."
-        : `${changed} VMs and stacks got an expiry date.`;
+        : `${changed} ${changed === 1 ? "VM or stack" : "VMs and stacks"} got an expiry date.`;
     });
 
   if (loadError) return <LoadError what="the lease rules" message={loadError} onRetry={load} />;

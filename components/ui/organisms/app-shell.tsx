@@ -78,7 +78,7 @@ export function AppShell({
     <div className="min-h-screen bg-app">
       <Header
         variant={isEnterprise ? "enterprise" : "core"}
-        location={findNavLocation(role, pathname)}
+        location={findNavLocation(role, pathname, isEnterprise)}
         tenantSwitcher={tenantSwitcher}
         userStatus={userStatus}
         onSettingsClick={() => router.push(settingsHref)}

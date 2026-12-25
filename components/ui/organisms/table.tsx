@@ -295,7 +295,12 @@ function TableComponent(
             })}
           </div>
         )}
-        <div className={cn("relative min-w-0", segments ? "sm:ml-auto sm:w-72" : "sm:w-80")}>
+        <div
+          className={cn(
+            "relative min-w-0 sm:max-w-[28rem] sm:flex-[1_1_18rem]",
+            segments && "sm:ml-auto"
+          )}
+        >
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-console-muted" />
           <input
             type="text"
