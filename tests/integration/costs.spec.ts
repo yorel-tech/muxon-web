@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { Locator, Page } from "@playwright/test";
-import { expect, test, type Core } from "./console";
+import { ACTIVE_LICENSE, expect, test, type Core } from "./console";
 
 const PRICES = {
   effectiveFrom: "2026-01-01",
@@ -16,7 +16,7 @@ const PRICES = {
 
 const addPrices = (core: Core) => core.post("/api/v1/price-lists", PRICES);
 
-test.beforeEach(({ core }) => core.reset({ enterprise: true }));
+test.beforeEach(({ core }) => core.reset({ license: ACTIVE_LICENSE }));
 
 test("shows no costs in Core", async ({ page, core }) => {
   await core.reset();

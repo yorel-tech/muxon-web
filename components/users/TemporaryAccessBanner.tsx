@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/atoms/button";
+import { Banner } from "@/components/ui/molecules/banner";
 import type { TemporaryRole } from "@/lib/use-temporary-roles";
 import { addUsers } from "@/lib/users";
 
@@ -25,20 +25,6 @@ function Countdown({ endsAt }: { endsAt: number }) {
     <strong role="timer" className="font-semibold tabular-nums">
       {formatCountdown(endsAt - now)}
     </strong>
-  );
-}
-
-function Bar({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
-  return (
-    <div className="flex h-full items-center justify-between gap-4 border-b border-warning-200 bg-warning-50 px-5 text-sm text-warning-700">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <TriangleAlert size={18} className="shrink-0" aria-hidden />
-        <p role="status" className="truncate">
-          {children}
-        </p>
-      </div>
-      {action}
-    </div>
   );
 }
 
@@ -68,7 +54,7 @@ export function TemporaryAccessBanner({
 
   if (hasEnded) {
     return (
-      <Bar
+      <Banner
         action={
           <Button variant="secondary" size="sm" className="shrink-0" onClick={onDismiss}>
             Dismiss
@@ -76,7 +62,7 @@ export function TemporaryAccessBanner({
         }
       >
         Your {role.roleDescription} access to {tenantName} has ended.
-      </Bar>
+      </Banner>
     );
   }
 
@@ -96,7 +82,7 @@ export function TemporaryAccessBanner({
   };
 
   return (
-    <Bar
+    <Banner
       action={
         role.canExtend && userId ? (
           <Button
@@ -113,6 +99,6 @@ export function TemporaryAccessBanner({
     >
       Your {role.roleDescription} access to {tenantName} ends in <Countdown endsAt={role.endsAt} />
       {error && <span className="ml-2 text-error-600">Could not extend it: {error}</span>}
-    </Bar>
+    </Banner>
   );
 }

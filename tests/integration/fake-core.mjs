@@ -19,7 +19,8 @@ const SHOWBACK_ALLOWED = {
 let db;
 let requests;
 let readOnly;
-let enterprise;
+/** Set in the Enterprise edition only. */
+let license;
 
 function reset(options = {}) {
   const datacenter = { id: "dc-1", name: "Frankfurt" };
@@ -51,7 +52,7 @@ function reset(options = {}) {
   };
   requests = [];
   readOnly = options.readOnly ?? false;
-  enterprise = options.enterprise ?? false;
+  license = options.license;
 }
 reset();
 
@@ -175,19 +176,31 @@ const S = "/api/v1/datacenters/:dc";
 const inVpc = (list) => (p) => list().filter((item) => item.vpcId === p.vpc);
 
 const routes = {
+  "GET /api/v1/info": () => ({
+    edition: license ? "enterprise" : "core",
+    capabilities: license ? ["cost.showback"] : [],
+  }),
+  "GET /api/v1/enterprise/license": () => {
+    if (!license) throw new Refusal(404, "Not found");
+    return license;
+  },
+  "PUT /api/v1/enterprise/license": (p, body) => {
+    // The stand-in cannot check a signature. It takes the text as the new state of the license.
+    if (!body.license.startsWith("{")) {
+      throw new Refusal(400, "This is not a Muxon license file");
+    }
+    license = { ...license, ...JSON.parse(body.license) };
+    return license;
+  },
   "GET /api/v1/me/capabilities": () =>
     Object.fromEntries(
-      Object.entries(enterprise ? { ...ALLOWED, ...SHOWBACK_ALLOWED } : ALLOWED).map(
+      Object.entries(license ? { ...ALLOWED, ...SHOWBACK_ALLOWED } : ALLOWED).map(
         ([bucket, flags]) => [
           bucket,
           Object.fromEntries(flags.map((flag) => [flag, !readOnly || flag === "view"])),
         ]
       )
     ),
-  "GET /api/v1/info": () => ({
-    edition: enterprise ? "enterprise" : "core",
-    capabilities: enterprise ? ["cost.showback"] : [],
-  }),
   "GET /api/v1/tenants": (p, b, q) => paged(db.tenants)(p, b, q),
   "POST /api/v1/tenants": (p, body) => add(db.tenants, body),
   "GET /api/v1/price-lists": () => db.priceLists,

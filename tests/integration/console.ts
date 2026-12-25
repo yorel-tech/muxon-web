@@ -1,14 +1,36 @@
 import { test as base, expect, type APIRequestContext, type Page } from "@playwright/test";
+import type { EnterpriseLicense } from "@/lib/license";
 import { API_PORT, OIDC } from "./settings";
 
 export const TENANT = "tenant-1";
 const CORE = `http://localhost:${API_PORT}`;
 
+/** Resetting Core with a license turns it into Enterprise. */
+export const ACTIVE_LICENSE: EnterpriseLicense = {
+  state: "ACTIVE",
+  readOnly: false,
+  problem: null,
+  licenseId: "L-1",
+  customer: "Example GmbH",
+  edition: "enterprise",
+  socketsLicensed: 8,
+  socketsUsed: 3,
+  issuedOn: "2026-01-01",
+  expiresOn: "2099-12-31",
+  graceEndsAt: null,
+  uploadedAt: "2026-01-02T10:00:00Z",
+  uploadedBy: "admin",
+  nodes: [
+    { name: "pve-1", provider: "Main site", sockets: 2 },
+    { name: "kvm-1", provider: "Lab", sockets: null },
+  ],
+};
+
 /** The stand-in for Core, to set up what a test needs and to see what the console asked for. */
 export class Core {
   constructor(private readonly request: APIRequestContext) {}
 
-  async reset(options: { readOnly?: boolean; enterprise?: boolean } = {}) {
+  async reset(options: { readOnly?: boolean; license?: EnterpriseLicense } = {}) {
     await this.request.post(`${CORE}/test/reset`, { data: options });
   }
 

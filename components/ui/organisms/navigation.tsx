@@ -1,4 +1,5 @@
 import {
+  BadgeCheck,
   Bell,
   BookOpen,
   BookTemplate,
@@ -33,6 +34,8 @@ export interface NavItem {
   href: string;
   /** Leaves the item out unless the edition has the feature and the user may use it. */
   requires?: { capability: string; bucket: string; flag: string };
+  /** Hidden in the Core edition. */
+  enterpriseOnly?: boolean;
 }
 
 export interface NavGroup {
@@ -101,6 +104,13 @@ const SYSTEM_NAV: NavGroup[] = [
     label: "Platform",
     items: [
       { id: "settings", label: "System Settings", icon: Settings, href: "/system/settings" },
+      {
+        id: "license",
+        label: "License",
+        icon: BadgeCheck,
+        href: "/system/license",
+        enterpriseOnly: true,
+      },
       { id: "swagger", label: "API Documentation", icon: BookOpen, href: "/swagger-ui" },
     ],
   },
@@ -160,15 +170,19 @@ const TENANT_NAV: NavGroup[] = [
   },
 ];
 
-function getNavigation(role: ConsoleRole): NavGroup[] {
-  return role === "system" ? SYSTEM_NAV : TENANT_NAV;
+export function getNavigation(role: ConsoleRole, isEnterprise: boolean): NavGroup[] {
+  const groups = role === "system" ? SYSTEM_NAV : TENANT_NAV;
+  return groups.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => isEnterprise || !item.enterpriseOnly),
+  }));
 }
 
 /** The pages this user can open in this edition. */
 export function useNavigation(role: ConsoleRole): NavGroup[] {
-  const { hasCapability } = useProductInfo();
+  const { hasCapability, isEnterprise } = useProductInfo();
   const { can } = useCapabilities();
-  return getNavigation(role)
+  return getNavigation(role, isEnterprise)
     .map((group) => ({
       ...group,
       items: group.items.filter(
@@ -186,9 +200,10 @@ export function isNavItemActive(pathname: string, href: string): boolean {
 /** Section and page for the current route, shown as the header trail. */
 export function findNavLocation(
   role: ConsoleRole,
-  pathname: string
+  pathname: string,
+  isEnterprise: boolean
 ): { group?: string; item: NavItem } | null {
-  for (const group of getNavigation(role)) {
+  for (const group of getNavigation(role, isEnterprise)) {
     const item = group.items.find((candidate) => isNavItemActive(pathname, candidate.href));
     if (item) return { group: group.label, item };
   }
