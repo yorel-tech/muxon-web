@@ -42,8 +42,14 @@ export function GroupMappingModal({ onClose, onSaved }: GroupMappingModalProps) 
 
   useEffect(() => {
     setRoleName("");
-    fetchRoles(scopeType).then(setRoles).catch(fail);
-  }, [scopeType]);
+    setRoles([]);
+    // A tenant has its own role list, so it has to be chosen first.
+    if (scopeType === "tenant" && !tenantId) return;
+    // Groups can be given built-in roles only.
+    fetchRoles(scopeType === "system" ? { type: "system" } : { type: "tenant", tenantId })
+      .then((all) => setRoles(all.filter((role) => role.immutable !== false)))
+      .catch(fail);
+  }, [scopeType, tenantId]);
 
   const isComplete = group && roleName && (scopeType === "system" || tenantId);
 

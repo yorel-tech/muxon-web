@@ -5,8 +5,11 @@ export interface Vm {
   description?: string | null;
   status: string;
   power_state?: string | null;
+  tenant_datacenter_grant_id?: string;
   /** The job waiting or running on the VM. Null when the VM is not busy. */
   current_task?: VmTask | null;
+  /** When the VM expires. Null when it does not. */
+  lease?: Lease | null;
   spec?: VmSpec | null;
   datacenter_name?: string | null;
   /** Where the VM runs. Only returned to system administrators. */
@@ -31,6 +34,16 @@ export interface Vm {
   stopped_at?: string | null;
 }
 
+export interface Lease {
+  expiresAt: string;
+  expired: boolean;
+  /** STACK when the VM follows the date of its stack. */
+  source: "VM" | "STACK";
+  renewals: number;
+  /** When it is deleted. Null when it is kept. */
+  deletesAt?: string | null;
+}
+
 export interface VmTask {
   id: string;
   jobType: string;
@@ -44,16 +57,42 @@ export interface VmTask {
 /** What was asked for when the VM was created. */
 export interface VmSpec {
   compute?: { cpus?: number; memorySizeMb?: number; nestedVirtualization?: boolean };
-  storage?: { disks?: { sizeMb: number; storageClass?: string }[]; vmStorageClass?: string };
+  storage?: { disks?: VmDisk[]; vmStorageClass?: string };
   network?: { nics?: VmNic[] };
   os?: { type?: string; distribution?: string; version?: string };
 }
 
+/** Set while a disk or network card is being added or removed. */
+export type DeviceState = "adding" | "removing";
+
+export interface VmDisk {
+  sizeMb: number;
+  storageClass?: string;
+  /** The device number on the VM. Absent means the position in the list. */
+  slot?: number | null;
+  state?: DeviceState | null;
+}
+
 export interface VmNic {
+  slot?: number | null;
+  state?: DeviceState | null;
+  macAddress?: string | null;
   isPrimary?: boolean;
   subnetId?: string;
   network?: string;
   networkName?: string;
   ip_allocation?: string;
   ip_address?: string | null;
+}
+
+export interface VmSnapshot {
+  id: string;
+  name: string;
+  description?: string | null;
+  include_memory: boolean;
+  status: "CREATING" | "AVAILABLE" | "DELETING" | "REVERTING" | "ERROR";
+  /** Size the VM had when the snapshot was taken. */
+  cpus?: number;
+  memorySizeMb?: number;
+  created_at: string;
 }

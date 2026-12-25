@@ -61,6 +61,7 @@ export function NewAccountModal({ account, onClose, onSaved }: AccountModalProps
 
   const field = (key: keyof typeof form, label: string, type: "text" | "email" = "text") => (
     <Input
+      id={`account-${key}`}
       label={label}
       type={type}
       fullWidth
@@ -87,6 +88,7 @@ export function NewAccountModal({ account, onClose, onSaved }: AccountModalProps
           </>
         )}
         <Input
+          id="account-password"
           label="Password"
           type="password"
           showPasswordToggle

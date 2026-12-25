@@ -17,6 +17,21 @@ request as the change.
 
 ### Where tests go
 
-This repository has no test runner yet. Until it has one, run `npm run lint`, `npm run format:check` and
-`npm run build`, check the change in a browser, and say in the pull request what you checked. When a change
-adds a test runner, replace this section with where the tests go and how to run them.
+| Kind        | Location            | Command                                          |
+| ----------- | ------------------- | ------------------------------------------------ |
+| Unit        | `tests/unit`        | `npm test`                                       |
+| Integration | `tests/integration` | `npm run build`, then `npm run test:integration` |
+
+The integration tests run the built console in Chromium. `tests/integration/fake-core.mjs` stands in for
+Core and keeps its data in memory. When a page needs an endpoint that it does not have, add it there with
+the answers of the OpenAPI description in `muxon-core`. Install the browser once with
+`npx playwright install chromium`.
+
+Also run `npm run lint` and `npm run format:check`.
+
+## Manual tests
+
+When a change needs testing by hand, for example on a real hypervisor, a real network or a running console,
+add it to [`MANUAL_TESTING.md`](https://github.com/yorel-tech/openspec/blob/main/MANUAL_TESTING.md) in
+`yorel-tech/openspec` as part of the same work: what to test, the steps, the expected result and the pull
+requests it covers. Pending manual tests do not block merging; they are run together later.

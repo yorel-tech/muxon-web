@@ -86,7 +86,7 @@ export default function AccountsPage() {
         row.source === "local" ? (
           <div className="flex justify-start" onClick={(e) => e.stopPropagation()}>
             <Dropdown
-              trigger={<RowActionsTrigger title="Actions" />}
+              trigger={<RowActionsTrigger title={`Actions for ${row.username}`} />}
               options={options(row)}
               position="right"
               usePortal={true}

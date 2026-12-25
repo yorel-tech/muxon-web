@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/atoms/button";
 import { Input } from "@/components/ui/atoms/input";
 import { Modal } from "@/components/ui/molecules/modal";
 import { Dropdown } from "@/components/ui/molecules/dropdown";
+import { SelectField } from "@/components/ui/molecules/form-fields";
 import { RowActionsTrigger } from "@/components/DynamicContextMenu";
 import { Plus, Loader2, ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
 import { apiGet, apiPost } from "@/lib/api";
@@ -29,12 +30,21 @@ import {
   validateInstall,
   type InstallChoice,
 } from "@/components/vm/InstallFromIsoFields";
+import { ExpiryField, useLeaseRules } from "@/components/vm/ExpiryField";
+import { NicFields, useSubnetChoices } from "@/components/vm/NicFields";
 import { useVmActions } from "@/components/vm/useVmActions";
 import { VmStatusBadge } from "@/components/vm/VmStatusBadge";
+import { fetchStacks } from "@/lib/api/stacks";
 import { fetchVms } from "@/lib/api/vm";
 import { useCapabilities } from "@/lib/capabilities-context";
+import { MonthlyEstimate } from "@/components/showback/MonthlyEstimate";
+import { daysWithoutDate, newExpiryHint } from "@/lib/lease";
+import { describeError } from "@/lib/networking";
+import { vmEstimate } from "@/lib/showback";
+import { useLoaded } from "@/lib/use-loaded";
 import { usePoll } from "@/lib/use-poll";
-import { vmSizeLabel } from "@/lib/vm";
+import { profileCpus, vmSizeLabel, type ComputeProfile } from "@/lib/vm";
+import { nicError, nicPayload, type NicForm } from "@/lib/vm-nics";
 import { useOnVmTaskEnd, useVmTasks } from "@/lib/vm-tasks-context";
 import type { Vm } from "@/types/vm";
 
@@ -64,32 +74,17 @@ interface DiskSpec {
   sizeMb: number;
   storageClass?: string;
 }
-interface NicSpec {
-  isPrimary: boolean;
-  network?: string;
-  ip_allocation: "dhcp" | "static" | "pool";
-  ip_address?: string | null;
-}
 interface ComputeSpec {
   cpus: number;
   memorySizeMb: number;
   nestedVirtualization?: boolean;
-}
-/** Preset size (GET /api/v1/tenants/{id}/compute-profiles) */
-interface ComputeProfile {
-  id: string;
-  name: string;
-  spec?: {
-    cpu?: { cores: number; sockets?: number; threads?: number; type?: string };
-    memory?: { sizeMb: number };
-  };
 }
 interface StorageSpec {
   disks: DiskSpec[];
   vmStorageClass?: string;
 }
 interface NetworkSpec {
-  nics: NicSpec[];
+  nics: NicForm[];
 }
 interface OsSpec {
   type: "linux" | "windows" | "bsd";
@@ -106,11 +101,14 @@ interface VmCreateForm {
   name: string;
   description?: string;
   tenant_datacenter_grant_id: string;
+  stackId?: string;
   spec: VmSpec;
   /** Preset the size was taken from; unset for a custom size. */
   compute_profile_id?: string;
   content_item_id?: string;
   iso_content_item_ids?: string[];
+  /** Value of a `datetime-local` input; empty for no date. */
+  expires?: string;
   /** First-boot user for Linux images with cloud-init. */
   login?: { username: string; password: string; sshKey: string };
 }
@@ -169,7 +167,7 @@ function computeFromVmTemplate(templateSpec: VmTemplateSpec): ComputeSpec {
 function computeFromProfile(profile: ComputeProfile, current: ComputeSpec): ComputeSpec {
   const cpu = profile.spec?.cpu;
   return {
-    cpus: cpu ? cpu.cores * (cpu.sockets ?? 1) * (cpu.threads ?? 1) : current.cpus,
+    cpus: profileCpus(profile) ?? current.cpus,
     memorySizeMb: profile.spec?.memory?.sizeMb ?? current.memorySizeMb,
     nestedVirtualization: cpu?.type === "HOST_PASSTHROUGH" || current.nestedVirtualization,
   };
@@ -243,7 +241,9 @@ function TenantVmsPageInner() {
     vms.some((vm) => vm.current_task)
   );
   useOnVmTaskEnd(loadVms);
-  const { optionsFor, dialogs } = useVmActions(tenantId, loadVms);
+  const { powerOptionsFor, optionsFor, dialogs } = useVmActions(tenantId, loadVms);
+  const leaseRules = useLeaseRules(tenantId);
+  const defaultLeaseDays = daysWithoutDate(leaseRules);
 
   const loadGrants = useCallback(async () => {
     if (!tenantId) {
@@ -344,6 +344,16 @@ function TenantVmsPageInner() {
     if (!createModalOpen) return;
     void loadStorageClasses(createForm.tenant_datacenter_grant_id);
   }, [createModalOpen, createForm.tenant_datacenter_grant_id, loadStorageClasses]);
+
+  const datacenterId = createModalOpen
+    ? grants.find((g) => g.id === createForm.tenant_datacenter_grant_id)?.datacenterId
+    : undefined;
+  const subnetChoices = useSubnetChoices(tenantId, datacenterId);
+  const loadStacks = useCallback(
+    () => fetchStacks(tenantId!, datacenterId!),
+    [tenantId, datacenterId]
+  );
+  const stacks = useLoaded(tenantId && datacenterId ? loadStacks : null);
 
   // Presets are optional: if they cannot be loaded, the wizard still offers a custom size.
   useEffect(() => {
@@ -541,6 +551,9 @@ function TenantVmsPageInner() {
     }
   };
 
+  const setNics = (nics: NicForm[]) =>
+    setCreateForm((f) => ({ ...f, spec: { ...f.spec, network: { nics } } }));
+
   function validateBasics(): string | null {
     const name = createForm.name.trim();
     if (!name) return "Name is required.";
@@ -564,6 +577,15 @@ function TenantVmsPageInner() {
     if (!disks.length) return "Add at least one disk.";
     for (let i = 0; i < disks.length; i++) {
       if (disks[i].sizeMb < 1) return `Disk ${i + 1}: size must be at least 1 MB.`;
+    }
+    return null;
+  }
+
+  function validateNetwork(): string | null {
+    const nics = createForm.spec.network?.nics ?? [];
+    for (const [index, nic] of nics.entries()) {
+      const problem = nicError(nic, subnetChoices.data ?? []);
+      if (problem) return `NIC ${index + 1}: ${problem}`;
     }
     return null;
   }
@@ -634,6 +656,12 @@ function TenantVmsPageInner() {
         setCreateError(err);
         return;
       }
+    } else if (wizardStep === 4) {
+      const err = validateNetwork();
+      if (err) {
+        setCreateError(err);
+        return;
+      }
     } else if (wizardStep === 5) {
       const err = validateLogin();
       if (err) {
@@ -650,6 +678,7 @@ function TenantVmsPageInner() {
       validateTemplateStep() ??
       validateCompute() ??
       validateStorage() ??
+      validateNetwork() ??
       validateLogin();
     if (err) {
       setCreateError(err);
@@ -666,6 +695,7 @@ function TenantVmsPageInner() {
         name: createForm.name.trim(),
         description: createForm.description?.trim() || undefined,
         tenant_datacenter_grant_id: createForm.tenant_datacenter_grant_id,
+        ...(createForm.stackId ? { stackId: createForm.stackId } : {}),
         ...(createForm.compute_profile_id
           ? { compute_profile_id: createForm.compute_profile_id }
           : {}),
@@ -673,13 +703,18 @@ function TenantVmsPageInner() {
         ...(createForm.iso_content_item_ids && createForm.iso_content_item_ids.length > 0
           ? { iso_content_item_ids: createForm.iso_content_item_ids }
           : {}),
+        ...(createForm.expires ? { expires_at: new Date(createForm.expires).toISOString() } : {}),
         ...(install ? installPayload(install) : {}),
         ...loginCustomization(),
         spec: {
           compute: createForm.spec.compute,
           storage: createForm.spec.storage,
           network: createForm.spec.network?.nics?.length
-            ? { nics: createForm.spec.network.nics }
+            ? {
+                nics: createForm.spec.network.nics.map((nic) =>
+                  nicPayload(nic, subnetChoices.data ?? [])
+                ),
+              }
             : undefined,
           os: createForm.spec.os,
         },
@@ -712,19 +747,25 @@ function TenantVmsPageInner() {
     {
       key: "actions",
       header: "",
-      cell: (row) => (
-        <div className="flex justify-start">
-          <Dropdown
-            trigger={<RowActionsTrigger title="VM actions" />}
-            options={[
-              { label: "View details", onClick: () => router.push(`/tenant/vms/${row.id}`) },
-              ...optionsFor(row),
-            ]}
-            position="right"
-            usePortal
-          />
-        </div>
-      ),
+      cell: (row) => {
+        const powerOptions = powerOptionsFor(row);
+        return (
+          <div className="flex justify-start">
+            <Dropdown
+              trigger={<RowActionsTrigger title={`Actions for ${row.name}`} />}
+              options={[
+                { label: "View details", onClick: () => router.push(`/tenant/vms/${row.id}`) },
+                ...powerOptions.filter(({ variant }) => variant !== "danger"),
+                ...optionsFor(row),
+                // Delete comes last, away from what is used every day.
+                ...powerOptions.filter(({ variant }) => variant === "danger"),
+              ]}
+              position="right"
+              usePortal
+            />
+          </div>
+        );
+      },
       sortable: false,
     },
     {
@@ -860,6 +901,9 @@ function TenantVmsPageInner() {
                         setCreateForm((f) => ({
                           ...f,
                           tenant_datacenter_grant_id: e.target.value,
+                          // Stacks and subnets belong to one datacenter.
+                          stackId: undefined,
+                          spec: { ...f.spec, network: defaultVmSpec().network },
                         }))
                       }
                       disabled={createSubmitting || grantsLoading}
@@ -875,9 +919,31 @@ function TenantVmsPageInner() {
                       <p className="mt-1 text-sm text-gray-500">Loading datacenters…</p>
                     )}
                   </div>
+                  {(stacks.data?.length ?? 0) > 0 && (
+                    <SelectField
+                      label="Stack (optional)"
+                      value={createForm.stackId ?? ""}
+                      onChange={(stackId) =>
+                        setCreateForm((f) => ({ ...f, stackId: stackId || undefined }))
+                      }
+                      options={[
+                        { value: "", label: "No stack" },
+                        ...stacks.data!.map(({ id, name }) => ({ value: id, label: name })),
+                      ]}
+                      disabled={createSubmitting}
+                    />
+                  )}
                   <p className="text-xs text-gray-500 dark:text-gray-400">
                     Name: letters, numbers, hyphens only; 1–63 characters.
                   </p>
+                  <ExpiryField
+                    label="Expiry date (optional)"
+                    value={createForm.expires ?? ""}
+                    onChange={(expires) => setCreateForm((f) => ({ ...f, expires }))}
+                    rules={leaseRules}
+                    hint={newExpiryHint("VM", leaseRules)}
+                    disabled={createSubmitting}
+                  />
                 </div>
               )}
 
@@ -1360,136 +1426,40 @@ function TenantVmsPageInner() {
                       variant="secondary"
                       size="sm"
                       onClick={() =>
-                        setCreateForm((f) => ({
-                          ...f,
-                          spec: {
-                            ...f.spec,
-                            network: {
-                              nics: [
-                                ...(f.spec.network?.nics ?? []),
-                                { isPrimary: false, network: "", ip_allocation: "dhcp" },
-                              ],
-                            },
-                          },
-                        }))
+                        setNics([
+                          ...(createForm.spec.network?.nics ?? []),
+                          { isPrimary: false, ip_allocation: "dhcp" },
+                        ])
                       }
                       disabled={createSubmitting}
                     >
                       Add NIC
                     </Button>
                   </div>
+                  {subnetChoices.error ? (
+                    <p role="alert" className="text-sm text-error-700">
+                      Could not load your subnets: {describeError(subnetChoices.error)}
+                    </p>
+                  ) : null}
                   {(createForm.spec.network?.nics?.length ?? 0) === 0 ? (
                     <p className="text-sm text-gray-500">
                       No NICs. Add one or leave empty to use defaults.
                     </p>
                   ) : (
                     <div className="space-y-2">
-                      {(createForm.spec.network?.nics ?? []).map((nic, idx) => (
-                        <div
+                      {(createForm.spec.network?.nics ?? []).map((nic, idx, all) => (
+                        <NicFields
                           key={idx}
-                          className="rounded border border-gray-200 dark:border-gray-700 p-3 space-y-2"
-                        >
-                          <div className="flex items-center gap-2">
-                            <label className="flex items-center gap-1.5 text-sm">
-                              <input
-                                type="checkbox"
-                                checked={nic.isPrimary}
-                                onChange={(e) =>
-                                  setCreateForm((f) => {
-                                    const nics = [...(f.spec.network?.nics ?? [])];
-                                    nics[idx] = { ...nics[idx], isPrimary: e.target.checked };
-                                    return { ...f, spec: { ...f.spec, network: { nics } } };
-                                  })
-                                }
-                                disabled={createSubmitting}
-                              />
-                              Primary
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setCreateForm((f) => ({
-                                  ...f,
-                                  spec: {
-                                    ...f.spec,
-                                    network: {
-                                      nics: (f.spec.network?.nics ?? []).filter(
-                                        (_, i) => i !== idx
-                                      ),
-                                    },
-                                  },
-                                }))
-                              }
-                              disabled={
-                                createSubmitting ||
-                                (createForm.spec.network?.nics?.length ?? 0) <= 1
-                              }
-                              className="p-1 text-gray-500 hover:text-error-600 rounded"
-                              aria-label="Remove NIC"
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          </div>
-                          <Input
-                            label="Network name or ID"
-                            placeholder="default"
-                            value={nic.network ?? ""}
-                            onChange={(e) =>
-                              setCreateForm((f) => {
-                                const nics = [...(f.spec.network?.nics ?? [])];
-                                nics[idx] = { ...nics[idx], network: e.target.value || undefined };
-                                return { ...f, spec: { ...f.spec, network: { nics } } };
-                              })
-                            }
-                            fullWidth
-                            disabled={createSubmitting}
-                          />
-                          <div className="grid grid-cols-2 gap-2">
-                            <div>
-                              <label className="mb-1 block text-xs text-gray-500">
-                                IP allocation
-                              </label>
-                              <select
-                                className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
-                                value={nic.ip_allocation}
-                                onChange={(e) =>
-                                  setCreateForm((f) => {
-                                    const nics = [...(f.spec.network?.nics ?? [])];
-                                    nics[idx] = {
-                                      ...nics[idx],
-                                      ip_allocation: e.target.value as "dhcp" | "static" | "pool",
-                                    };
-                                    return { ...f, spec: { ...f.spec, network: { nics } } };
-                                  })
-                                }
-                                disabled={createSubmitting}
-                              >
-                                <option value="dhcp">DHCP</option>
-                                <option value="static">Static</option>
-                                <option value="pool">Pool</option>
-                              </select>
-                            </div>
-                            {nic.ip_allocation === "static" && (
-                              <Input
-                                label="IP address"
-                                placeholder="192.168.1.10"
-                                value={nic.ip_address ?? ""}
-                                onChange={(e) =>
-                                  setCreateForm((f) => {
-                                    const nics = [...(f.spec.network?.nics ?? [])];
-                                    nics[idx] = {
-                                      ...nics[idx],
-                                      ip_address: e.target.value || null,
-                                    };
-                                    return { ...f, spec: { ...f.spec, network: { nics } } };
-                                  })
-                                }
-                                fullWidth
-                                disabled={createSubmitting}
-                              />
-                            )}
-                          </div>
-                        </div>
+                          nic={nic}
+                          subnets={subnetChoices.data ?? []}
+                          onChange={(next) => setNics(all.map((n, i) => (i === idx ? next : n)))}
+                          onRemove={
+                            all.length > 1
+                              ? () => setNics(all.filter((_, i) => i !== idx))
+                              : undefined
+                          }
+                          disabled={createSubmitting}
+                        />
                       ))}
                     </div>
                   )}
@@ -1623,6 +1593,18 @@ function TenantVmsPageInner() {
                       "—"}
                   </p>
                   <p>
+                    <span className="font-medium text-gray-700 dark:text-gray-300">Stack:</span>{" "}
+                    {stacks.data?.find((stack) => stack.id === createForm.stackId)?.name ?? "—"}
+                  </p>
+                  <p>
+                    <span className="font-medium text-gray-700 dark:text-gray-300">Expires:</span>{" "}
+                    {createForm.expires
+                      ? new Date(createForm.expires).toLocaleString()
+                      : defaultLeaseDays
+                        ? `After ${defaultLeaseDays} days`
+                        : "Never"}
+                  </p>
+                  <p>
                     <span className="font-medium text-gray-700 dark:text-gray-300">Template:</span>{" "}
                     {createForm.content_item_id ? createForm.content_item_id : "—"}
                   </p>
@@ -1656,9 +1638,14 @@ function TenantVmsPageInner() {
                   </p>
                   <p>
                     <span className="font-medium text-gray-700 dark:text-gray-300">Network:</span>{" "}
-                    {(createForm.spec.network?.nics?.length ?? 0) > 0
-                      ? createForm.spec.network!.nics.length + " NIC(s)"
-                      : "default"}
+                    {createForm.spec.network?.nics
+                      .map((nic) => {
+                        const subnet = subnetChoices.data?.find(({ id }) => id === nic.subnetId);
+                        return subnet
+                          ? `${subnet.vpcName} / ${subnet.name}`
+                          : nic.network || "default";
+                      })
+                      .join(", ") || "default"}
                   </p>
                   <p>
                     <span className="font-medium text-gray-700 dark:text-gray-300">OS:</span>{" "}
@@ -1670,6 +1657,21 @@ function TenantVmsPageInner() {
                 </div>
               )}
             </div>
+
+            {wizardStep >= 2 && tenantId && (
+              <MonthlyEstimate
+                request={vmEstimate(tenantId, [
+                  {
+                    cpus: createForm.spec.compute.cpus,
+                    memoryMb: createForm.spec.compute.memorySizeMb,
+                    disks: createForm.spec.storage.disks.map((disk) => ({
+                      sizeMb: disk.sizeMb,
+                      storageClass: disk.storageClass ?? createForm.spec.storage.vmStorageClass,
+                    })),
+                  },
+                ])}
+              />
+            )}
 
             <div className="flex justify-between gap-2 pt-4 mt-4 border-t border-gray-200 dark:border-gray-700">
               <Button

@@ -45,7 +45,7 @@ export function AddUsersModal({
     setIsLoading(true);
     setLoadError(null);
     try {
-      const [idpUsers, scopeRoles] = await Promise.all([fetchIdpUsers(), fetchRoles(scope.type)]);
+      const [idpUsers, scopeRoles] = await Promise.all([fetchIdpUsers(), fetchRoles(scope)]);
       setUsers(idpUsers);
       setRoles(scopeRoles);
       // With several roles the choice is left to the user, so nobody becomes an admin by default.

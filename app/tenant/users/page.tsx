@@ -8,6 +8,7 @@ import { DataRegion } from "@/components/ui/organisms/data-region";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Loader2 } from "lucide-react";
 import { apiGet } from "@/lib/api";
+import { useTenantId } from "@/lib/use-tenant-id";
 
 interface TenantUserRow {
   user_id: string;
@@ -20,7 +21,7 @@ interface TenantUserRow {
   expires_at?: string | null;
 }
 
-export default function TenantUsersPage() {
+function TenantUsers({ tenantId }: { tenantId: string }) {
   const [users, setUsers] = useState<TenantUserRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -29,23 +30,17 @@ export default function TenantUsersPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const current = await apiGet<{ id?: string }>("/api/v1/tenants/current");
-      const tenantId = (current as { id?: string })?.id;
-      if (tenantId) {
-        const data = await apiGet<{ items?: TenantUserRow[] }>(`/api/v1/tenants/${tenantId}/users`);
-        const list = Array.isArray(data) ? data : (data?.items ?? []);
-        // The table keys rows by id, and a person can be listed once per role.
-        setUsers(list.map((u) => ({ ...u, id: `${u.user_id}:${u.role_name}:${u.group_name}` })));
-      } else {
-        setUsers([]);
-      }
+      const data = await apiGet<{ items?: TenantUserRow[] }>(`/api/v1/tenants/${tenantId}/users`);
+      const list = Array.isArray(data) ? data : (data?.items ?? []);
+      // The table keys rows by id, and a person can be listed once per role.
+      setUsers(list.map((u) => ({ ...u, id: `${u.user_id}:${u.role_name}:${u.group_name}` })));
     } catch (error) {
       setUsers([]);
       setLoadError(error instanceof Error ? error.message : "Unknown error");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [tenantId]);
 
   useEffect(() => {
     load();
@@ -129,4 +124,9 @@ export default function TenantUsersPage() {
       </div>
     </div>
   );
+}
+
+export default function TenantUsersPage() {
+  const { tenantId } = useTenantId();
+  return tenantId ? <TenantUsers key={tenantId} tenantId={tenantId} /> : null;
 }
