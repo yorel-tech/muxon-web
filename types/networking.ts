@@ -1,0 +1,192 @@
+/** Networking resources as the API returns them. Names follow the API. */
+
+export interface Vpc {
+  id: string;
+  name: string;
+  cidr: string;
+  description?: string | null;
+  status: "ACTIVE" | "DELETING";
+  createdAt?: string;
+}
+
+export interface Subnet {
+  id: string;
+  vpcId: string;
+  datacenterId: string;
+  name: string;
+  cidr: string;
+  gatewayIp?: string | null;
+  dnsServers?: string[] | null;
+  public?: boolean;
+  status: "PENDING" | "ACTIVE" | "ERROR" | "DELETING";
+  createdAt?: string;
+}
+
+export interface SubnetCreate {
+  name: string;
+  cidr: string;
+  datacenterId: string;
+  gatewayIp?: string;
+  dnsServers?: string[];
+  public: boolean;
+}
+
+export type SubnetPermission = "ATTACH" | "VIEW" | "MANAGE";
+
+/** Who may use a subnet. A `ROLE` whose ID is the tenant's stands for every stack in the tenant. */
+export interface SubnetAccess {
+  id: string;
+  subnetId: string;
+  principalType: "USER" | "STACK" | "ROLE";
+  principalId: string;
+  permissions: SubnetPermission[];
+}
+
+export interface RouteTable {
+  id: string;
+  vpcId: string;
+  name: string;
+  isMain: boolean;
+}
+
+export type RouteTargetType =
+  "INTERNET_GATEWAY" | "NAT_GATEWAY" | "LOCAL" | "VPC_PEERING" | "INSTANCE";
+
+export interface Route {
+  id: string;
+  routeTableId: string;
+  destinationCidr: string;
+  targetType: RouteTargetType;
+  targetId?: string | null;
+}
+
+export interface SecurityGroup {
+  id: string;
+  vpcId: string;
+  name: string;
+  description?: string | null;
+  createdAt?: string;
+}
+
+export type RuleDirection = "INGRESS" | "EGRESS";
+export type RuleProtocol = "TCP" | "UDP" | "ICMP" | "ALL";
+
+export interface SecurityGroupRule {
+  id: string;
+  securityGroupId: string;
+  direction: RuleDirection;
+  protocol: RuleProtocol;
+  portRangeMin?: number | null;
+  portRangeMax?: number | null;
+  cidr?: string | null;
+  sourceSecurityGroupId?: string | null;
+}
+
+export type SecurityGroupRuleCreate = Omit<SecurityGroupRule, "id" | "securityGroupId">;
+
+export interface InternetGateway {
+  id: string;
+  vpcId: string;
+  name: string;
+  status: string;
+}
+
+export interface NatGateway {
+  id: string;
+  vpcId: string;
+  subnetId: string;
+  name: string;
+  floatingIpId?: string | null;
+  status: string;
+}
+
+export interface FloatingIp {
+  id: string;
+  datacenterId: string;
+  ipAddress: string;
+  status: "AVAILABLE" | "ASSOCIATED" | "RELEASING";
+  associatedVmId?: string | null;
+  associatedPrivateIp?: string | null;
+  createdAt?: string;
+}
+
+export type LoadBalancerScheme = "INTERNAL" | "INTERNET_FACING";
+
+export interface LoadBalancer {
+  id: string;
+  vpcId: string;
+  subnetId: string;
+  name: string;
+  scheme: LoadBalancerScheme;
+  floatingIpId?: string | null;
+  status: string;
+}
+
+export interface LoadBalancerListener {
+  id: string;
+  protocol: "TCP" | "UDP";
+  port: number;
+  targetPort: number;
+}
+
+export interface LoadBalancerTarget {
+  id: string;
+  vmId?: string | null;
+  ipAddress?: string | null;
+  port: number;
+  weight: number;
+  status: "HEALTHY" | "UNHEALTHY";
+}
+
+/** A network of the hypervisor that tenant subnets, or the platform itself, run on. */
+export interface FabricNetwork {
+  id: string;
+  name: string;
+  type: "BRIDGE" | "VLAN" | "VXLAN" | "OVS" | "UNDERLAY";
+  role: "TENANT_OVERLAY" | "STORAGE" | "MANAGEMENT" | "LIVE_MIGRATION";
+  externalId?: string | null;
+  vlanId?: number | null;
+  status: "ACTIVE" | "INACTIVE";
+}
+
+export interface FabricNetworkCreate {
+  name: string;
+  type: FabricNetwork["type"];
+  role: FabricNetwork["role"];
+  externalId?: string;
+  vlanId?: number;
+  config?: Record<string, unknown>;
+}
+
+export interface PublicIpPool {
+  id: string;
+  name: string;
+  cidr: string;
+  description?: string | null;
+  totalIps: number;
+  allocatedIps: number;
+  status: string;
+}
+
+export interface EdgeNode {
+  id: string;
+  name: string;
+  host: string;
+  type: "STANDARD" | "HA_PRIMARY" | "HA_SECONDARY";
+  status: "ACTIVE" | "MAINTENANCE" | "INACTIVE";
+  capabilities?: Record<string, unknown> | null;
+}
+
+export interface EdgeNodeInput {
+  name: string;
+  host: string;
+  type: EdgeNode["type"];
+  capabilities: Record<string, unknown>;
+}
+
+/** A datacenter the tenant has access to. */
+export interface TenantDatacenter {
+  grantId: string;
+  id: string;
+  name: string;
+}

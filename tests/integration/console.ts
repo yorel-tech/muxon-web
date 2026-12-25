@@ -1,0 +1,70 @@
+import { test as base, expect, type APIRequestContext, type Page } from "@playwright/test";
+import { API_PORT, OIDC } from "./settings";
+
+export const TENANT = "tenant-1";
+const CORE = `http://localhost:${API_PORT}`;
+
+/** The stand-in for Core, to set up what a test needs and to see what the console asked for. */
+export class Core {
+  constructor(private readonly request: APIRequestContext) {}
+
+  async reset(options: { readOnly?: boolean } = {}) {
+    await this.request.post(`${CORE}/test/reset`, { data: options });
+  }
+
+  /** Creates something in the open tenant. */
+  async create(path: string, data: object = {}): Promise<{ id: string }> {
+    return this.post(`/api/v1/tenants/${TENANT}${path}`, data);
+  }
+
+  async post(path: string, data: object): Promise<{ id: string }> {
+    const response = await this.request.post(`${CORE}${path}`, { data });
+    expect(response.ok()).toBe(true);
+    return response.json();
+  }
+
+  /** The body of the last request of this kind that Core got. */
+  async lastBody(method: string, pathEnd: string): Promise<unknown> {
+    const all: { method: string; path: string; body: unknown }[] = await (
+      await this.request.get(`${CORE}/test/requests`)
+    ).json();
+    return all.filter((item) => item.method === method && item.path.endsWith(pathEnd)).at(-1)?.body;
+  }
+}
+
+export const test = base.extend<{ core: Core }>({
+  core: async ({ request }, use) => {
+    const core = new Core(request);
+    await core.reset();
+    await use(core);
+  },
+  page: async ({ page }, use) => {
+    await page.addInitScript(
+      ({ key, tenant }) => {
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            access_token: "test",
+            token_type: "Bearer",
+            scope: "openid",
+            expires_at: 4102444800,
+            profile: { sub: "user-1", name: "Test User", roles: ["system:admin"] },
+          })
+        );
+        localStorage.setItem("tenantList", JSON.stringify([{ id: tenant, name: "Example" }]));
+        localStorage.setItem("activeTenantId", tenant);
+      },
+      { key: `oidc.user:${OIDC.authority}:${OIDC.clientId}`, tenant: TENANT }
+    );
+    await use(page);
+  },
+});
+
+/** Picks an entry from the menu of a row. */
+export async function rowAction(page: Page, row: string, action: string) {
+  await page.getByTitle(`Actions for ${row}`, { exact: true }).click();
+  // The menu comes after the page, which can have a button with the same name.
+  await page.getByRole("button", { name: action, exact: true }).last().click();
+}
+
+export { expect };
