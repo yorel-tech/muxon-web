@@ -91,6 +91,12 @@ function EdgeNodeDialog({
           {...field("upstreamNextHop")}
           placeholder="203.0.113.1"
         />
+        <TextField
+          label="Network of the public bridge (optional)"
+          {...field("upstreamOnLinkCidr")}
+          placeholder="192.168.0.0/24"
+          helperText="Machines in this network are answered directly, not through the router"
+        />
       </div>
     </ActionDialog>
   );

@@ -187,6 +187,8 @@ export interface EdgeForm {
   advertisementMode: "ON_LINK" | "STATIC_ROUTE";
   /** The router in front, which a routed setup needs. */
   upstreamNextHop: string;
+  /** The network of the public bridge, whose machines the node answers without the router. */
+  upstreamOnLinkCidr: string;
 }
 
 export function edgeFormOf(node?: EdgeNode): EdgeForm {
@@ -205,12 +207,13 @@ export function edgeFormOf(node?: EdgeNode): EdgeForm {
     advertisementMode:
       node?.capabilities?.advertisementMode === "STATIC_ROUTE" ? "STATIC_ROUTE" : "ON_LINK",
     upstreamNextHop: text("upstreamNextHop"),
+    upstreamOnLinkCidr: text("upstreamOnLinkCidr"),
   };
 }
 
 /** The edge node to save, or a text that says what is wrong. Settings the form does not show stay. */
 export function edgeNodeFromForm(form: EdgeForm, node?: EdgeNode): EdgeNodeInput | string {
-  const { maxNics, maxSubnets, upstreamNextHop, ...texts } = Object.fromEntries(
+  const { maxNics, maxSubnets, upstreamNextHop, upstreamOnLinkCidr, ...texts } = Object.fromEntries(
     Object.entries(form).map(([key, value]) => [key, value.trim()])
   ) as unknown as EdgeForm;
   if (Object.values(texts).some((value) => !value))
@@ -228,6 +231,16 @@ export function edgeNodeFromForm(form: EdgeForm, node?: EdgeNode): EdgeNodeInput
   if (upstreamNextHop && parseIpv4(upstreamNextHop) === null) {
     return "The upstream router must be an IPv4 address.";
   }
+  if (upstreamOnLinkCidr) {
+    const onLink = parseCidr(upstreamOnLinkCidr);
+    if (!onLink || onLink.prefix === 0) {
+      return "The network of the public bridge must be an IPv4 range, such as 192.168.0.0/24.";
+    }
+    const hop = parseIpv4(upstreamNextHop);
+    if (hop !== null && (hop < onLink.first || hop > onLink.last)) {
+      return "The upstream router must be inside the network of the public bridge.";
+    }
+  }
   const { name, host, ...capabilities } = texts;
   return {
     name,
@@ -240,6 +253,7 @@ export function edgeNodeFromForm(form: EdgeForm, node?: EdgeNode): EdgeNodeInput
       maxSubnets: subnets,
       // Undefined leaves the key out of the request.
       upstreamNextHop: upstreamNextHop || undefined,
+      upstreamOnLinkCidr: upstreamOnLinkCidr || undefined,
     },
   };
 }

@@ -242,8 +242,25 @@ test("sets up a datacenter for tenant networks", async ({ page, core }) => {
   })) {
     await page.getByLabel(label, { exact: true }).fill(value);
   }
+  const network = page.getByLabel("Network of the public bridge (optional)");
+  await network.fill("192.168.0.0");
+  await page.getByRole("button", { name: "Add edge node" }).last().click();
+  await expect(page.getByText("must be an IPv4 range")).toBeVisible();
+  await network.fill("192.168.0.0/24");
   await page.getByRole("button", { name: "Add edge node" }).last().click();
   await expect(page.getByRole("row", { name: /edge-1.*Active/ })).toBeVisible();
+  expect(await core.lastBody("POST", "/network-edge-nodes")).toMatchObject({
+    capabilities: { upstreamOnLinkCidr: "192.168.0.0/24" },
+  });
+
+  await rowAction(page, "edge-1", "Edit");
+  await expect(network).toHaveValue("192.168.0.0/24");
+  await network.fill("");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(network).toBeHidden();
+  const changed = await core.lastBody("PUT", "");
+  expect(changed).toMatchObject({ name: "edge-1" });
+  expect(JSON.stringify(changed)).not.toContain("upstreamOnLinkCidr");
   await rowAction(page, "edge-1", "Deactivate");
   await page.getByRole("button", { name: "Deactivate", exact: true }).click();
   await expect(page.getByRole("row", { name: /edge-1.*Inactive/ })).toBeVisible();

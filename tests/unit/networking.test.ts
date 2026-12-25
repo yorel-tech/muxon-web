@@ -194,6 +194,31 @@ describe("edge nodes", () => {
     });
   });
 
+  it("sets and clears the network of the public bridge", () => {
+    const form = { ...edgeFormOf(node), upstreamNextHop: "192.168.0.1" };
+    const saved = edgeNodeFromForm({ ...form, upstreamOnLinkCidr: " 192.168.0.0/24 " }, node);
+    expect(saved).toMatchObject({ capabilities: { upstreamOnLinkCidr: "192.168.0.0/24" } });
+
+    const withNetwork = {
+      ...node,
+      capabilities: { ...node.capabilities, upstreamOnLinkCidr: "192.168.0.0/24" },
+    };
+    expect(edgeFormOf(withNetwork).upstreamOnLinkCidr).toBe("192.168.0.0/24");
+    const cleared = edgeNodeFromForm(
+      { ...edgeFormOf(withNetwork), upstreamOnLinkCidr: "" },
+      withNetwork
+    );
+    expect(JSON.stringify(cleared)).not.toContain("upstreamOnLinkCidr");
+  });
+
+  it("refuses a network of the public bridge that Core would refuse", () => {
+    const form = { ...edgeFormOf(node), upstreamNextHop: "192.168.0.1" };
+    for (const wrong of ["192.168.0.0", "0.0.0.0/0", "home"]) {
+      expect(edgeNodeFromForm({ ...form, upstreamOnLinkCidr: wrong })).toMatch(/IPv4 range/);
+    }
+    expect(edgeNodeFromForm({ ...form, upstreamOnLinkCidr: "10.0.0.0/24" })).toMatch(/inside/);
+  });
+
   it("explains what is wrong", () => {
     const form = edgeFormOf(node);
     expect(edgeNodeFromForm(edgeFormOf())).toMatch(/Fill in/);
