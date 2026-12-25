@@ -54,6 +54,49 @@ export async function publishVmAsTemplate(
   );
 }
 
+export async function addVmDisk(
+  tenantId: string,
+  vmId: string,
+  disk: { sizeMb: number; storageClass?: string }
+): Promise<VmOperationResponse> {
+  return apiPost(`/api/v1/tenants/${tenantId}/vms/${vmId}/disks`, disk);
+}
+
+export async function removeVmDisk(
+  tenantId: string,
+  vmId: string,
+  slot: number
+): Promise<VmOperationResponse> {
+  return apiDelete<VmOperationResponse>(`/api/v1/tenants/${tenantId}/vms/${vmId}/disks/${slot}`);
+}
+
+export async function addVmNic(
+  tenantId: string,
+  vmId: string,
+  nic: { subnetId: string; securityGroupIds?: string[] }
+): Promise<VmOperationResponse> {
+  return apiPost(`/api/v1/tenants/${tenantId}/vms/${vmId}/nics`, nic);
+}
+
+export async function removeVmNic(
+  tenantId: string,
+  vmId: string,
+  slot: number
+): Promise<VmOperationResponse> {
+  return apiDelete<VmOperationResponse>(`/api/v1/tenants/${tenantId}/vms/${vmId}/nics/${slot}`);
+}
+
+/** The storage classes that the tenant can use in a datacenter. */
+export async function fetchVmStorageClasses(
+  tenantId: string,
+  datacenterId: string
+): Promise<string[]> {
+  const data = await apiGet<string[] | { items?: string[] }>(
+    `/api/v1/tenants/${tenantId}/datacenters/${datacenterId}/storage-classes`
+  );
+  return (Array.isArray(data) ? data : (data?.items ?? [])).filter(Boolean);
+}
+
 /** Only what changes is sent. A disk is named by its slot. */
 export interface VmResizeBody {
   cpus?: number;

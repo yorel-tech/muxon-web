@@ -5,6 +5,7 @@ export interface Vm {
   description?: string | null;
   status: string;
   power_state?: string | null;
+  tenant_datacenter_grant_id?: string;
   /** The job waiting or running on the VM. Null when the VM is not busy. */
   current_task?: VmTask | null;
   spec?: VmSpec | null;
@@ -44,15 +45,26 @@ export interface VmTask {
 /** What was asked for when the VM was created. */
 export interface VmSpec {
   compute?: { cpus?: number; memorySizeMb?: number; nestedVirtualization?: boolean };
-  storage?: {
-    disks?: { sizeMb: number; storageClass?: string; slot?: number }[];
-    vmStorageClass?: string;
-  };
+  storage?: { disks?: VmDisk[]; vmStorageClass?: string };
   network?: { nics?: VmNic[] };
   os?: { type?: string; distribution?: string; version?: string };
 }
 
+/** Set while a disk or network card is being added or removed. */
+export type DeviceState = "adding" | "removing";
+
+export interface VmDisk {
+  sizeMb: number;
+  storageClass?: string;
+  /** The device number on the VM. Absent means the position in the list. */
+  slot?: number | null;
+  state?: DeviceState | null;
+}
+
 export interface VmNic {
+  slot?: number | null;
+  state?: DeviceState | null;
+  macAddress?: string | null;
   isPrimary?: boolean;
   subnetId?: string;
   network?: string;
