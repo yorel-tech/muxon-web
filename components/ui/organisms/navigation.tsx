@@ -22,6 +22,8 @@ import {
   Tags,
   Users,
   type LucideIcon,
+  Contact,
+  LogIn,
 } from "lucide-react";
 import { useCapabilities } from "@/lib/capabilities-context";
 import { useProductInfo } from "@/lib/product-info-context";
@@ -78,6 +80,8 @@ const SYSTEM_NAV: NavGroup[] = [
     items: [
       { id: "tenants", label: "Tenants", icon: Building2, href: "/system/tenants" },
       { id: "users", label: "Users", icon: Users, href: "/system/users" },
+      { id: "accounts", label: "Accounts", icon: Contact, href: "/system/accounts" },
+      { id: "sign-in", label: "Sign-in", icon: LogIn, href: "/system/idps" },
       { id: "roles", label: "Roles", icon: Shield, href: "/system/roles" },
       { id: "api-tokens", label: "API tokens", icon: KeyRound, href: "/system/api-tokens" },
     ],

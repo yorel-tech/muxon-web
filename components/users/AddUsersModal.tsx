@@ -62,6 +62,20 @@ export function AddUsersModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The identity provider does the searching.
+  useEffect(() => {
+    if (isLoading) return;
+    const timer = setTimeout(
+      () =>
+        fetchIdpUsers(query)
+          .then(setUsers)
+          .catch((error) => setLoadError(error instanceof Error ? error.message : "Unknown error")),
+      250
+    );
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
+
   const toggle = (sub: string) =>
     setSelected((subs) => (subs.includes(sub) ? subs.filter((s) => s !== sub) : [...subs, sub]));
 
@@ -79,11 +93,6 @@ export function AddUsersModal({
     }
   };
 
-  const needle = query.trim().toLowerCase();
-  const visible = users.filter((user) =>
-    [user.name, user.preferredUsername, user.email].some((v) => v?.toLowerCase().includes(needle))
-  );
-
   return (
     <Modal isOpen onClose={isSaving ? () => {} : onClose} title="Add users">
       {isLoading ? (
@@ -96,7 +105,7 @@ export function AddUsersModal({
         <div className="space-y-4">
           <p className="text-sm text-console-muted">
             Choose people from your identity provider. To add someone who isn&apos;t listed, create
-            them there first.
+            a local account under Accounts.
           </p>
           <Input
             aria-label="Search users"
@@ -106,10 +115,10 @@ export function AddUsersModal({
             onChange={(e) => setQuery(e.target.value)}
           />
           <ul className="max-h-64 divide-y divide-console-separator overflow-y-auto rounded-lg border border-panel">
-            {visible.length === 0 && (
+            {users.length === 0 && (
               <li className="px-4 py-6 text-center text-sm text-console-muted">No users found</li>
             )}
-            {visible.map((user) => {
+            {users.map((user) => {
               const isExisting = existingExternalIds.includes(user.sub);
               return (
                 <li key={user.sub}>

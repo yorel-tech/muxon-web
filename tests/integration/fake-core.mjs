@@ -52,6 +52,9 @@ function reset(options = {}) {
     users: [],
     blueprints: [],
     priceLists: [],
+    accounts: [],
+    directory: { configured: false },
+    mappings: [],
   };
   leaseRules = {};
   requests = [];
@@ -546,6 +549,29 @@ const routes = {
     find(db.edgeNodes, p.id).status = "INACTIVE";
   },
 };
+
+/** Local accounts, the directory connection and the roles of its groups. */
+Object.assign(routes, {
+  "POST /test/accounts": (p, body) => add(db.accounts, body),
+  "GET /api/v1/accounts": (p, b, q) => paged(db.accounts)(p, b, q),
+  "POST /api/v1/accounts": (p, { password, temporary, ...body }) =>
+    add(db.accounts, { ...body, source: "local", enabled: true }),
+  "PATCH /api/v1/accounts/:id": (p, body) => Object.assign(find(db.accounts, p.id), body),
+  "GET /api/v1/directory": () => db.directory,
+  "PUT /api/v1/directory": (p, { bindPassword, ...body }) =>
+    (db.directory = { ...body, configured: true }),
+  "POST /api/v1/directory/test": () => ({
+    success: true,
+    message: "Connected and signed in to the directory",
+  }),
+  "GET /api/v1/directory/groups": () => ({ items: [{ name: "ops", path: "/ops" }] }),
+  "GET /api/v1/directory/group-mappings": () => ({ items: db.mappings }),
+  "POST /api/v1/directory/group-mappings": (p, body) => add(db.mappings, body),
+  [`GET ${T}/roles`]: () => [
+    { id: "r-1", name: "tenant:admin", scopeType: "tenant", immutable: true },
+    { id: "r-2", name: "Auditor", scopeType: "tenant", immutable: false },
+  ],
+});
 
 const table = Object.entries(routes).map(([key, handler]) => {
   const [method, path] = key.split(" ");

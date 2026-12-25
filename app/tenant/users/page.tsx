@@ -16,6 +16,7 @@ interface TenantUserRow {
   email?: string;
   display_name?: string;
   role_name?: string;
+  group_name?: string | null;
   scope_type?: string;
   expires_at?: string | null;
 }
@@ -30,7 +31,9 @@ function TenantUsers({ tenantId }: { tenantId: string }) {
     setLoadError(null);
     try {
       const data = await apiGet<{ items?: TenantUserRow[] }>(`/api/v1/tenants/${tenantId}/users`);
-      setUsers(Array.isArray(data) ? data : (data?.items ?? []));
+      const list = Array.isArray(data) ? data : (data?.items ?? []);
+      // The table keys rows by id, and a person can be listed once per role.
+      setUsers(list.map((u) => ({ ...u, id: `${u.user_id}:${u.role_name}:${u.group_name}` })));
     } catch (error) {
       setUsers([]);
       setLoadError(error instanceof Error ? error.message : "Unknown error");
@@ -65,7 +68,16 @@ function TenantUsers({ tenantId }: { tenantId: string }) {
     {
       key: "role_name",
       header: "Role",
-      cell: (row) => <Badge variant="default">{row.role_name ?? "—"}</Badge>,
+      cell: (row) => (
+        <span className="flex items-center gap-2">
+          <Badge variant="default">{row.role_name ?? "—"}</Badge>
+          {row.group_name && (
+            <span className="text-xs text-console-muted">
+              from group {row.group_name.replace(/^\//, "")}
+            </span>
+          )}
+        </span>
+      ),
       sortable: true,
     },
     {

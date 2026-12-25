@@ -14,13 +14,17 @@ export interface Role {
   name: string;
   description?: string;
   scopeType?: string;
+  /** True for built-in roles. */
+  immutable?: boolean;
 }
 
 /** Where a user is being given a role. */
 export type UserScope = { type: "system" } | { type: "tenant"; tenantId: string };
 
-export async function fetchIdpUsers(idpId: string = DEFAULT_IDP_ID): Promise<IdpUser[]> {
-  const data = await apiGet(`/api/v1/idps/${idpId}/users`);
+/** The first matches only: a directory can hold more users than a list should show. */
+export async function fetchIdpUsers(q = "", idpId: string = DEFAULT_IDP_ID): Promise<IdpUser[]> {
+  const query = q.trim() ? `&q=${encodeURIComponent(q.trim())}` : "";
+  const data = await apiGet(`/api/v1/idps/${idpId}/users?perPage=100${query}`);
   const items = Array.isArray(data) ? data : (data?.items ?? []);
   return items.map((user: any) => ({
     sub: user.sub,
