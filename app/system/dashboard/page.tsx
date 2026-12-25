@@ -13,10 +13,8 @@ import { SummaryBand } from "@/components/ui/organisms/summary-band";
 import { LoadError } from "@/components/ui/molecules/load-error";
 import { formatDetailDate } from "@/components/entity-detail/DetailRow";
 import { apiGet } from "@/lib/api";
-import { isProviderUnreachable } from "@/lib/provider-status";
-import { providerTypeLabel } from "@/lib/provider-type";
+import { alertLink, alertTitle, fetchAlerts, type PlatformAlert } from "@/lib/alerts";
 import type { Job, JobList } from "@/lib/jobs";
-import type { Provider } from "@/types/provider";
 
 interface SystemOverviewResponse {
   datacenterCount?: number;
@@ -41,8 +39,8 @@ function SectionLoading() {
 
 export default function SystemDashboardPage() {
   const router = useRouter();
-  const [providers, setProviders] = useState<Provider[] | null>(null);
-  const [providersError, setProvidersError] = useState<string | null>(null);
+  const [platformAlerts, setPlatformAlerts] = useState<PlatformAlert[] | null>(null);
+  const [alertsError, setAlertsError] = useState<string | null>(null);
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [jobsError, setJobsError] = useState<string | null>(null);
   const [overview, setOverview] = useState<SystemOverviewResponse | null>(null);
@@ -63,14 +61,14 @@ export default function SystemDashboardPage() {
     }
   }, []);
 
-  const loadProviders = useCallback(async () => {
-    setProvidersError(null);
+  const loadAlerts = useCallback(async () => {
+    setAlertsError(null);
     try {
-      const data = await apiGet<{ items?: Provider[] }>("/api/v1/providers?perPage=200");
-      setProviders(data?.items ?? []);
+      const data = await fetchAlerts("open");
+      setPlatformAlerts(data?.items ?? []);
     } catch (e) {
-      setProviders(null);
-      setProvidersError(errorText(e));
+      setPlatformAlerts(null);
+      setAlertsError(errorText(e));
     }
   }, []);
 
@@ -87,9 +85,9 @@ export default function SystemDashboardPage() {
 
   const loadAll = useCallback(() => {
     loadOverview();
-    loadProviders();
+    loadAlerts();
     loadJobs();
-  }, [loadOverview, loadProviders, loadJobs]);
+  }, [loadOverview, loadAlerts, loadJobs]);
 
   useEffect(() => {
     loadAll();
@@ -97,21 +95,18 @@ export default function SystemDashboardPage() {
 
   const formatCount = (n: number | undefined) => (typeof n === "number" ? n.toLocaleString() : "—");
 
-  const alerts: Alert[] = (providers ?? [])
-    .filter((provider) => isProviderUnreachable(provider.status))
-    .map((provider) => ({
-      id: provider.id,
-      severity: "critical",
-      title: `${provider.name} is unreachable`,
-      message: "Muxon could not connect to this provider the last time it checked.",
-      timestamp: provider.updatedAt ? `Updated ${formatDetailDate(provider.updatedAt)}` : "",
-      source: providerTypeLabel(provider.type),
-      action: {
-        label: "View provider",
-        onClick: () => router.push(`/system/providers/${provider.id}`),
-      },
+  const alerts: Alert[] = (platformAlerts ?? []).map((alert) => {
+    const link = alertLink(alert) ?? "/system/alerts";
+    return {
+      id: alert.id,
+      severity: alert.severity === "CRITICAL" ? "critical" : "warning",
+      title: alertTitle(alert),
+      message: alert.message,
+      timestamp: `Opened ${formatDetailDate(alert.openedAt)}`,
+      action: { label: "View", onClick: () => router.push(link) },
       dismissible: false,
-    }));
+    };
+  });
 
   const handleAlertAction = (alertId: string) => {
     alerts.find((a) => a.id === alertId)?.action?.onClick();
@@ -173,7 +168,7 @@ export default function SystemDashboardPage() {
         transition={{ duration: 0.5, delay: 0.2 }}
         className="mb-6"
       >
-        {providers ? (
+        {platformAlerts ? (
           <AlertsCard alerts={alerts} onAction={handleAlertAction} />
         ) : (
           <Card>
@@ -181,8 +176,8 @@ export default function SystemDashboardPage() {
               <h2 className="text-base font-semibold text-content">Alerts & Notifications</h2>
             </CardHeader>
             <CardContent className="p-0">
-              {providersError ? (
-                <LoadError what="alerts" message={providersError} onRetry={loadProviders} />
+              {alertsError ? (
+                <LoadError what="alerts" message={alertsError} onRetry={loadAlerts} />
               ) : (
                 <SectionLoading />
               )}
