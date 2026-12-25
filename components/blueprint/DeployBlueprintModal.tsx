@@ -22,6 +22,7 @@ import {
   type DatacenterGrant,
   type ReferenceChoice,
 } from "@/lib/api/blueprints";
+import { ExpiryField, useLeaseRules } from "@/components/vm/ExpiryField";
 import { useVmTasks } from "@/lib/vm-tasks-context";
 import type {
   Blueprint,
@@ -45,6 +46,9 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
   const [grants, setGrants] = useState<DatacenterGrant[] | null>(null);
   const [grantId, setGrantId] = useState("");
   const [stackName, setStackName] = useState("");
+  const [expires, setExpires] = useState("");
+  const leaseRules = useLeaseRules(tenantId);
+  const defaultLeaseDays = leaseRules?.defaultDays ?? leaseRules?.maxDays;
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(blueprint.inputs.map((input) => [input.name, initialFieldText(input)]))
   );
@@ -127,6 +131,7 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
       const result = await deployBlueprint(tenantId, blueprint.id, {
         tenantDatacenterGrantId: grantId,
         stackName,
+        ...(expires ? { expiresAt: new Date(expires).toISOString() } : {}),
         inputs,
       });
       for (const vm of result.vms) {
@@ -232,6 +237,18 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
             disabled={submitting}
           />
         ))}
+        <ExpiryField
+          label="Expiry date (optional)"
+          value={expires}
+          onChange={setExpires}
+          rules={leaseRules}
+          hint={
+            defaultLeaseDays
+              ? `All VMs of the stack are stopped at this time. Without a date it expires after ${defaultLeaseDays} days.`
+              : "All VMs of the stack are stopped at this time. Leave empty for a stack that does not expire."
+          }
+          disabled={submitting}
+        />
         <FormError message={error} />
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={handleClose} disabled={submitting}>
