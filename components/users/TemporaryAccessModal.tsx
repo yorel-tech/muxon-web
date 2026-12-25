@@ -39,7 +39,7 @@ export function TemporaryAccessModal({
     setIsLoading(true);
     setLoadError(null);
     try {
-      setRoles(await fetchRoles("tenant"));
+      setRoles(await fetchRoles({ type: "tenant", tenantId }));
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "Unknown error");
     } finally {
