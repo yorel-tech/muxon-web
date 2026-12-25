@@ -195,6 +195,7 @@ export function PriceListModal({
       <div className="space-y-6">
         <div className="grid gap-4 sm:grid-cols-2">
           <Input
+            id="price-list-start"
             label="Applies from"
             type="date"
             fullWidth
@@ -203,6 +204,7 @@ export function PriceListModal({
             helperText="From midnight UTC, until the next price list."
           />
           <Input
+            id="price-list-currency"
             label="Currency"
             fullWidth
             placeholder="e.g. EUR"
@@ -221,6 +223,7 @@ export function PriceListModal({
             {RATES.map(({ key, label }) => (
               <Input
                 key={key}
+                id={`price-list-${key}`}
                 label={label}
                 type="number"
                 min={0}
@@ -352,7 +355,13 @@ export function PriceListModal({
           </span>
         </label>
 
-        <Input label="Note" fullWidth value={note} onChange={(e) => setNote(e.target.value)} />
+        <Input
+          id="price-list-note"
+          label="Note"
+          fullWidth
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
 
         {error && (
           <p role="alert" className="text-sm text-error-600">

@@ -75,7 +75,9 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className={`${fullWidth ? "w-full" : ""}`}>
         {label && (
-          <label className="block text-sm font-medium text-content-secondary mb-1.5">{label}</label>
+          <label htmlFor={id} className="block text-sm font-medium text-content-secondary mb-1.5">
+            {label}
+          </label>
         )}
         <div className="relative">
           {leftIcon && (

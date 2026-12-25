@@ -1,7 +1,7 @@
-import { apiGet, apiPost } from "@/lib/api";
+import { apiDelete, apiGet, apiPost } from "@/lib/api";
 import type { JobList } from "@/lib/jobs";
 import type { VmPublishTemplateBody, VmPublishTemplateResponse } from "@/types/content-library";
-import type { Vm } from "@/types/vm";
+import type { Vm, VmSnapshot } from "@/types/vm";
 
 /** Answer to a request that a background job carries out; `operation_id` is the job's ID. */
 export interface VmOperationResponse {
@@ -52,4 +52,93 @@ export async function publishVmAsTemplate(
     `/api/v1/tenants/${tenantId}/vms/${vmId}/publish-as-template`,
     body
   );
+}
+
+export async function addVmDisk(
+  tenantId: string,
+  vmId: string,
+  disk: { sizeMb: number; storageClass?: string }
+): Promise<VmOperationResponse> {
+  return apiPost(`/api/v1/tenants/${tenantId}/vms/${vmId}/disks`, disk);
+}
+
+export async function removeVmDisk(
+  tenantId: string,
+  vmId: string,
+  slot: number
+): Promise<VmOperationResponse> {
+  return apiDelete<VmOperationResponse>(`/api/v1/tenants/${tenantId}/vms/${vmId}/disks/${slot}`);
+}
+
+export async function addVmNic(
+  tenantId: string,
+  vmId: string,
+  nic: { subnetId: string; securityGroupIds?: string[] }
+): Promise<VmOperationResponse> {
+  return apiPost(`/api/v1/tenants/${tenantId}/vms/${vmId}/nics`, nic);
+}
+
+export async function removeVmNic(
+  tenantId: string,
+  vmId: string,
+  slot: number
+): Promise<VmOperationResponse> {
+  return apiDelete<VmOperationResponse>(`/api/v1/tenants/${tenantId}/vms/${vmId}/nics/${slot}`);
+}
+
+/** The storage classes that the tenant can use in a datacenter. */
+export async function fetchVmStorageClasses(
+  tenantId: string,
+  datacenterId: string
+): Promise<string[]> {
+  const data = await apiGet<string[] | { items?: string[] }>(
+    `/api/v1/tenants/${tenantId}/datacenters/${datacenterId}/storage-classes`
+  );
+  return (Array.isArray(data) ? data : (data?.items ?? [])).filter(Boolean);
+}
+
+/** Only what changes is sent. A disk is named by its slot. */
+export interface VmResizeBody {
+  cpus?: number;
+  memorySizeMb?: number;
+  disks?: { slot: number; sizeMb: number }[];
+}
+
+export async function resizeVm(
+  tenantId: string,
+  vmId: string,
+  body: VmResizeBody
+): Promise<VmOperationResponse> {
+  return apiPost(`/api/v1/tenants/${tenantId}/vms/${vmId}/resize`, body);
+}
+
+export async function fetchVmSnapshots(tenantId: string, vmId: string): Promise<VmSnapshot[]> {
+  const data = await apiGet<{ items?: VmSnapshot[] }>(
+    `/api/v1/tenants/${tenantId}/vms/${vmId}/snapshots`
+  );
+  return data?.items ?? [];
+}
+
+export async function createVmSnapshot(
+  tenantId: string,
+  vmId: string,
+  body: { name: string; description?: string; include_memory: boolean }
+): Promise<VmOperationResponse> {
+  return apiPost(`/api/v1/tenants/${tenantId}/vms/${vmId}/snapshots`, body);
+}
+
+export async function revertVmSnapshot(
+  tenantId: string,
+  vmId: string,
+  snapshotId: string
+): Promise<VmOperationResponse> {
+  return apiPost(`/api/v1/tenants/${tenantId}/vms/${vmId}/snapshots/${snapshotId}/revert`);
+}
+
+export async function deleteVmSnapshot(
+  tenantId: string,
+  vmId: string,
+  snapshotId: string
+): Promise<VmOperationResponse> {
+  return apiDelete(`/api/v1/tenants/${tenantId}/vms/${vmId}/snapshots/${snapshotId}`);
 }
