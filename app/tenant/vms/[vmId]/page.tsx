@@ -12,6 +12,7 @@ import { LoadError } from "@/components/ui/molecules/load-error";
 import { CurrentTaskCard } from "@/components/vm/CurrentTaskCard";
 import { SnapshotsCard } from "@/components/vm/SnapshotsCard";
 import { useVmActions } from "@/components/vm/useVmActions";
+import { VmMetricsCard } from "@/components/vm/VmMetricsCard";
 import { VmStatusBadge } from "@/components/vm/VmStatusBadge";
 import { ApiError } from "@/lib/api";
 import { fetchVm, fetchVmJobs, fetchVmSnapshots } from "@/lib/api/vm";
@@ -227,6 +228,8 @@ export default function VmDetailPage({ params }: { params: Promise<{ vmId: strin
             {task && <CurrentTaskCard key={task.id} task={task} />}
 
             <VmDetails vm={vm.data} />
+
+            {tenantId && <VmMetricsCard key={vm.data.id} tenantId={tenantId} vmId={vm.data.id} />}
           </>
         ) : vm.error ? (
           <LoadError what="this VM" message={errorText(vm.error)} onRetry={load} />

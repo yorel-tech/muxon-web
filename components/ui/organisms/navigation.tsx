@@ -1,4 +1,5 @@
 import {
+  Bell,
   BookOpen,
   BookTemplate,
   Building2,
@@ -37,6 +38,7 @@ const SYSTEM_NAV: NavGroup[] = [
     items: [
       { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, href: "/system/dashboard" },
       { id: "tasks", label: "Tasks", icon: ListChecks, href: "/system/tasks" },
+      { id: "alerts", label: "Alerts", icon: Bell, href: "/system/alerts" },
     ],
   },
   {
