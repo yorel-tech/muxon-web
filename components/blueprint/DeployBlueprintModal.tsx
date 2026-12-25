@@ -22,6 +22,8 @@ import {
   type DatacenterGrant,
   type ReferenceChoice,
 } from "@/lib/api/blueprints";
+import { MonthlyEstimate } from "@/components/showback/MonthlyEstimate";
+import { blueprintEstimate } from "@/lib/showback";
 import { ExpiryField, useLeaseRules } from "@/components/vm/ExpiryField";
 import { newExpiryHint } from "@/lib/lease";
 import { useVmTasks } from "@/lib/vm-tasks-context";
@@ -115,6 +117,19 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
     stackNameValid &&
     blueprint.inputs.every((input) => !input.required || values[input.name] !== "");
 
+  const inputValues = (withSecrets: boolean) => {
+    const inputs: Record<string, BlueprintInputValue> = {};
+    for (const input of blueprint.inputs) {
+      const value = toInputValue(input, values[input.name]);
+      if (value !== undefined && (withSecrets || !input.secret)) inputs[input.name] = value;
+    }
+    return inputs;
+  };
+
+  const canEstimate =
+    grantId !== "" &&
+    blueprint.inputs.every((input) => !input.required || input.secret || values[input.name] !== "");
+
   const handleClose = () => {
     if (!submitting) onClose();
   };
@@ -122,17 +137,12 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
   const handleDeploy = async () => {
     setSubmitting(true);
     setError(null);
-    const inputs: Record<string, BlueprintInputValue> = {};
-    for (const input of blueprint.inputs) {
-      const value = toInputValue(input, values[input.name]);
-      if (value !== undefined) inputs[input.name] = value;
-    }
     try {
       const result = await deployBlueprint(tenantId, blueprint.id, {
         tenantDatacenterGrantId: grantId,
         stackName,
         ...(expires ? { expiresAt: new Date(expires).toISOString() } : {}),
-        inputs,
+        inputs: inputValues(true),
       });
       for (const vm of result.vms) {
         if (vm.jobId && vm.status !== "ERROR") {
@@ -244,6 +254,16 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
           rules={leaseRules}
           hint={newExpiryHint("STACK", leaseRules)}
           disabled={submitting}
+        />
+        <MonthlyEstimate
+          request={
+            canEstimate
+              ? blueprintEstimate(tenantId, blueprint.id, {
+                  tenantDatacenterGrantId: grantId,
+                  inputs: inputValues(false),
+                })
+              : null
+          }
         />
         <FormError message={error} />
         <div className="flex justify-end gap-2 pt-2">

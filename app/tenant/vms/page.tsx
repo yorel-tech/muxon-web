@@ -37,11 +37,13 @@ import { VmStatusBadge } from "@/components/vm/VmStatusBadge";
 import { fetchStacks } from "@/lib/api/stacks";
 import { fetchVms } from "@/lib/api/vm";
 import { useCapabilities } from "@/lib/capabilities-context";
+import { MonthlyEstimate } from "@/components/showback/MonthlyEstimate";
 import { daysWithoutDate, newExpiryHint } from "@/lib/lease";
 import { describeError } from "@/lib/networking";
+import { vmEstimate } from "@/lib/showback";
 import { useLoaded } from "@/lib/use-loaded";
 import { usePoll } from "@/lib/use-poll";
-import { vmSizeLabel } from "@/lib/vm";
+import { profileCpus, vmSizeLabel, type ComputeProfile } from "@/lib/vm";
 import { nicError, nicPayload, type NicForm } from "@/lib/vm-nics";
 import { useOnVmTaskEnd, useVmTasks } from "@/lib/vm-tasks-context";
 import type { Vm } from "@/types/vm";
@@ -76,15 +78,6 @@ interface ComputeSpec {
   cpus: number;
   memorySizeMb: number;
   nestedVirtualization?: boolean;
-}
-/** Preset size (GET /api/v1/tenants/{id}/compute-profiles) */
-interface ComputeProfile {
-  id: string;
-  name: string;
-  spec?: {
-    cpu?: { cores: number; sockets?: number; threads?: number; type?: string };
-    memory?: { sizeMb: number };
-  };
 }
 interface StorageSpec {
   disks: DiskSpec[];
@@ -174,7 +167,7 @@ function computeFromVmTemplate(templateSpec: VmTemplateSpec): ComputeSpec {
 function computeFromProfile(profile: ComputeProfile, current: ComputeSpec): ComputeSpec {
   const cpu = profile.spec?.cpu;
   return {
-    cpus: cpu ? cpu.cores * (cpu.sockets ?? 1) * (cpu.threads ?? 1) : current.cpus,
+    cpus: profileCpus(profile) ?? current.cpus,
     memorySizeMb: profile.spec?.memory?.sizeMb ?? current.memorySizeMb,
     nestedVirtualization: cpu?.type === "HOST_PASSTHROUGH" || current.nestedVirtualization,
   };
@@ -1658,6 +1651,21 @@ function TenantVmsPageInner() {
                 </div>
               )}
             </div>
+
+            {wizardStep >= 2 && tenantId && (
+              <MonthlyEstimate
+                request={vmEstimate(tenantId, [
+                  {
+                    cpus: createForm.spec.compute.cpus,
+                    memoryMb: createForm.spec.compute.memorySizeMb,
+                    disks: createForm.spec.storage.disks.map((disk) => ({
+                      sizeMb: disk.sizeMb,
+                      storageClass: disk.storageClass ?? createForm.spec.storage.vmStorageClass,
+                    })),
+                  },
+                ])}
+              />
+            )}
 
             <div className="flex justify-between gap-2 pt-4 mt-4 border-t border-gray-200 dark:border-gray-700">
               <Button

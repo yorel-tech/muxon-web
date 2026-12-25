@@ -13,3 +13,19 @@ export function vmSizeLabel(spec: VmSpec | null | undefined): string | null {
   );
   return parts.length > 0 ? parts.join(" · ") : null;
 }
+
+/** Preset size, as GET /api/v1/compute-profiles returns it. */
+export interface ComputeProfile {
+  id: string;
+  name: string;
+  spec?: {
+    cpu?: { cores: number; sockets?: number; threads?: number; type?: string };
+    memory?: { sizeMb: number };
+  };
+}
+
+/** The virtual CPUs a VM of this profile gets. */
+export function profileCpus(profile: ComputeProfile): number | undefined {
+  const cpu = profile.spec?.cpu;
+  return cpu && cpu.cores * (cpu.sockets ?? 1) * (cpu.threads ?? 1);
+}

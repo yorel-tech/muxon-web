@@ -10,6 +10,12 @@ const ALLOWED = {
   vm: ["view", "create", "stop", "attachIso"],
 };
 
+/** What Enterprise adds for showback. */
+const SHOWBACK_ALLOWED = {
+  showback: ["view", "viewAll", "viewPrices", "managePrices"],
+  blueprint: ["view", "deploy"],
+};
+
 let db;
 let requests;
 let readOnly;
@@ -41,6 +47,9 @@ function reset(options = {}) {
     fabricNetworks: [],
     pools: [],
     edgeNodes: [],
+    tenants: [],
+    blueprints: [],
+    priceLists: [],
   };
   leaseRules = {};
   requests = [];
@@ -111,6 +120,56 @@ const removeDevice = (vmId, part, list, slot) => {
   return deviceJob(vmId, list === "disks" ? "VM_REMOVE_DISK" : "VM_REMOVE_NIC");
 };
 
+/** Every VM costs 24 for its size, and 0.02 for each GB of disk. */
+const estimate = (vms) => {
+  if (db.priceLists.length === 0) return { priced: false, monthlyTotal: 0, vms: [] };
+  const costs = vms.map((vm) => {
+    const storage = vm.disks.reduce((sum, disk) => sum + (disk.sizeMb / 1024) * 0.02, 0);
+    return { compute: 24, storage, total: 24 + storage };
+  });
+  return {
+    priced: true,
+    currency: db.priceLists[0].currency,
+    monthlyTotal: costs.reduce((sum, cost) => sum + cost.total, 0),
+    vms: costs,
+  };
+};
+/** Every VM cost 30 in every month. The tenants have what was put into them. */
+const costReport = (month, tenantId) => {
+  const cost = (vms) => ({ compute: vms * 20, storage: vms * 10, floatingIps: 0, total: vms * 30 });
+  const vms = db.vms.filter((vm) => !tenantId || vm.tenantId === tenantId);
+  const names = Object.fromEntries(db.tenants.map((tenant) => [tenant.id, tenant.name]));
+  return {
+    month,
+    complete: false,
+    usageUntil: new Date().toISOString(),
+    recordedSince: "2020-01-01T00:00:00Z",
+    currency: db.priceLists[0]?.currency ?? null,
+    fullyPriced: db.priceLists.length > 0,
+    total: cost(vms.length),
+    tenants: [...new Set(vms.map((vm) => vm.tenantId))].map((id) => {
+      const count = vms.filter((vm) => vm.tenantId === id).length;
+      return { tenantId: id, name: names[id] ?? id, vms: count, cost: cost(count) };
+    }),
+    stacks: [],
+    vms: vms.map((vm) => ({
+      vmId: vm.id,
+      name: vm.name,
+      tenantId: vm.tenantId,
+      tenantName: names[vm.tenantId] ?? vm.tenantId,
+      cpus: 2,
+      memoryMb: 4096,
+      storageMb: 20480,
+      hours: 100,
+      runningHours: 100,
+      deleted: false,
+      cost: cost(1),
+    })),
+    floatingIps: [],
+  };
+};
+const csvOf = (report) =>
+  ["VM,Total", ...report.vms.map((vm) => `${vm.name},${vm.cost.total}`)].join("\n");
 /** Expiry dates: a VM follows its stack if that has one. */
 const leaseOf = (item, source) =>
   item?.expiresAt && {
@@ -151,7 +210,7 @@ const inVpc = (list) => (p) => list().filter((item) => item.vpcId === p.vpc);
 const routes = {
   "GET /api/v1/info": () => ({
     edition: license ? "enterprise" : "core",
-    capabilities: license ? ["governance.leases"] : [],
+    capabilities: license ? ["cost.showback", "governance.leases"] : [],
   }),
   "GET /api/v1/enterprise/license": () => {
     if (!license) throw new Refusal(404, "Not found");
@@ -167,11 +226,34 @@ const routes = {
   },
   "GET /api/v1/me/capabilities": () =>
     Object.fromEntries(
-      Object.entries(ALLOWED).map(([bucket, flags]) => [
-        bucket,
-        Object.fromEntries(flags.map((flag) => [flag, !readOnly || flag === "view"])),
-      ])
+      Object.entries(license ? { ...ALLOWED, ...SHOWBACK_ALLOWED } : ALLOWED).map(
+        ([bucket, flags]) => [
+          bucket,
+          Object.fromEntries(flags.map((flag) => [flag, !readOnly || flag === "view"])),
+        ]
+      )
     ),
+  "GET /api/v1/tenants": (p, b, q) => paged(db.tenants)(p, b, q),
+  "POST /api/v1/tenants": (p, body) => add(db.tenants, body),
+  "GET /api/v1/price-lists": () => db.priceLists,
+  "POST /api/v1/price-lists": (p, body) => {
+    if (body.effectiveFrom < "2020-01-01") {
+      throw new Refusal(422, "A new price list cannot start in the past");
+    }
+    return add(db.priceLists, { ...body, status: "CURRENT", editable: true });
+  },
+  "GET /api/v1/showback/reports/:month": (p, b, query) =>
+    costReport(p.month, query.get("tenantId")),
+  "GET /api/v1/showback/reports/:month/csv": (p, b, query) =>
+    csvOf(costReport(p.month, query.get("tenantId"))),
+  [`GET ${T}/showback/reports/:month`]: (p) => costReport(p.month, p.tenant),
+  [`GET ${T}/showback/reports/:month/csv`]: (p) => csvOf(costReport(p.month, p.tenant)),
+  [`POST ${T}/cost-estimates`]: (p, body) => estimate(body.vms),
+  [`GET ${T}/blueprints`]: () => db.blueprints,
+  [`POST ${T}/blueprints`]: (p, body) => add(db.blueprints, body),
+  [`POST ${T}/blueprints/:id/cost-estimates`]: (p, body) =>
+    estimate(Array(body.inputs.servers).fill({ disks: [{ sizeMb: 51200 }] })),
+
   "GET /api/v1/datacenters": (p, b, q) => paged(db.datacenters)(p, b, q),
   [`GET ${T}/datacenters`]: (p, b, q) => paged(db.grants)(p, b, q),
 
@@ -327,6 +409,7 @@ const routes = {
   [`POST ${T}/vms`]: (p, body) => {
     const vm = add(db.vms, {
       ...body,
+      tenantId: p.tenant,
       expiresAt: newExpiry(body.expires_at),
       status: "ACTIVE",
       datacenter_name: "Frankfurt",
@@ -392,6 +475,10 @@ async function bodyOf(request) {
 createServer(async (request, response) => {
   const url = new URL(request.url, "http://localhost");
   const send = (status, body) => {
+    if (typeof body === "string") {
+      response.writeHead(status, { "content-type": "text/csv" });
+      return response.end(body);
+    }
     response.writeHead(status, { "content-type": "application/json" });
     response.end(body === undefined ? undefined : JSON.stringify(body));
   };
