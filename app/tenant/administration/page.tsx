@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { SlidersHorizontal, Cpu, Database, HardDrive, Activity, Loader2 } from "lucide-react";
 import { LoadError } from "@/components/ui/molecules/load-error";
 import { apiGet } from "@/lib/api";
+import { useTenant } from "@/lib/tenant-context";
 
 interface Quotas {
   vms?: number;
@@ -14,7 +15,7 @@ interface Quotas {
   storage?: number;
 }
 
-export default function TenantAdministrationPage() {
+function TenantAdministration({ tenantName }: { tenantName: string }) {
   const [quotas, setQuotas] = useState<Quotas>({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -23,7 +24,10 @@ export default function TenantAdministrationPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const data = await apiGet<{ settings?: { quotas?: Quotas } }>("/api/v1/tenants/current");
+      // The slug names the tenant that is open. Core needs it when the user has more than one.
+      const data = await apiGet<{ settings?: { quotas?: Quotas } }>(
+        `/api/v1/tenants/current?slug=${encodeURIComponent(tenantName)}`
+      );
       setQuotas(data?.settings?.quotas ?? {});
     } catch (error) {
       setQuotas({});
@@ -31,7 +35,7 @@ export default function TenantAdministrationPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [tenantName]);
 
   useEffect(() => {
     load();
@@ -123,4 +127,11 @@ export default function TenantAdministrationPage() {
       </motion.div>
     </div>
   );
+}
+
+export default function TenantAdministrationPage() {
+  const { activeTenant } = useTenant();
+  return activeTenant ? (
+    <TenantAdministration key={activeTenant.id} tenantName={activeTenant.name} />
+  ) : null;
 }
