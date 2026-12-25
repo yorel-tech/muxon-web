@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import type { DropdownOption } from "@/components/ui/molecules/dropdown";
 import { VmConsoleModal } from "@/components/ui/organisms/vm-console-modal";
 import { AttachIsoModal } from "@/components/vm/AttachIsoModal";
+import { ExpiryModal } from "@/components/vm/ExpiryModal";
 import { PublishTemplateModal } from "@/components/vm/PublishTemplateModal";
 import { detachInstallIso } from "@/lib/api/vm";
 import { useCapabilities } from "@/lib/capabilities-context";
@@ -23,6 +24,7 @@ export function useVmActions(tenantId: string | null, onStarted: () => void): Vm
   const { follow, reportRefused } = useVmTasks();
   const [attachIsoVm, setAttachIsoVm] = useState<Vm | null>(null);
   const [publishVm, setPublishVm] = useState<Vm | null>(null);
+  const [expiryVm, setExpiryVm] = useState<Vm | null>(null);
   const [consoleVm, setConsoleVm] = useState<Vm | null>(null);
 
   const followJob = (vm: Vm, jobType: string, jobId: string) => {
@@ -72,6 +74,13 @@ export function useVmActions(tenantId: string | null, onStarted: () => void): Vm
         onClick: () => setPublishVm(vm),
       });
     }
+    // A VM that follows its stack has no date of its own to change.
+    if (can("vm", "stop") && vm.lease?.source !== "STACK") {
+      options.push({
+        label: vm.lease ? "Change expiry date" : "Set expiry date",
+        onClick: () => setExpiryVm(vm),
+      });
+    }
     return options;
   };
 
@@ -95,6 +104,14 @@ export function useVmActions(tenantId: string | null, onStarted: () => void): Vm
           vmId={publishVm.id}
           vmName={publishVm.name}
           onSuccess={(jobId) => followJob(publishVm, "VM_PUBLISH_TEMPLATE", jobId)}
+        />
+      )}
+      {expiryVm && (
+        <ExpiryModal
+          tenantId={tenantId}
+          vm={expiryVm}
+          onClose={() => setExpiryVm(null)}
+          onSaved={onStarted}
         />
       )}
       {consoleVm && (

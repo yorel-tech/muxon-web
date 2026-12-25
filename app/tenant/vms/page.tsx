@@ -29,6 +29,7 @@ import {
   validateInstall,
   type InstallChoice,
 } from "@/components/vm/InstallFromIsoFields";
+import { ExpiryField, useLeaseRules } from "@/components/vm/ExpiryField";
 import { useVmActions } from "@/components/vm/useVmActions";
 import { VmStatusBadge } from "@/components/vm/VmStatusBadge";
 import { fetchVms } from "@/lib/api/vm";
@@ -111,6 +112,8 @@ interface VmCreateForm {
   compute_profile_id?: string;
   content_item_id?: string;
   iso_content_item_ids?: string[];
+  /** Value of a `datetime-local` input; empty for no date. */
+  expires?: string;
   /** First-boot user for Linux images with cloud-init. */
   login?: { username: string; password: string; sshKey: string };
 }
@@ -244,6 +247,8 @@ function TenantVmsPageInner() {
   );
   useOnVmTaskEnd(loadVms);
   const { optionsFor, dialogs } = useVmActions(tenantId, loadVms);
+  const leaseRules = useLeaseRules(tenantId);
+  const defaultLeaseDays = leaseRules?.defaultDays ?? leaseRules?.maxDays;
 
   const loadGrants = useCallback(async () => {
     if (!tenantId) {
@@ -673,6 +678,7 @@ function TenantVmsPageInner() {
         ...(createForm.iso_content_item_ids && createForm.iso_content_item_ids.length > 0
           ? { iso_content_item_ids: createForm.iso_content_item_ids }
           : {}),
+        ...(createForm.expires ? { expires_at: new Date(createForm.expires).toISOString() } : {}),
         ...(install ? installPayload(install) : {}),
         ...loginCustomization(),
         spec: {
@@ -878,6 +884,18 @@ function TenantVmsPageInner() {
                   <p className="text-xs text-gray-500 dark:text-gray-400">
                     Name: letters, numbers, hyphens only; 1–63 characters.
                   </p>
+                  <ExpiryField
+                    label="Expiry date (optional)"
+                    value={createForm.expires ?? ""}
+                    onChange={(expires) => setCreateForm((f) => ({ ...f, expires }))}
+                    rules={leaseRules}
+                    hint={
+                      defaultLeaseDays
+                        ? `The VM is stopped at this time. Without a date it expires after ${defaultLeaseDays} days.`
+                        : "The VM is stopped at this time. Leave empty for a VM that does not expire."
+                    }
+                    disabled={createSubmitting}
+                  />
                 </div>
               )}
 
@@ -1621,6 +1639,14 @@ function TenantVmsPageInner() {
                       ?.name ??
                       createForm.tenant_datacenter_grant_id ??
                       "—"}
+                  </p>
+                  <p>
+                    <span className="font-medium text-gray-700 dark:text-gray-300">Expires:</span>{" "}
+                    {createForm.expires
+                      ? new Date(createForm.expires).toLocaleString()
+                      : defaultLeaseDays
+                        ? `After ${defaultLeaseDays} days`
+                        : "Never"}
                   </p>
                   <p>
                     <span className="font-medium text-gray-700 dark:text-gray-300">Template:</span>{" "}
