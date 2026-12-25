@@ -269,6 +269,7 @@ const routes = {
 
   "GET /api/v1/datacenters": (p, b, q) => paged(db.datacenters)(p, b, q),
   [`GET ${T}/datacenters`]: (p, b, q) => paged(db.grants)(p, b, q),
+  [`POST ${T}/datacenters`]: (p, body) => add(db.grants, body),
 
   [`GET ${T}/vpcs`]: (p, b, q) => paged(db.vpcs)(p, b, q),
   [`POST ${T}/vpcs`]: (p, body) => {
