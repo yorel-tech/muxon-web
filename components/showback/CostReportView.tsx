@@ -82,7 +82,7 @@ function vmColumns(currency?: string | null): Column<VmCost>[] {
       sortable: true,
       cell: (vm) => (
         <span className="tabular-nums">
-          {vm.runningHours} of {vm.hours}
+          {Math.round(vm.runningHours)} of {Math.round(vm.hours)}
         </span>
       ),
     },
@@ -94,7 +94,7 @@ function floatingIpColumns(currency?: string | null): Column<FloatingIpCost>[] {
   return [
     { key: "ipAddress", header: "Address", sortable: true, cell: (ip) => ip.ipAddress },
     { key: "datacenterName", header: "Datacenter", cell: (ip) => ip.datacenterName ?? "—" },
-    { key: "hours", header: "Hours allocated", sortable: true, cell: (ip) => ip.hours },
+    { key: "hours", header: "Hours allocated", sortable: true, cell: (ip) => Math.round(ip.hours) },
     ...costColumns(currency).filter((column) => column.key === "total"),
   ] as Column<FloatingIpCost>[];
 }
@@ -161,7 +161,7 @@ function ReportTables({
         {
           id: "vms",
           label: "VMs",
-          badge: report.vms.length,
+          badge: report.vms.length || undefined,
           content: (
             <Table
               itemLabel="VMs"
@@ -175,7 +175,7 @@ function ReportTables({
         {
           id: "stacks",
           label: "Stacks",
-          badge: report.stacks.length,
+          badge: report.stacks.length || undefined,
           content: (
             <Table
               itemLabel="stacks"
@@ -189,7 +189,7 @@ function ReportTables({
         {
           id: "floating-ips",
           label: "Floating IPs",
-          badge: report.floatingIps.length,
+          badge: report.floatingIps.length || undefined,
           content: (
             <Table
               itemLabel="floating IPs"

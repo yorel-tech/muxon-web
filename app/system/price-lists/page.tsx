@@ -46,8 +46,8 @@ export default function PriceListsPage() {
     try {
       const [lists, profiles, classes] = await Promise.all([
         apiGet<PriceList[]>("/api/v1/price-lists"),
-        optionalItems<ComputeProfile>("/api/v1/compute-profiles?perPage=200"),
-        optionalItems<{ name: string }>("/api/v1/storage-classes?perPage=200"),
+        optionalItems<ComputeProfile>("/api/v1/compute-profiles?perPage=100"),
+        optionalItems<{ name: string }>("/api/v1/storage-classes?perPage=100"),
       ]);
       setPriceLists(lists);
       setComputeProfiles(profiles);
@@ -103,7 +103,7 @@ export default function PriceListsPage() {
       key: "own",
       header: "Own prices",
       cell: (row) =>
-        `${row.sizePrices.length} sizes, ${row.storageClassPrices.length} storage classes`,
+        `Sizes: ${row.sizePrices.length}, storage classes: ${row.storageClassPrices.length}`,
     },
     { key: "note", header: "Note", cell: (row) => row.note || "—" },
     {

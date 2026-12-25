@@ -80,7 +80,7 @@ const SYSTEM_NAV: NavGroup[] = [
     items: [
       {
         id: "costs",
-        label: "Costs",
+        label: "Monthly costs",
         icon: Receipt,
         href: "/system/costs",
         requires: { capability: SHOWBACK_CAPABILITY, bucket: "showback", flag: "viewAll" },

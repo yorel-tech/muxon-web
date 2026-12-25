@@ -27,7 +27,7 @@ export default function SystemCostsPage() {
 
   return (
     <CostReportView
-      title="Costs"
+      title="Monthly costs"
       description="What each tenant's VMs, disks and floating IPs cost each month. This is a report, not an invoice."
       reportPath={(month) =>
         tenantId ? `${platformReportPath(month)}?tenantId=${tenantId}` : platformReportPath(month)

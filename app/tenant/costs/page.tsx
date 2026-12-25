@@ -9,7 +9,7 @@ export default function TenantCostsPage() {
 
   return (
     <CostReportView
-      title="Costs"
+      title="Monthly costs"
       description="What this tenant's VMs, disks and floating IPs cost each month. This is a report, not an invoice."
       reportPath={tenantId ? (month) => tenantReportPath(tenantId, month) : null}
     />
