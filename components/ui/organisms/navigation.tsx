@@ -11,7 +11,9 @@ import {
   Layers,
   LayoutTemplate,
   ListChecks,
+  MapPin,
   Monitor,
+  Network,
   Receipt,
   Server,
   Settings,
@@ -61,6 +63,7 @@ const SYSTEM_NAV: NavGroup[] = [
       { id: "providers", label: "Providers", icon: Cloud, href: "/system/providers" },
       { id: "datacenters", label: "Datacenters", icon: Server, href: "/system/datacenters" },
       { id: "storage", label: "Storage", icon: HardDrive, href: "/system/storage-classes" },
+      { id: "networking", label: "Networking", icon: Network, href: "/system/networking" },
       {
         id: "content-libraries",
         label: "Content Libraries",
@@ -145,6 +148,14 @@ const TENANT_NAV: NavGroup[] = [
         icon: BookTemplate,
         href: "/tenant/content-libraries",
       },
+    ],
+  },
+  {
+    id: "networking",
+    label: "Networking",
+    items: [
+      { id: "vpcs", label: "VPCs", icon: Network, href: "/tenant/vpcs" },
+      { id: "floating-ips", label: "Floating IPs", icon: MapPin, href: "/tenant/floating-ips" },
     ],
   },
   {
