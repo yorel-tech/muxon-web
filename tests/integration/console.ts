@@ -1,4 +1,5 @@
 import { test as base, expect, type APIRequestContext, type Page } from "@playwright/test";
+import type { EnterpriseLicense } from "@/lib/license";
 import { API_PORT, OIDC } from "./settings";
 
 export const TENANT = "tenant-1";
@@ -8,7 +9,7 @@ const CORE = `http://localhost:${API_PORT}`;
 export class Core {
   constructor(private readonly request: APIRequestContext) {}
 
-  async reset(options: { readOnly?: boolean } = {}) {
+  async reset(options: { readOnly?: boolean; license?: EnterpriseLicense } = {}) {
     await this.request.post(`${CORE}/test/reset`, { data: options });
   }
 

@@ -65,6 +65,7 @@ export default function LicensePage() {
                 itemLabel="nodes"
                 columns={NODE_COLUMNS}
                 data={license.nodes}
+                filterPlaceholder="Search by node or provider"
                 emptyMessage="No nodes yet. Connect a provider to see its nodes."
               />
             </DataRegion>
