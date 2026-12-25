@@ -8,11 +8,12 @@ export function deviceSlot(device: VmDisk | VmNic, index: number): number {
   return device.slot ?? index;
 }
 
-export function describeDisk(disk: VmDisk, slot: number, defaultClass?: string): string {
+export function describeDisk(disk: VmDisk, index: number, defaultClass?: string): string {
   return [
     formatMb(disk.sizeMb),
     disk.storageClass ?? defaultClass,
-    slot === 0 ? "boot" : null,
+    index === 0 ? "boot" : null,
+    disk.fixed ? "managed on the hypervisor" : null,
     disk.state ? STATE_NAMES[disk.state] : null,
   ]
     .filter(Boolean)

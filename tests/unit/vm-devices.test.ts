@@ -15,6 +15,12 @@ describe("describeDisk", () => {
       "10 GB · fast · adding…"
     );
   });
+
+  it("says which disks of an adopted VM Muxon cannot change", () => {
+    expect(describeDisk({ sizeMb: 1024, slot: 2, fixed: true }, 1)).toBe(
+      "1 GB · managed on the hypervisor"
+    );
+  });
 });
 
 describe("describeNic", () => {

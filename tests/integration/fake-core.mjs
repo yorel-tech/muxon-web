@@ -43,6 +43,7 @@ function reset(options = {}) {
     floatingIps: [],
     stacks: [],
     vms: [],
+    unmanagedVms: [],
     jobs: [],
     fabricNetworks: [],
     pools: [],
@@ -497,6 +498,39 @@ const routes = {
   },
   [`POST ${T}/vms/:vm/nics`]: (p, body) => addDevice(p.vm, "network", "nics", body),
   [`DELETE ${T}/vms/:vm/nics/:slot`]: (p) => removeDevice(p.vm, "network", "nics", p.slot),
+
+  [`GET ${S}`]: (p) => ({
+    ...find(db.datacenters, p.dc),
+    settings: { providerType: "PROXMOX" },
+  }),
+  // A test puts VMs here that are on Proxmox and not in Muxon.
+  [`POST ${S}/unmanaged-vms`]: (p, body) => add(db.unmanagedVms, body),
+  [`GET ${S}/unmanaged-vms`]: () => ({ items: db.unmanagedVms }),
+  [`GET ${S}/adopted-vms`]: () => ({ items: db.vms.filter((vm) => vm.adoptedAt) }),
+  [`POST ${S}/adopted-vms`]: (p, body) => {
+    if (body.name === "taken") throw new Refusal(409, "The tenant already has a VM named taken");
+    const found = db.unmanagedVms.find((vm) => vm.externalId === body.externalId);
+    remove(db.unmanagedVms, found.id);
+    return add(db.vms, {
+      ...found,
+      name: body.name,
+      tenantName: "Example",
+      status: "ACTIVE",
+      adoptedAt: new Date().toISOString(),
+    });
+  },
+  [`DELETE ${S}/adopted-vms/:vm`]: (p) => {
+    const { adoptedAt, tenantName, status, ...vm } = find(db.vms, p.vm);
+    remove(db.vms, p.vm);
+    db.unmanagedVms.push(vm);
+  },
+  [`GET ${T}/datacenters/:dc`]: (p) => {
+    const grant = db.grants.find(
+      (item) => item.datacenterId === p.dc && (item.tenantId ?? p.tenant) === p.tenant
+    );
+    if (!grant) throw new Refusal(404, "Not found");
+    return grant;
+  },
 
   [`GET ${S}/fabric-networks`]: () => db.fabricNetworks,
   [`POST ${S}/fabric-networks`]: (p, body) => add(db.fabricNetworks, { ...body, status: "ACTIVE" }),

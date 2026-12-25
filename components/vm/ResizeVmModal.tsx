@@ -23,6 +23,7 @@ export function ResizeVmModal({ vm, tenantId, onClose, onSuccess }: ResizeVmModa
   const disks = (vm.spec?.storage?.disks ?? []).map((disk, index) => ({
     slot: disk.slot ?? index,
     sizeMb: disk.sizeMb,
+    fixed: Boolean(disk.fixed),
   }));
   const running = vm.status === "ACTIVE";
 
@@ -102,10 +103,12 @@ export function ResizeVmModal({ vm, tenantId, onClose, onSuccess }: ResizeVmModa
         {disks.map((disk, index) => (
           <Input
             key={disk.slot}
-            label={`${disk.slot === 0 ? "Boot disk" : `Disk ${disk.slot}`} (GB)`}
+            label={`${index === 0 ? "Boot disk" : `Disk ${disk.slot}`} (GB)`}
             type="number"
             min={Number(toGb(disk.sizeMb))}
             value={sizes[index]}
+            disabled={disk.fixed}
+            helperText={disk.fixed ? "Can only be changed on the hypervisor" : undefined}
             onChange={(e) =>
               setSizes((previous) => previous.map((v, i) => (i === index ? e.target.value : v)))
             }
