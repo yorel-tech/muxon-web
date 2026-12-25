@@ -35,6 +35,10 @@ export interface DropdownProps {
   usePortal?: boolean; // New prop to enable portal rendering
 }
 
+/** Pixels of one option, and of the menu's padding and border. */
+const OPTION_HEIGHT = 36;
+const MENU_FRAME = 10;
+
 export const Dropdown = forwardRef<HTMLDivElement, DropdownProps>(
   (
     {
@@ -69,8 +73,10 @@ export const Dropdown = forwardRef<HTMLDivElement, DropdownProps>(
       if (isOpen && usePortal && triggerRef.current) {
         const rect = triggerRef.current.getBoundingClientRect();
         const menuWidth = 200; // Fixed width for context menu
+        const menuHeight = options.length * OPTION_HEIGHT + MENU_FRAME;
         setMenuPosition({
-          top: rect.bottom + 4,
+          // The menu does not scroll with the page, so it moves up rather than leave the window.
+          top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - menuHeight - 8)),
           left: Math.max(
             8,
             Math.min(
@@ -81,7 +87,7 @@ export const Dropdown = forwardRef<HTMLDivElement, DropdownProps>(
           width: menuWidth,
         });
       }
-    }, [isOpen, position, usePortal]);
+    }, [isOpen, position, usePortal, options.length]);
 
     useEffect(() => {
       const handleClickOutside = (event: MouseEvent) => {
@@ -124,7 +130,7 @@ export const Dropdown = forwardRef<HTMLDivElement, DropdownProps>(
             transition={{ duration: 0.12 }}
             className={cn(
               "bg-surface border border-panel rounded-lg p-1 shadow-lg z-[9999]",
-              usePortal ? "fixed" : "absolute mt-1",
+              usePortal ? "fixed max-h-[calc(100vh-16px)] overflow-y-auto" : "absolute mt-1",
               {
                 "left-0": !usePortal && position === "left",
                 "right-0": !usePortal && position === "right",

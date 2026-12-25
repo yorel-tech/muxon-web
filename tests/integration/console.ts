@@ -47,10 +47,19 @@ export class Core {
 
   /** The body of the last request of this kind that Core got. */
   async lastBody(method: string, pathEnd: string): Promise<unknown> {
+    return (await this.requests(method, pathEnd)).at(-1)?.body;
+  }
+
+  /** How many requests of this kind Core got. */
+  async count(method: string, pathEnd: string): Promise<number> {
+    return (await this.requests(method, pathEnd)).length;
+  }
+
+  private async requests(method: string, pathEnd: string) {
     const all: { method: string; path: string; body: unknown }[] = await (
       await this.request.get(`${CORE}/test/requests`)
     ).json();
-    return all.filter((item) => item.method === method && item.path.endsWith(pathEnd)).at(-1)?.body;
+    return all.filter((item) => item.method === method && item.path.endsWith(pathEnd));
   }
 }
 

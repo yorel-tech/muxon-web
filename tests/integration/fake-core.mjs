@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 const ALLOWED = {
   network: ["view", "create", "update", "delete", "editContents", "manageSubnetAccess"],
   stack: ["view", "create", "update", "delete"],
-  vm: ["view", "create", "stop", "attachIso"],
+  vm: ["view", "create", "start", "stop", "delete", "attachIso"],
 };
 
 /** What Enterprise adds for showback. */
@@ -118,6 +118,31 @@ const removeDevice = (vmId, part, list, slot) => {
   const spec = find(db.vms, vmId).spec[part];
   spec[list] = spec[list].filter((device) => device.slot !== Number(slot));
   return deviceJob(vmId, list === "disks" ? "VM_REMOVE_DISK" : "VM_REMOVE_NIC");
+};
+
+/** A power action keeps the VM busy until its job is read, and then leaves it in the new status. */
+const powerJob = (vmId, jobType, nextStatus) => {
+  const vm = find(db.vms, vmId);
+  const job = add(db.jobs, { jobType, entityType: "VM", entityId: vmId, status: "RUNNING" });
+  Object.assign(job, { entityName: vm.name, nextStatus });
+  vm.current_task = { ...job, progressPercentage: 0 };
+  return { operation_id: job.id, status: "PENDING" };
+};
+const requireStatus = (vmId, status, message) => {
+  if (find(db.vms, vmId).status !== status) throw new Refusal(409, message);
+};
+const requireNotExpired = (vmId) => {
+  if (vmWithLease(find(db.vms, vmId)).lease?.expired) {
+    throw new Refusal(409, "The VM has expired. Renew it before you run it.");
+  }
+};
+const readJob = (id) => {
+  const job = find(db.jobs, id);
+  if (job.nextStatus && job.status === "RUNNING") {
+    job.status = "COMPLETED";
+    Object.assign(find(db.vms, job.entityId), { status: job.nextStatus, current_task: null });
+  }
+  return job;
 };
 
 /** Every VM costs 24 for its size, and 0.02 for each GB of disk. */
@@ -411,7 +436,7 @@ const routes = {
       ...body,
       tenantId: p.tenant,
       expiresAt: newExpiry(body.expires_at),
-      status: "ACTIVE",
+      status: body.status ?? "ACTIVE",
       datacenter_name: "Frankfurt",
     });
     return { ...vm, job: { id: randomUUID() } };
@@ -436,7 +461,21 @@ const routes = {
   [`GET ${T}/jobs`]: (p, b, query) => ({
     jobs: db.jobs.filter((job) => job.entityId === query.get("entityId")),
   }),
-  [`GET ${T}/jobs/:id`]: (p) => find(db.jobs, p.id),
+  [`GET ${T}/jobs/:id`]: (p) => readJob(p.id),
+  [`POST ${T}/vms/:vm/start`]: (p) => {
+    requireStatus(p.vm, "STOPPED", "VM must be stopped to start");
+    requireNotExpired(p.vm);
+    return powerJob(p.vm, "VM_START", "ACTIVE");
+  },
+  [`POST ${T}/vms/:vm/stop`]: (p) => {
+    requireStatus(p.vm, "ACTIVE", "VM must be running to stop");
+    return powerJob(p.vm, "VM_STOP", "STOPPED");
+  },
+  [`POST ${T}/vms/:vm/restart`]: (p) => {
+    requireNotExpired(p.vm);
+    return powerJob(p.vm, "VM_RESTART", "ACTIVE");
+  },
+  [`DELETE ${T}/vms/:vm`]: (p) => powerJob(p.vm, "VM_DELETE", "DELETED"),
   [`POST ${T}/vms/:vm/disks`]: (p, body) => addDevice(p.vm, "storage", "disks", body),
   [`DELETE ${T}/vms/:vm/disks/:slot`]: (p) => {
     if (Number(p.slot) === 0) throw new Refusal(409, "The boot disk cannot be removed");

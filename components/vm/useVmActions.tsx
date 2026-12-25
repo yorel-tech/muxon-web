@@ -9,20 +9,34 @@ import { vmPath } from "@/lib/lease";
 import { PublishTemplateModal } from "@/components/vm/PublishTemplateModal";
 import { ResizeVmModal } from "@/components/vm/ResizeVmModal";
 import { TakeSnapshotModal } from "@/components/vm/TakeSnapshotModal";
-import { detachInstallIso } from "@/lib/api/vm";
+import { VmPowerDialog, type ConfirmedPowerAction } from "@/components/vm/VmPowerDialog";
+import { detachInstallIso, runVmPowerAction } from "@/lib/api/vm";
 import { useCapabilities } from "@/lib/capabilities-context";
+import { POWER_JOB_TYPES, powerActions, type VmPowerAction } from "@/lib/vm-power";
 import { useVmTasks } from "@/lib/vm-tasks-context";
 import type { Vm } from "@/types/vm";
 
+const POWER_LABELS: Record<VmPowerAction, string> = {
+  start: "Start",
+  stop: "Stop",
+  restart: "Restart",
+  delete: "Delete",
+};
+
 interface VmActions {
-  /** Actions the user may take on the VM now. Those that change it are off while it is busy. */
+  /** Start, stop, restart and delete, as far as they fit the VM now. Off while it is busy. */
+  powerOptionsFor: (vm: Vm) => DropdownOption[];
+  /** The other actions the user may take on the VM now. Those that change it are off while it is busy. */
   optionsFor: (vm: Vm) => DropdownOption[];
   /** Dialogs of the actions, to be rendered once on the page. */
   dialogs: ReactNode;
 }
 
 /** The actions on a VM, shared by the VM list and the VM's own page. */
-export function useVmActions(tenantId: string | null, onStarted: () => void): VmActions {
+export function useVmActions(
+  tenantId: string | null,
+  onStarted: () => void | Promise<void>
+): VmActions {
   const { can } = useCapabilities();
   const { follow, reportRefused } = useVmTasks();
   const [attachIsoVm, setAttachIsoVm] = useState<Vm | null>(null);
@@ -32,10 +46,41 @@ export function useVmActions(tenantId: string | null, onStarted: () => void): Vm
   const [resizeVmTarget, setResizeVmTarget] = useState<Vm | null>(null);
   const [snapshotVm, setSnapshotVm] = useState<Vm | null>(null);
 
+  const [powerDialog, setPowerDialog] = useState<{ vm: Vm; action: ConfirmedPowerAction } | null>(
+    null
+  );
+  /** The VM being started, until the page shows it as busy. */
+  const [startingId, setStartingId] = useState<string | null>(null);
+
   const followJob = (vm: Vm, jobType: string, jobId: string) => {
     follow({ jobId, jobType, vmId: vm.id, vmName: vm.name });
-    onStarted();
+    return onStarted();
   };
+
+  const runPowerAction = async (vm: Vm, action: VmPowerAction) => {
+    if (!tenantId) return;
+    const jobType = POWER_JOB_TYPES[action];
+    try {
+      const { operation_id } = await runVmPowerAction(tenantId, vm.id, action);
+      await followJob(vm, jobType, operation_id);
+    } catch (error) {
+      reportRefused({ jobType, vmId: vm.id, vmName: vm.name }, error);
+    }
+  };
+
+  const start = async (vm: Vm) => {
+    setStartingId(vm.id);
+    await runPowerAction(vm, "start");
+    setStartingId(null);
+  };
+
+  const powerOptionsFor = (vm: Vm): DropdownOption[] =>
+    powerActions(vm, can).map((action) => ({
+      label: POWER_LABELS[action],
+      variant: action === "delete" ? "danger" : "default",
+      disabled: Boolean(vm.current_task) || startingId === vm.id,
+      onClick: () => (action === "start" ? void start(vm) : setPowerDialog({ vm, action })),
+    }));
 
   const ejectInstallIso = async (vm: Vm) => {
     if (!tenantId) return;
@@ -55,6 +100,7 @@ export function useVmActions(tenantId: string | null, onStarted: () => void): Vm
 
   const optionsFor = (vm: Vm): DropdownOption[] => {
     const options: DropdownOption[] = [];
+    if (vm.status === "DELETED") return options;
     const isBusy = Boolean(vm.current_task);
     if (vm.status === "ACTIVE" && can("vm", "consoleAccess")) {
       options.push(
@@ -98,6 +144,13 @@ export function useVmActions(tenantId: string | null, onStarted: () => void): Vm
 
   const dialogs = tenantId && (
     <>
+      {powerDialog && (
+        <VmPowerDialog
+          {...powerDialog}
+          onClose={() => setPowerDialog(null)}
+          onConfirm={() => runPowerAction(powerDialog.vm, powerDialog.action)}
+        />
+      )}
       {attachIsoVm && (
         <AttachIsoModal
           isOpen
@@ -157,5 +210,5 @@ export function useVmActions(tenantId: string | null, onStarted: () => void): Vm
     </>
   );
 
-  return { optionsFor, dialogs };
+  return { powerOptionsFor, optionsFor, dialogs };
 }
