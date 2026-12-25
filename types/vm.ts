@@ -44,7 +44,10 @@ export interface VmTask {
 /** What was asked for when the VM was created. */
 export interface VmSpec {
   compute?: { cpus?: number; memorySizeMb?: number; nestedVirtualization?: boolean };
-  storage?: { disks?: { sizeMb: number; storageClass?: string }[]; vmStorageClass?: string };
+  storage?: {
+    disks?: { sizeMb: number; storageClass?: string; slot?: number }[];
+    vmStorageClass?: string;
+  };
   network?: { nics?: VmNic[] };
   os?: { type?: string; distribution?: string; version?: string };
 }
@@ -56,4 +59,16 @@ export interface VmNic {
   networkName?: string;
   ip_allocation?: string;
   ip_address?: string | null;
+}
+
+export interface VmSnapshot {
+  id: string;
+  name: string;
+  description?: string | null;
+  include_memory: boolean;
+  status: "CREATING" | "AVAILABLE" | "DELETING" | "REVERTING" | "ERROR";
+  /** Size the VM had when the snapshot was taken. */
+  cpus?: number;
+  memorySizeMb?: number;
+  created_at: string;
 }

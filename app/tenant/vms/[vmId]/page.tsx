@@ -10,17 +10,18 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/atoms/
 import { Dropdown } from "@/components/ui/molecules/dropdown";
 import { LoadError } from "@/components/ui/molecules/load-error";
 import { CurrentTaskCard } from "@/components/vm/CurrentTaskCard";
+import { SnapshotsCard } from "@/components/vm/SnapshotsCard";
 import { useVmActions } from "@/components/vm/useVmActions";
 import { VmMetricsCard } from "@/components/vm/VmMetricsCard";
 import { VmStatusBadge } from "@/components/vm/VmStatusBadge";
 import { ApiError } from "@/lib/api";
-import { fetchVm, fetchVmJobs } from "@/lib/api/vm";
+import { fetchVm, fetchVmJobs, fetchVmSnapshots } from "@/lib/api/vm";
 import type { Job } from "@/lib/jobs";
 import { usePoll } from "@/lib/use-poll";
 import { useTenantId } from "@/lib/use-tenant-id";
 import { formatMb } from "@/lib/vm";
 import { useOnVmTaskEnd } from "@/lib/vm-tasks-context";
-import type { Vm, VmNic } from "@/types/vm";
+import type { Vm, VmNic, VmSnapshot } from "@/types/vm";
 
 const RECENT_TASKS = 20;
 
@@ -152,22 +153,27 @@ export default function VmDetailPage({ params }: { params: Promise<{ vmId: strin
   const [vm, setVm] = useState<Loaded<Vm>>({ data: null, error: null });
   const [jobs, setJobs] = useState<Loaded<Job[]>>({ data: null, error: null });
 
+  const [snapshots, setSnapshots] = useState<Loaded<VmSnapshot[]>>({ data: null, error: null });
+
   const latestLoad = useRef(0);
   const load = useCallback(async () => {
     if (!tenantId) return;
     const current = ++latestLoad.current;
-    const [vmResult, jobsResult] = await Promise.allSettled([
+    const [vmResult, jobsResult, snapshotsResult] = await Promise.allSettled([
       fetchVm(tenantId, vmId),
       fetchVmJobs(tenantId, vmId, RECENT_TASKS).then((list) => list?.jobs ?? []),
+      fetchVmSnapshots(tenantId, vmId),
     ]);
     if (current !== latestLoad.current) return;
     setVm((previous) => settle(previous, vmResult));
     setJobs((previous) => settle(previous, jobsResult));
+    setSnapshots((previous) => settle(previous, snapshotsResult));
   }, [tenantId, vmId]);
 
   useEffect(() => {
     setVm({ data: null, error: null });
     setJobs({ data: null, error: null });
+    setSnapshots({ data: null, error: null });
     void load();
   }, [load]);
 
@@ -231,6 +237,17 @@ export default function VmDetailPage({ params }: { params: Promise<{ vmId: strin
           <div className="flex justify-center py-12">
             <Loader2 className="h-8 w-8 animate-spin text-console-muted" />
           </div>
+        )}
+
+        {!isMissing && vm.data && tenantId && (
+          <SnapshotsCard
+            vm={vm.data}
+            tenantId={tenantId}
+            snapshots={snapshots.data}
+            error={snapshots.error}
+            onRetry={load}
+            onStarted={load}
+          />
         )}
 
         {!isMissing && vm.data && (
