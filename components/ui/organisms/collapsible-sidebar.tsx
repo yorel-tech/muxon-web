@@ -5,8 +5,8 @@ import { usePathname } from "next/navigation";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { EnterpriseCrest } from "@/components/EnterpriseCrest";
 import {
-  getNavigation,
   isNavItemActive,
+  useNavigation,
   type ConsoleRole,
   type NavItem,
 } from "@/components/ui/organisms/navigation";
@@ -36,6 +36,7 @@ export function CollapsibleSidebar({
   className,
 }: CollapsibleSidebarProps) {
   const pathname = usePathname();
+  const navigation = useNavigation(userRole);
   const { counts } = useSidebarCounts(userRole, isOpen, tenantIdForSidebarCounts);
 
   const badges: Record<string, number> =
@@ -122,7 +123,7 @@ export function CollapsibleSidebar({
           !isEnterprise && "pt-4"
         )}
       >
-        {getNavigation(userRole).map((group, index) => (
+        {navigation.map((group, index) => (
           <div key={group.id} className={index > 0 ? "mt-5" : undefined}>
             {group.label &&
               (isOpen ? (

@@ -9,13 +9,18 @@ import {
   LayoutDashboard,
   ListChecks,
   Monitor,
+  Receipt,
   Server,
   Settings,
   Shield,
   SlidersHorizontal,
+  Tags,
   Users,
   type LucideIcon,
 } from "lucide-react";
+import { useCapabilities } from "@/lib/capabilities-context";
+import { useProductInfo } from "@/lib/product-info-context";
+import { SHOWBACK_CAPABILITY } from "@/lib/showback";
 
 export type ConsoleRole = "system" | "tenant";
 
@@ -24,6 +29,8 @@ export interface NavItem {
   label: string;
   icon: LucideIcon;
   href: string;
+  /** Leaves the item out unless the edition has the feature and the user may use it. */
+  requires?: { capability: string; bucket: string; flag: string };
 }
 
 export interface NavGroup {
@@ -68,6 +75,26 @@ const SYSTEM_NAV: NavGroup[] = [
     ],
   },
   {
+    id: "costs",
+    label: "Costs",
+    items: [
+      {
+        id: "costs",
+        label: "Costs",
+        icon: Receipt,
+        href: "/system/costs",
+        requires: { capability: SHOWBACK_CAPABILITY, bucket: "showback", flag: "viewAll" },
+      },
+      {
+        id: "price-lists",
+        label: "Price lists",
+        icon: Tags,
+        href: "/system/price-lists",
+        requires: { capability: SHOWBACK_CAPABILITY, bucket: "showback", flag: "viewPrices" },
+      },
+    ],
+  },
+  {
     id: "platform",
     label: "Platform",
     items: [
@@ -83,6 +110,13 @@ const TENANT_NAV: NavGroup[] = [
     items: [
       { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, href: "/tenant/dashboard" },
       { id: "tasks", label: "Tasks", icon: ListChecks, href: "/tenant/tasks" },
+      {
+        id: "costs",
+        label: "Costs",
+        icon: Receipt,
+        href: "/tenant/costs",
+        requires: { capability: SHOWBACK_CAPABILITY, bucket: "showback", flag: "view" },
+      },
     ],
   },
   {
@@ -122,8 +156,23 @@ const TENANT_NAV: NavGroup[] = [
   },
 ];
 
-export function getNavigation(role: ConsoleRole): NavGroup[] {
+function getNavigation(role: ConsoleRole): NavGroup[] {
   return role === "system" ? SYSTEM_NAV : TENANT_NAV;
+}
+
+/** The pages this user can open in this edition. */
+export function useNavigation(role: ConsoleRole): NavGroup[] {
+  const { hasCapability } = useProductInfo();
+  const { can } = useCapabilities();
+  return getNavigation(role)
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(
+        ({ requires }) =>
+          !requires || (hasCapability(requires.capability) && can(requires.bucket, requires.flag))
+      ),
+    }))
+    .filter((group) => group.items.length > 0);
 }
 
 export function isNavItemActive(pathname: string, href: string): boolean {

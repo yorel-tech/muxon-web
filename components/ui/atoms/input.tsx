@@ -20,7 +20,7 @@ export interface InputProps {
   onChange?: (event: ChangeEvent<HTMLInputElement>) => void;
   onFocus?: (event: FocusEvent<HTMLInputElement>) => void;
   onBlur?: (event: FocusEvent<HTMLInputElement>) => void;
-  type?: "text" | "password" | "email" | "search" | "number" | "color";
+  type?: "text" | "password" | "email" | "search" | "number" | "color" | "date";
   min?: number;
   max?: number;
   step?: number | string;
