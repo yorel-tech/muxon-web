@@ -48,6 +48,7 @@ function reset(options = {}) {
     pools: [],
     edgeNodes: [],
     tenants: [],
+    users: [],
     blueprints: [],
     priceLists: [],
   };
@@ -235,6 +236,18 @@ const routes = {
     ),
   "GET /api/v1/tenants": (p, b, q) => paged(db.tenants)(p, b, q),
   "POST /api/v1/tenants": (p, body) => add(db.tenants, body),
+  // As Core: a user with more than one tenant has to name the one that is open.
+  "GET /api/v1/tenants/current": (p, b, query) => {
+    const slug = query.get("slug")?.toLowerCase();
+    if (!slug && db.tenants.length > 1) {
+      throw new Refusal(404, "Multiple tenants: provide slug query param");
+    }
+    const tenant = db.tenants.find((item) => !slug || item.name.toLowerCase() === slug);
+    if (!tenant) throw new Refusal(404, "Tenant not found or access denied");
+    return tenant;
+  },
+  [`GET ${T}/users`]: (p) => ({ items: db.users.filter((user) => user.tenantId === p.tenant) }),
+  [`POST ${T}/users`]: (p, body) => add(db.users, { ...body, tenantId: p.tenant }),
   "GET /api/v1/price-lists": () => db.priceLists,
   "POST /api/v1/price-lists": (p, body) => {
     if (body.effectiveFrom < "2020-01-01") {

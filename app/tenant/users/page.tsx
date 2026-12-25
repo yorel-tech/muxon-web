@@ -8,6 +8,7 @@ import { DataRegion } from "@/components/ui/organisms/data-region";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Loader2 } from "lucide-react";
 import { apiGet } from "@/lib/api";
+import { useTenantId } from "@/lib/use-tenant-id";
 
 interface TenantUserRow {
   user_id: string;
@@ -19,7 +20,7 @@ interface TenantUserRow {
   expires_at?: string | null;
 }
 
-export default function TenantUsersPage() {
+function TenantUsers({ tenantId }: { tenantId: string }) {
   const [users, setUsers] = useState<TenantUserRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -28,22 +29,15 @@ export default function TenantUsersPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const current = await apiGet<{ id?: string }>("/api/v1/tenants/current");
-      const tenantId = (current as { id?: string })?.id;
-      if (tenantId) {
-        const data = await apiGet<{ items?: TenantUserRow[] }>(`/api/v1/tenants/${tenantId}/users`);
-        const list = Array.isArray(data) ? data : (data?.items ?? []);
-        setUsers(list);
-      } else {
-        setUsers([]);
-      }
+      const data = await apiGet<{ items?: TenantUserRow[] }>(`/api/v1/tenants/${tenantId}/users`);
+      setUsers(Array.isArray(data) ? data : (data?.items ?? []));
     } catch (error) {
       setUsers([]);
       setLoadError(error instanceof Error ? error.message : "Unknown error");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [tenantId]);
 
   useEffect(() => {
     load();
@@ -118,4 +112,9 @@ export default function TenantUsersPage() {
       </div>
     </div>
   );
+}
+
+export default function TenantUsersPage() {
+  const { tenantId } = useTenantId();
+  return tenantId ? <TenantUsers key={tenantId} tenantId={tenantId} /> : null;
 }
