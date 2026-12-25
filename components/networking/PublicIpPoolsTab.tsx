@@ -69,6 +69,7 @@ export function PublicIpPoolsTab({ api }: { api: DatacenterNetworkApi }) {
       />
       <ResourceTable
         what="public IP pools"
+        filterPlaceholder="Search by name, IPv4 range or description"
         loaded={pools}
         emptyMessage="No public IP pools yet"
         columns={[

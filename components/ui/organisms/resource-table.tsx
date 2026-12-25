@@ -14,6 +14,8 @@ export interface ResourceTableProps<T extends { id: string }> {
   what: string;
   loaded: Loaded<T[]>;
   columns: Column<T>[];
+  /** Names the fields the filter searches. It compares the row's own values, not what a cell shows. */
+  filterPlaceholder: string;
   emptyMessage: string;
   /** Actions on a row. A row without any has no menu. */
   actions?: (row: T) => DropdownOption[];
@@ -26,6 +28,7 @@ export function ResourceTable<T extends { id: string; name?: string }>({
   what,
   loaded,
   columns,
+  filterPlaceholder,
   emptyMessage,
   actions,
   labelOf = (row) => row.name ?? row.id,
@@ -58,6 +61,7 @@ export function ResourceTable<T extends { id: string; name?: string }>({
       itemLabel={what}
       columns={hasActions ? [...columns, actionColumn] : columns}
       data={loaded.data}
+      filterPlaceholder={filterPlaceholder}
       emptyMessage={emptyMessage}
       getRowId={(row) => row.id}
     />

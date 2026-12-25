@@ -1,15 +1,16 @@
 import {
+  Bell,
   BookOpen,
   BookTemplate,
   Building2,
   Cloud,
   HardDrive,
+  KeyRound,
   LayoutDashboard,
   Layers,
+  LayoutTemplate,
   ListChecks,
-  MapPin,
   Monitor,
-  Network,
   Server,
   Settings,
   Shield,
@@ -40,6 +41,7 @@ const SYSTEM_NAV: NavGroup[] = [
     items: [
       { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, href: "/system/dashboard" },
       { id: "tasks", label: "Tasks", icon: ListChecks, href: "/system/tasks" },
+      { id: "alerts", label: "Alerts", icon: Bell, href: "/system/alerts" },
     ],
   },
   {
@@ -49,7 +51,6 @@ const SYSTEM_NAV: NavGroup[] = [
       { id: "providers", label: "Providers", icon: Cloud, href: "/system/providers" },
       { id: "datacenters", label: "Datacenters", icon: Server, href: "/system/datacenters" },
       { id: "storage", label: "Storage", icon: HardDrive, href: "/system/storage-classes" },
-      { id: "networking", label: "Networking", icon: Network, href: "/system/networking" },
       {
         id: "content-libraries",
         label: "Content Libraries",
@@ -64,6 +65,8 @@ const SYSTEM_NAV: NavGroup[] = [
     items: [
       { id: "tenants", label: "Tenants", icon: Building2, href: "/system/tenants" },
       { id: "users", label: "Users", icon: Users, href: "/system/users" },
+      { id: "roles", label: "Roles", icon: Shield, href: "/system/roles" },
+      { id: "api-tokens", label: "API tokens", icon: KeyRound, href: "/system/api-tokens" },
     ],
   },
   {
@@ -91,6 +94,7 @@ const TENANT_NAV: NavGroup[] = [
       { id: "datacenters", label: "Datacenters", icon: Server, href: "/tenant/datacenters" },
       { id: "vms", label: "VMs", icon: Monitor, href: "/tenant/vms" },
       { id: "stacks", label: "Stacks", icon: Layers, href: "/tenant/stacks" },
+      { id: "blueprints", label: "Blueprints", icon: LayoutTemplate, href: "/tenant/blueprints" },
       {
         id: "content-libraries",
         label: "Content Libraries",
@@ -100,19 +104,12 @@ const TENANT_NAV: NavGroup[] = [
     ],
   },
   {
-    id: "networking",
-    label: "Networking",
-    items: [
-      { id: "vpcs", label: "VPCs", icon: Network, href: "/tenant/vpcs" },
-      { id: "floating-ips", label: "Floating IPs", icon: MapPin, href: "/tenant/floating-ips" },
-    ],
-  },
-  {
     id: "access",
     label: "Access",
     items: [
       { id: "users", label: "Users", icon: Users, href: "/tenant/users" },
       { id: "roles", label: "Roles", icon: Shield, href: "/tenant/roles" },
+      { id: "api-tokens", label: "API tokens", icon: KeyRound, href: "/tenant/api-tokens" },
     ],
   },
   {

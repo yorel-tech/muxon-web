@@ -285,6 +285,7 @@ function DetailDialog({ net, balancer, onClose }: Omit<DetailDialogProps, "onDon
         />
         <ResourceTable
           what="listeners"
+          filterPlaceholder="Search by protocol or port"
           loaded={listeners}
           emptyMessage="No listeners yet"
           labelOf={(row) => `port ${row.port}`}
@@ -300,6 +301,7 @@ function DetailDialog({ net, balancer, onClose }: Omit<DetailDialogProps, "onDon
         <TableIntro text="Targets: the VMs that get the traffic." action={addButton("target")} />
         <ResourceTable
           what="targets"
+          filterPlaceholder="Search by port or IP address"
           loaded={targets}
           emptyMessage="No targets yet"
           labelOf={(row) => `${targetName(row)}`}
@@ -337,6 +339,7 @@ export function LoadBalancersTab({ net }: { net: VpcNetwork }) {
       />
       <ResourceTable
         what="load balancers"
+        filterPlaceholder="Search by name"
         loaded={net.loadBalancers}
         emptyMessage="No load balancers yet"
         columns={[

@@ -870,7 +870,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
   const loadTenantRoles = async () => {
     setRolesError(null);
     try {
-      setTenantRoles(await fetchRoles("tenant"));
+      setTenantRoles(await fetchRoles({ type: "tenant", tenantId: id }));
     } catch (e) {
       setRolesError(e instanceof Error ? e.message : "Unknown error");
     }

@@ -154,6 +154,7 @@ function FloatingIps({ tenantId }: { tenantId: string }) {
         <DataRegion>
           <ResourceTable
             what="floating IPs"
+            filterPlaceholder="Search by address or private address"
             loaded={ips}
             emptyMessage="No floating IPs yet"
             labelOf={(row) => row.ipAddress}

@@ -72,3 +72,15 @@ export interface VmNic {
   ip_allocation?: string;
   ip_address?: string | null;
 }
+
+export interface VmSnapshot {
+  id: string;
+  name: string;
+  description?: string | null;
+  include_memory: boolean;
+  status: "CREATING" | "AVAILABLE" | "DELETING" | "REVERTING" | "ERROR";
+  /** Size the VM had when the snapshot was taken. */
+  cpus?: number;
+  memorySizeMb?: number;
+  created_at: string;
+}

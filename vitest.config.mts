@@ -3,5 +3,7 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL(".", import.meta.url)) } },
-  test: { include: ["tests/unit/**/*.test.ts"] },
+  // Next.js needs `jsx: "preserve"` in tsconfig.json, which Node.js cannot run.
+  esbuild: { jsx: "automatic" },
+  test: { include: ["tests/unit/**/*.test.{ts,tsx}"] },
 });

@@ -108,6 +108,7 @@ export function GatewaysTab({ net }: { net: VpcNetwork }) {
         />
         <ResourceTable
           what="internet gateway"
+          filterPlaceholder="Search by name"
           // Null data also stands for "has none", so only an unanswered request counts as loading.
           loaded={{
             ...gateway,
@@ -148,6 +149,7 @@ export function GatewaysTab({ net }: { net: VpcNetwork }) {
         />
         <ResourceTable
           what="NAT gateways"
+          filterPlaceholder="Search by name"
           loaded={net.natGateways}
           emptyMessage="No NAT gateways yet"
           columns={[

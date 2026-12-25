@@ -260,6 +260,7 @@ export function SubnetsTab({ net }: { net: VpcNetwork }) {
       />
       <ResourceTable
         what="subnets"
+        filterPlaceholder="Search by name, IPv4 range or gateway"
         loaded={net.subnets}
         columns={columns}
         emptyMessage="No subnets yet"
