@@ -28,3 +28,10 @@ the answers of the OpenAPI description in `muxon-core`. Install the browser once
 `npx playwright install chromium`.
 
 Also run `npm run lint` and `npm run format:check`.
+
+## Manual tests
+
+When a change needs testing by hand, for example on a real hypervisor, a real network or a running console,
+add it to [`MANUAL_TESTING.md`](https://github.com/yorel-tech/openspec/blob/main/MANUAL_TESTING.md) in
+`yorel-tech/openspec` as part of the same work: what to test, the steps, the expected result and the pull
+requests it covers. Pending manual tests do not block merging; they are run together later.
