@@ -149,6 +149,7 @@ export function FabricNetworksTab({ api }: { api: DatacenterNetworkApi }) {
       />
       <ResourceTable
         what="provider networks"
+        filterPlaceholder="Search by name, type or hypervisor network"
         loaded={networks}
         emptyMessage="No provider networks yet"
         columns={[

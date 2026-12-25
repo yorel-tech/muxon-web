@@ -201,6 +201,7 @@ function RulesDialog({
       />
       <ResourceTable
         what="rules"
+        filterPlaceholder="Search by protocol or IPv4 range"
         loaded={rules}
         emptyMessage="No rules, so all traffic is blocked"
         labelOf={(row) => `${describeDirection(row)} ${row.protocol} ${describePorts(row)}`}
@@ -251,6 +252,7 @@ export function SecurityGroupsTab({ net }: { net: VpcNetwork }) {
       />
       <ResourceTable
         what="security groups"
+        filterPlaceholder="Search by name or description"
         loaded={net.securityGroups}
         emptyMessage="No security groups yet"
         columns={[

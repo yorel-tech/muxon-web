@@ -47,6 +47,7 @@ export default function VpcsPage() {
         <DataRegion>
           <ResourceTable
             what="VPCs"
+            filterPlaceholder="Search by name, IPv4 range or description"
             loaded={vpcs}
             emptyMessage="No VPCs yet. Create one to give your VMs a private network."
             columns={[

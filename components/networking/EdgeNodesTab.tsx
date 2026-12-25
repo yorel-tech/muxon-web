@@ -115,6 +115,7 @@ export function EdgeNodesTab({ api }: { api: DatacenterNetworkApi }) {
       />
       <ResourceTable
         what="edge nodes"
+        filterPlaceholder="Search by name or host"
         loaded={nodes}
         emptyMessage="No edge nodes yet"
         columns={[

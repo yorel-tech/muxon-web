@@ -129,6 +129,7 @@ function RouteTableSection({ net, table }: { net: VpcNetwork; table: RouteTable 
       />
       <ResourceTable
         what="routes"
+        filterPlaceholder="Search by destination"
         loaded={routes}
         emptyMessage="No routes yet"
         labelOf={(row) => row.destinationCidr}

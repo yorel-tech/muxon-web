@@ -81,6 +81,7 @@ function StackDetail({ tenantId, datacenterId, stackId }: StackDetailProps) {
             <TableIntro text="VMs in this stack. To add one, select the stack when you create the VM." />
             <ResourceTable
               what="VMs"
+              filterPlaceholder="Search by name or IP address"
               loaded={vms}
               emptyMessage="No VMs in this stack yet"
               columns={[

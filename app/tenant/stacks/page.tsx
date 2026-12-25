@@ -67,6 +67,7 @@ function Stacks({ tenantId }: { tenantId: string }) {
         <DataRegion>
           <ResourceTable
             what="stacks"
+            filterPlaceholder="Search by name or description"
             loaded={stacks}
             emptyMessage="No stacks yet. Create one to group the VMs of an application."
             columns={[
