@@ -1,10 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import { ApprovalNotice, useApprovalNote } from "@/components/approvals/ApprovalNotice";
+import { HeldDialog } from "@/components/approvals/HeldDialog";
+import { useEstimate } from "@/components/showback/useEstimate";
 import { Button } from "@/components/ui/atoms/button";
 import { Input } from "@/components/ui/atoms/input";
 import { Modal } from "@/components/ui/molecules/modal";
 import { resizeVm, type VmResizeBody } from "@/lib/api/vm";
+import type { HeldRequest } from "@/lib/approvals";
+import { vmEstimate } from "@/lib/showback";
 import type { Vm } from "@/types/vm";
 
 interface ResizeVmModalProps {
@@ -23,6 +28,7 @@ export function ResizeVmModal({ vm, tenantId, onClose, onSuccess }: ResizeVmModa
   const disks = (vm.spec?.storage?.disks ?? []).map((disk, index) => ({
     slot: disk.slot ?? index,
     sizeMb: disk.sizeMb,
+    storageClass: disk.storageClass ?? vm.spec?.storage?.vmStorageClass ?? undefined,
     fixed: Boolean(disk.fixed),
   }));
   const running = vm.status === "ACTIVE";
@@ -32,6 +38,7 @@ export function ResizeVmModal({ vm, tenantId, onClose, onSuccess }: ResizeVmModa
   const [sizes, setSizes] = useState(() => disks.map((disk) => toGb(disk.sizeMb)));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [held, setHeld] = useState<HeldRequest | null>(null);
 
   // A field left as it was shows a rounded size, so compare the text and not the number.
   const grown = disks.flatMap((disk, index) =>
@@ -55,18 +62,41 @@ export function ResizeVmModal({ vm, tenantId, onClose, onSuccess }: ResizeVmModa
         : null;
   const changed = Object.keys(body).length > 0;
 
+  const estimate = useEstimate(
+    changed && !problem
+      ? vmEstimate(tenantId, [
+          {
+            vmId: vm.id,
+            cpus: body.cpus ?? compute?.cpus ?? 1,
+            memoryMb: body.memorySizeMb ?? compute?.memorySizeMb ?? 1,
+            disks: disks.map(({ slot, sizeMb, storageClass }) => ({
+              sizeMb: grown.find((disk) => disk.slot === slot)?.sizeMb ?? sizeMb,
+              storageClass,
+            })),
+          },
+        ])
+      : null
+  );
+  const approval = useApprovalNote(estimate?.approval);
+
   const submit = async () => {
     setSubmitting(true);
     setError(null);
     try {
-      const { operation_id } = await resizeVm(tenantId, vm.id, body);
-      onSuccess(operation_id);
+      const answer = await resizeVm(tenantId, vm.id, { ...body, approvalNote: approval.note });
+      if (answer.approval) {
+        setHeld(answer.approval);
+        return;
+      }
+      onSuccess(answer.operation_id);
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Resize failed");
       setSubmitting(false);
     }
   };
+
+  if (held) return <HeldDialog held={held} onClose={onClose} />;
 
   return (
     <Modal isOpen onClose={onClose} title={`Resize — ${vm.name}`} size="md">
@@ -120,6 +150,12 @@ export function ResizeVmModal({ vm, tenantId, onClose, onSuccess }: ResizeVmModa
             The partitions inside the VM may need to be extended to use the new space.
           </p>
         )}
+        <ApprovalNotice
+          forecast={estimate?.approval}
+          note={approval.text}
+          onNoteChange={approval.setText}
+          disabled={submitting}
+        />
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
@@ -129,7 +165,7 @@ export function ResizeVmModal({ vm, tenantId, onClose, onSuccess }: ResizeVmModa
             disabled={!changed || Boolean(problem)}
             isLoading={submitting}
           >
-            Resize
+            {approval.isNeeded ? "Request approval" : "Resize"}
           </Button>
         </div>
       </div>

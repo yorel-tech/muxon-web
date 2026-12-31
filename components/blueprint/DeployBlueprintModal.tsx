@@ -22,7 +22,10 @@ import {
   type DatacenterGrant,
   type ReferenceChoice,
 } from "@/lib/api/blueprints";
+import { ApprovalNotice, useApprovalNote } from "@/components/approvals/ApprovalNotice";
+import { HeldDialog } from "@/components/approvals/HeldDialog";
 import { MonthlyEstimate } from "@/components/showback/MonthlyEstimate";
+import { useEstimate } from "@/components/showback/useEstimate";
 import { blueprintEstimate } from "@/lib/showback";
 import { ExpiryField, useLeaseRules } from "@/components/vm/ExpiryField";
 import { newExpiryHint } from "@/lib/lease";
@@ -130,6 +133,16 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
     grantId !== "" &&
     blueprint.inputs.every((input) => !input.required || input.secret || values[input.name] !== "");
 
+  const estimate = useEstimate(
+    canEstimate
+      ? blueprintEstimate(tenantId, blueprint.id, {
+          tenantDatacenterGrantId: grantId,
+          inputs: inputValues(false),
+        })
+      : null
+  );
+  const approval = useApprovalNote(estimate?.approval);
+
   const handleClose = () => {
     if (!submitting) onClose();
   };
@@ -142,8 +155,13 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
         tenantDatacenterGrantId: grantId,
         stackName,
         ...(expires ? { expiresAt: new Date(expires).toISOString() } : {}),
+        ...(approval.note ? { approvalNote: approval.note } : {}),
         inputs: inputValues(true),
       });
+      if (result.approval) {
+        setDeployment(result);
+        return;
+      }
       for (const vm of result.vms) {
         if (vm.jobId && vm.status !== "ERROR") {
           follow({ jobId: vm.jobId, jobType: "VM_CREATE", vmId: vm.id, vmName: vm.name });
@@ -156,6 +174,8 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
       setSubmitting(false);
     }
   };
+
+  if (deployment?.approval) return <HeldDialog held={deployment.approval} onClose={onClose} />;
 
   if (deployment) {
     return (
@@ -255,15 +275,12 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
           hint={newExpiryHint("STACK", leaseRules)}
           disabled={submitting}
         />
-        <MonthlyEstimate
-          request={
-            canEstimate
-              ? blueprintEstimate(tenantId, blueprint.id, {
-                  tenantDatacenterGrantId: grantId,
-                  inputs: inputValues(false),
-                })
-              : null
-          }
+        <MonthlyEstimate estimate={estimate} />
+        <ApprovalNotice
+          forecast={estimate?.approval}
+          note={approval.text}
+          onNoteChange={approval.setText}
+          disabled={submitting}
         />
         <FormError message={error} />
         <div className="flex justify-end gap-2 pt-2">
@@ -271,7 +288,7 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
             Cancel
           </Button>
           <Button onClick={() => void handleDeploy()} disabled={submitting || !complete}>
-            {submitting ? "Deploying…" : "Deploy"}
+            {submitting ? "Sending…" : approval.isNeeded ? "Request approval" : "Deploy"}
           </Button>
         </div>
       </div>

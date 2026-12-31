@@ -1,4 +1,5 @@
 import { apiGet, apiPost } from "@/lib/api";
+import type { ApprovalForecast } from "@/lib/approvals";
 
 /** Edition capability of cost reports and price lists. */
 export const SHOWBACK_CAPABILITY = "cost.showback";
@@ -79,6 +80,10 @@ export interface VmToPrice {
   cpus: number;
   memoryMb: number;
   disks: { sizeMb: number; storageClass?: string }[];
+  /** The template of a new VM, for the approval rules. */
+  contentItemId?: string;
+  /** The VM that would get this size. Leave out for a new VM. */
+  vmId?: string;
 }
 
 export interface CostEstimate {
@@ -87,6 +92,7 @@ export interface CostEstimate {
   currency?: string | null;
   monthlyTotal: number;
   vms: { compute: number; storage: number; total: number }[];
+  approval?: ApprovalForecast | null;
 }
 
 /** What to estimate: the endpoint and its request. */

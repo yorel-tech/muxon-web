@@ -4,6 +4,8 @@ import {
   BookOpen,
   BookTemplate,
   Building2,
+  ClipboardCheck,
+  ClipboardList,
   Cloud,
   HardDrive,
   KeyRound,
@@ -25,6 +27,7 @@ import {
   Contact,
   LogIn,
 } from "lucide-react";
+import { APPROVALS } from "@/lib/approvals";
 import { useCapabilities } from "@/lib/capabilities-context";
 import { useProductInfo } from "@/lib/product-info-context";
 import { SHOWBACK_CAPABILITY } from "@/lib/showback";
@@ -37,7 +40,7 @@ export interface NavItem {
   icon: LucideIcon;
   href: string;
   /** Leaves the item out unless the edition has the feature and the user may use it. */
-  requires?: { capability: string; bucket: string; flag: string };
+  requires?: { capability: string; permission?: { bucket: string; flag: string } };
   /** Hidden in the Core edition. */
   enterpriseOnly?: boolean;
 }
@@ -56,6 +59,13 @@ const SYSTEM_NAV: NavGroup[] = [
       { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, href: "/system/dashboard" },
       { id: "tasks", label: "Tasks", icon: ListChecks, href: "/system/tasks" },
       { id: "alerts", label: "Alerts", icon: Bell, href: "/system/alerts" },
+      {
+        id: "approvals",
+        label: "Approvals",
+        icon: ClipboardCheck,
+        href: "/system/approvals",
+        requires: { capability: APPROVALS, permission: { bucket: "approval", flag: "decideAny" } },
+      },
     ],
   },
   {
@@ -95,14 +105,20 @@ const SYSTEM_NAV: NavGroup[] = [
         label: "Monthly costs",
         icon: Receipt,
         href: "/system/costs",
-        requires: { capability: SHOWBACK_CAPABILITY, bucket: "showback", flag: "viewAll" },
+        requires: {
+          capability: SHOWBACK_CAPABILITY,
+          permission: { bucket: "showback", flag: "viewAll" },
+        },
       },
       {
         id: "price-lists",
         label: "Price lists",
         icon: Tags,
         href: "/system/price-lists",
-        requires: { capability: SHOWBACK_CAPABILITY, bucket: "showback", flag: "viewPrices" },
+        requires: {
+          capability: SHOWBACK_CAPABILITY,
+          permission: { bucket: "showback", flag: "viewPrices" },
+        },
       },
     ],
   },
@@ -130,11 +146,28 @@ const TENANT_NAV: NavGroup[] = [
       { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, href: "/tenant/dashboard" },
       { id: "tasks", label: "Tasks", icon: ListChecks, href: "/tenant/tasks" },
       {
+        id: "requests",
+        label: "My requests",
+        icon: ClipboardList,
+        href: "/tenant/requests",
+        requires: { capability: APPROVALS },
+      },
+      {
+        id: "approvals",
+        label: "Approvals",
+        icon: ClipboardCheck,
+        href: "/tenant/approvals",
+        requires: { capability: APPROVALS, permission: { bucket: "approval", flag: "decide" } },
+      },
+      {
         id: "costs",
         label: "Costs",
         icon: Receipt,
         href: "/tenant/costs",
-        requires: { capability: SHOWBACK_CAPABILITY, bucket: "showback", flag: "view" },
+        requires: {
+          capability: SHOWBACK_CAPABILITY,
+          permission: { bucket: "showback", flag: "view" },
+        },
       },
     ],
   },
@@ -202,7 +235,9 @@ export function useNavigation(role: ConsoleRole): NavGroup[] {
       ...group,
       items: group.items.filter(
         ({ requires }) =>
-          !requires || (hasCapability(requires.capability) && can(requires.bucket, requires.flag))
+          !requires ||
+          (hasCapability(requires.capability) &&
+            (!requires.permission || can(requires.permission.bucket, requires.permission.flag)))
       ),
     }))
     .filter((group) => group.items.length > 0);

@@ -11,6 +11,7 @@ import {
   type NavItem,
 } from "@/components/ui/organisms/navigation";
 import { useSidebarCounts } from "@/lib/use-sidebar-counts";
+import { useWaitingApprovals } from "@/lib/use-waiting-approvals";
 import { cn } from "@/lib/utils";
 
 export interface CollapsibleSidebarProps {
@@ -39,8 +40,14 @@ export function CollapsibleSidebar({
   const navigation = useNavigation(userRole);
   const { counts } = useSidebarCounts(userRole, isOpen, tenantIdForSidebarCounts);
 
-  const badges: Record<string, number> =
-    userRole === "system" ? { users: counts.users, tenants: counts.tenants } : { vms: counts.vms };
+  const approvals = useWaitingApprovals(userRole, tenantIdForSidebarCounts);
+
+  const badges: Record<string, number> = {
+    approvals,
+    ...(userRole === "system"
+      ? { users: counts.users, tenants: counts.tenants }
+      : { vms: counts.vms }),
+  };
 
   const renderItem = (item: NavItem) => {
     const active = isNavItemActive(pathname, item.href);

@@ -117,6 +117,8 @@ test("an administrator sets the rules, and users see them", async ({ page, core 
     maxDays: 60,
     maxRenewals: 0,
     deleteAfterDays: 14,
+    renewalsWithoutApproval: null,
+    renewalApprover: null,
   });
 
   await page.getByRole("button", { name: "Apply to existing VMs" }).click();

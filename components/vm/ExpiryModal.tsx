@@ -1,10 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { ApprovalNotice, useApprovalNote } from "@/components/approvals/ApprovalNotice";
+import { HeldDialog } from "@/components/approvals/HeldDialog";
 import { Button } from "@/components/ui/atoms/button";
 import { Modal } from "@/components/ui/molecules/modal";
 import { ExpiryField, useLeaseRules } from "@/components/vm/ExpiryField";
-import { removeExpiry, setExpiry, toDateTimeInput } from "@/lib/lease";
+import type { HeldRequest } from "@/lib/approvals";
+import { useCapabilities } from "@/lib/capabilities-context";
+import { removeExpiry, renewalForecast, setExpiry, toDateTimeInput } from "@/lib/lease";
 import type { Lease } from "@/types/vm";
 
 /** Sets, moves or removes the expiry date of a VM or stack. */
@@ -32,13 +36,26 @@ export function ExpiryModal({
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const isRequired = rules?.maxDays != null || rules?.maxRenewals != null;
+  const [held, setHeld] = useState<HeldRequest | null>(null);
+  const { can } = useCapabilities();
+  const isRequired =
+    rules?.maxDays != null || rules?.maxRenewals != null || rules?.renewalsWithoutApproval != null;
+  // Administrators who set the rules are not held by them.
+  const forecast =
+    value && !can("approval", "manageRules")
+      ? renewalForecast(lease, new Date(value), rules)
+      : null;
+  const approval = useApprovalNote(forecast);
 
-  const save = async (change: () => Promise<unknown>) => {
+  const save = async (change: () => Promise<{ approval?: HeldRequest } | void>) => {
     setSaving(true);
     setError(null);
     try {
-      await change();
+      const answer = await change();
+      if (answer?.approval) {
+        setHeld(answer.approval);
+        return;
+      }
       onSaved();
       onClose();
     } catch (e) {
@@ -52,6 +69,8 @@ export function ExpiryModal({
     rules?.maxRenewals != null &&
       `Moved later ${lease?.renewals ?? 0} of ${rules.maxRenewals} times.`,
   ].filter(Boolean);
+
+  if (held) return <HeldDialog held={held} onClose={onClose} />;
 
   return (
     <Modal isOpen onClose={onClose} title={`Expiry date of ${name}`} size="md">
@@ -68,6 +87,12 @@ export function ExpiryModal({
           onChange={setValue}
           rules={rules}
           hint={limits.join(" ") || undefined}
+          disabled={saving}
+        />
+        <ApprovalNotice
+          forecast={forecast}
+          note={approval.text}
+          onNoteChange={approval.setText}
           disabled={saving}
         />
         {error && (
@@ -91,9 +116,9 @@ export function ExpiryModal({
           </Button>
           <Button
             disabled={saving || !value}
-            onClick={() => void save(() => setExpiry(path, new Date(value)))}
+            onClick={() => void save(() => setExpiry(path, new Date(value), approval.note))}
           >
-            Save
+            {approval.isNeeded ? "Request approval" : "Save"}
           </Button>
         </div>
       </div>
