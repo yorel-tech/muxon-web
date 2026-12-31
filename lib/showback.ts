@@ -109,7 +109,13 @@ export function vmEstimate(tenantId: string, vms: VmToPrice[]): EstimateRequest 
 export function blueprintEstimate(
   tenantId: string,
   blueprintId: string,
-  body: { version?: number; tenantDatacenterGrantId: string; inputs: Record<string, unknown> }
+  body: {
+    version?: number;
+    tenantDatacenterGrantId: string;
+    /** For the names of the VMs in the reasons for an approval. Leave out an invalid name. */
+    stackName?: string;
+    inputs: Record<string, unknown>;
+  }
 ): EstimateRequest {
   // Only published blueprints have versions.
   const kind = body.version === undefined ? "blueprints" : "published-blueprints";

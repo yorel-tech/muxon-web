@@ -173,7 +173,7 @@ const forecast = (vms) => {
   const reasons = [];
   let approver = null;
   for (const rule of db.approvalRules) {
-    for (const { before, after } of vms) {
+    for (const { name, before, after } of vms) {
       const over = (key, max) =>
         max != null && after[key] > max && after[key] > (before?.[key] ?? 0);
       const reason = over("cpus", rule.maxCpus)
@@ -182,7 +182,7 @@ const forecast = (vms) => {
           ? `${after.storageMb / 1024} GB of storage, more than ${rule.maxStorageGb} need approval`
           : null;
       if (!reason) continue;
-      reasons.push(reason);
+      reasons.push(name ? `${name} would have ${reason}` : reason);
       if (approver !== "PLATFORM") approver = rule.approver;
     }
   }
@@ -420,7 +420,9 @@ const routes = {
   [`POST ${T}/blueprints`]: (p, body) => add(db.blueprints, body),
   [`POST ${T}/blueprints/:id/cost-estimates`]: (p, body) => ({
     ...estimate(Array(body.inputs.servers).fill({ disks: [{ sizeMb: 51200 }] })),
-    approval: forecast(serversOf("vm", body)),
+    approval: forecast(
+      serversOf(body.stackName, body).map((vm) => ({ ...vm, name: body.stackName && vm.name }))
+    ),
   }),
   [`POST ${T}/blueprints/:id/deploy`]: (p, body) =>
     govern(

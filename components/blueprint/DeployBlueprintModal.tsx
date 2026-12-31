@@ -123,6 +123,7 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
       ? blueprintEstimate(tenantId, blueprint.id, {
           version,
           tenantDatacenterGrantId: grantId,
+          ...(stackNameValid ? { stackName } : {}),
           inputs: valuesToSend(inputs, form, values, { withSecrets: false }),
         })
       : null
