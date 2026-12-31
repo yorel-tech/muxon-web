@@ -40,6 +40,7 @@ export type ApprovalKind =
   | "BLUEPRINT_DEPLOY"
   | "PUBLISHED_BLUEPRINT_DEPLOY"
   | "BLUEPRINT_PUBLISH"
+  | "VM_RESTORE"
   | "VM_RESIZE"
   | "VM_DISK_ADD"
   | "VM_LEASE_RENEW"
@@ -213,6 +214,8 @@ export function describeRequest({
   switch (kind) {
     case "VM_CREATE":
       return `New VM ${targetName}`;
+    case "VM_RESTORE":
+      return `New VM ${targetName} from a backup`;
     case "BLUEPRINT_DEPLOY":
     case "PUBLISHED_BLUEPRINT_DEPLOY":
       return `New stack ${targetName}`;

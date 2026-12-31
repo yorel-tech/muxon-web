@@ -7,12 +7,14 @@ import { Card, CardContent, CardHeader } from "@/components/ui/atoms/card";
 import { Button } from "@/components/ui/atoms/button";
 import { Input } from "@/components/ui/atoms/input";
 import { ApprovalRulesCard } from "@/components/tenants/ApprovalRulesCard";
+import { BackupRulesCard } from "@/components/tenants/BackupRulesCard";
 import { LeaseRulesCard } from "@/components/tenants/LeaseRulesCard";
 import { AddUsersModal } from "@/components/users/AddUsersModal";
 import { TemporaryAccessModal } from "@/components/users/TemporaryAccessModal";
 import { useAuth } from "@/lib/auth-context";
 import { APPROVALS } from "@/lib/approvals";
 import { useCapabilities } from "@/lib/capabilities-context";
+import { BACKUPS } from "@/lib/backups";
 import { LEASE_RULES } from "@/lib/lease";
 import { useProductInfo } from "@/lib/product-info-context";
 import { Select } from "@/components/ui/atoms/select";
@@ -26,6 +28,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft,
   CalendarClock,
+  DatabaseBackup,
   ClipboardCheck,
   Loader2,
   Pencil,
@@ -1326,6 +1329,16 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                     label: "Leases",
                     icon: <CalendarClock className="h-4 w-4" />,
                     content: <LeaseRulesCard tenantId={id} />,
+                  },
+                ]
+              : []),
+            ...(hasCapability(BACKUPS) && can("backup", "managePolicies")
+              ? [
+                  {
+                    id: "backups",
+                    label: "Backups",
+                    icon: <DatabaseBackup className="h-4 w-4" />,
+                    content: <BackupRulesCard tenantId={id} />,
                   },
                 ]
               : []),

@@ -1,6 +1,19 @@
+import type { VmBackupState } from "@/lib/backups";
+
 /** A group of actions that the blueprint of a VM can close. */
 export type VmAction =
   "RESIZE" | "DISKS" | "NETWORK_CARDS" | "SNAPSHOTS" | "ISO" | "PUBLISH_TEMPLATE" | "DELETE";
+
+/** How a VM is backed up. */
+export interface VmBackupSummary {
+  status: VmBackupState;
+  policy_id?: string | null;
+  policy_name?: string | null;
+  /** Why a VM with a policy is not backed up. */
+  reason?: string | null;
+  last_backup_at?: string | null;
+  next_backup_at?: string | null;
+}
 
 /** VM as returned by `/api/v1/tenants/{tenantId}/vms`. Names follow the API. */
 export interface Vm {
@@ -16,6 +29,8 @@ export interface Vm {
   restricted_actions?: VmAction[] | null;
   /** When the VM expires. Null when it does not. */
   lease?: Lease | null;
+  /** How the VM is backed up. Null in an edition without backups. */
+  backup?: VmBackupSummary | null;
   spec?: VmSpec | null;
   datacenter_name?: string | null;
   /** Where the VM runs. Only returned to system administrators. */

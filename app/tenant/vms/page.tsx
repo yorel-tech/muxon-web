@@ -39,11 +39,20 @@ import { fetchVms } from "@/lib/api/vm";
 import { useCapabilities } from "@/lib/capabilities-context";
 import { ApprovalNotice, useApprovalNote } from "@/components/approvals/ApprovalNotice";
 import { HeldDialog } from "@/components/approvals/HeldDialog";
+import { BackupStatusBadge } from "@/components/backups/BackupStatusBadge";
 import { MonthlyEstimate } from "@/components/showback/MonthlyEstimate";
 import { useEstimate } from "@/components/showback/useEstimate";
 import type { HeldRequest } from "@/lib/approvals";
+import {
+  BACKUP_STATE,
+  BACKUPS,
+  describeSchedule,
+  fetchBackupOptions,
+  policiesFor,
+} from "@/lib/backups";
 import { daysWithoutDate, newExpiryHint } from "@/lib/lease";
 import { describeError } from "@/lib/networking";
+import { useProductInfo } from "@/lib/product-info-context";
 import { vmEstimate } from "@/lib/showback";
 import { useLoaded } from "@/lib/use-loaded";
 import { usePoll } from "@/lib/use-poll";
@@ -71,6 +80,19 @@ const NODE_COLUMN: Column<Vm> = {
   header: "Node",
   cell: (row) => <span className="text-sm">{row.node_name || "—"}</span>,
   sortable: true,
+};
+
+const BACKUP_COLUMN: Column<Vm> = {
+  key: "backup",
+  header: "Backups",
+  cell: ({ backup }) =>
+    backup ? (
+      <BackupStatusBadge status={backup.status} lastBackupAt={backup.last_backup_at} />
+    ) : (
+      "—"
+    ),
+  sortable: true,
+  sortValue: ({ backup }) => (backup ? BACKUP_STATE[backup.status].label : ""),
 };
 
 /** Form types aligned with OpenAPI vms.yaml (ComputeSpec, StorageSpec, NetworkSpec, OsSpec) */
@@ -113,6 +135,8 @@ interface VmCreateForm {
   iso_content_item_ids?: string[];
   /** Value of a `datetime-local` input; empty for no date. */
   expires?: string;
+  /** Unset for the default of the tenant. */
+  backupPolicyId?: string;
   /** First-boot user for Linux images with cloud-init. */
   login?: { username: string; password: string; sshKey: string };
 }
@@ -267,6 +291,19 @@ function TenantVmsPageInner() {
   const { powerOptionsFor, optionsFor, dialogs } = useVmActions(tenantId, loadVms);
   const leaseRules = useLeaseRules(tenantId);
   const defaultLeaseDays = daysWithoutDate(leaseRules);
+  const { hasCapability } = useProductInfo();
+  const showsBackups = hasCapability(BACKUPS) && can("backup", "view");
+  const loadBackupOptions = useCallback(() => fetchBackupOptions(tenantId!), [tenantId]);
+  const backupOptions = useLoaded(
+    showsBackups && createModalOpen && tenantId ? loadBackupOptions : null
+  );
+  const { policies: backupPolicies, defaultId: defaultBackupPolicyId } = policiesFor(
+    backupOptions.data,
+    createForm.tenant_datacenter_grant_id
+  );
+  // One that does not work in the chosen datacenter does not count.
+  const backupPolicyId =
+    backupPolicies.find(({ id }) => id === createForm.backupPolicyId)?.id ?? defaultBackupPolicyId;
 
   const loadGrants = useCallback(async () => {
     if (!tenantId) {
@@ -728,6 +765,7 @@ function TenantVmsPageInner() {
           ? { iso_content_item_ids: createForm.iso_content_item_ids }
           : {}),
         ...(createForm.expires ? { expires_at: new Date(createForm.expires).toISOString() } : {}),
+        ...(backupPolicyId ? { backup_policy_id: backupPolicyId } : {}),
         ...(approval.note ? { approval_note: approval.note } : {}),
         ...(install ? installPayload(install) : {}),
         ...loginCustomization(),
@@ -849,6 +887,7 @@ function TenantVmsPageInner() {
       sortable: true,
     },
     ...(showsNodes ? [NODE_COLUMN] : []),
+    ...(showsBackups ? [BACKUP_COLUMN] : []),
     {
       key: "ip_addresses",
       header: "IP address",
@@ -976,6 +1015,23 @@ function TenantVmsPageInner() {
                     hint={newExpiryHint("VM", leaseRules)}
                     disabled={createSubmitting}
                   />
+                  {backupPolicies.length > 0 && (
+                    <SelectField
+                      label="Backup policy"
+                      value={backupPolicyId}
+                      onChange={(id) =>
+                        setCreateForm((f) => ({ ...f, backupPolicyId: id || undefined }))
+                      }
+                      options={[
+                        ...(defaultBackupPolicyId ? [] : [{ value: "", label: "No backups" }]),
+                        ...backupPolicies.map(({ id, name, schedule }) => ({
+                          value: id,
+                          label: `${name} (${describeSchedule(schedule)})`,
+                        })),
+                      ]}
+                      disabled={createSubmitting}
+                    />
+                  )}
                 </div>
               )}
 
@@ -1636,6 +1692,12 @@ function TenantVmsPageInner() {
                         ? `After ${defaultLeaseDays} days`
                         : "Never"}
                   </p>
+                  {showsBackups && (
+                    <p>
+                      <span className="font-medium text-gray-700 dark:text-gray-300">Backups:</span>{" "}
+                      {backupPolicies.find(({ id }) => id === backupPolicyId)?.name ?? "None"}
+                    </p>
+                  )}
                   <p>
                     <span className="font-medium text-gray-700 dark:text-gray-300">Template:</span>{" "}
                     {createForm.content_item_id ? createForm.content_item_id : "—"}
