@@ -10,6 +10,7 @@ import { Modal } from "@/components/ui/molecules/modal";
 import { deleteVmSnapshot, revertVmSnapshot } from "@/lib/api/vm";
 import { useCapabilities } from "@/lib/capabilities-context";
 import { formatMb } from "@/lib/vm";
+import { closedReason } from "@/lib/vm-actions";
 import { useVmTasks } from "@/lib/vm-tasks-context";
 import type { Vm, VmSnapshot } from "@/types/vm";
 
@@ -46,7 +47,8 @@ export function SnapshotsCard({
   const [confirm, setConfirm] = useState<{ action: Action; snapshot: VmSnapshot } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const canChange = can("vm", "snapshot");
-  const isBusy = Boolean(vm.current_task);
+  const closed = closedReason(vm, "SNAPSHOTS");
+  const isOff = Boolean(vm.current_task || closed);
   const canRevert = ["ACTIVE", "STOPPED", "ERROR"].includes(vm.status);
 
   const run = async () => {
@@ -120,7 +122,8 @@ export function SnapshotsCard({
                       variant="secondary"
                       size="sm"
                       aria-label={`Revert to ${snapshot.name}`}
-                      disabled={isBusy || !canRevert || snapshot.status !== "AVAILABLE"}
+                      title={closed}
+                      disabled={isOff || !canRevert || snapshot.status !== "AVAILABLE"}
                       onClick={() => setConfirm({ action: "revert", snapshot })}
                     >
                       Revert
@@ -129,7 +132,8 @@ export function SnapshotsCard({
                       variant="secondary"
                       size="sm"
                       aria-label={`Delete ${snapshot.name}`}
-                      disabled={isBusy}
+                      title={closed}
+                      disabled={isOff}
                       onClick={() => setConfirm({ action: "delete", snapshot })}
                     >
                       Delete

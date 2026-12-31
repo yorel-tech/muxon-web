@@ -168,7 +168,12 @@ export const Dropdown = forwardRef<HTMLDivElement, DropdownProps>(
                 )}
               >
                 {option.icon && <span className="flex-shrink-0 opacity-70">{option.icon}</span>}
-                <span className="font-medium truncate flex-1">{option.label}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{option.label}</span>
+                  {option.description && (
+                    <span className="block whitespace-normal text-xs">{option.description}</span>
+                  )}
+                </span>
                 {option.label === value && (
                   <Check size={16} className="text-primary-600 flex-shrink-0" />
                 )}

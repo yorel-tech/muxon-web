@@ -18,6 +18,7 @@ import { VmMetricsCard } from "@/components/vm/VmMetricsCard";
 import { VmStatusBadge } from "@/components/vm/VmStatusBadge";
 import { ApiError } from "@/lib/api";
 import { fetchVm, fetchVmJobs, fetchVmSnapshots } from "@/lib/api/vm";
+import { describeClosed } from "@/lib/vm-actions";
 import type { Job } from "@/lib/jobs";
 import { usePoll } from "@/lib/use-poll";
 import { useTenantId } from "@/lib/use-tenant-id";
@@ -182,6 +183,7 @@ export default function VmDetailPage({ params }: { params: Promise<{ vmId: strin
   const isMissing = vm.error instanceof ApiError && vm.error.status === 404;
   const powerOptions = vm.data ? powerOptionsFor(vm.data) : [];
   const actions = vm.data ? optionsFor(vm.data) : [];
+  const closed = vm.data && describeClosed(vm.data);
 
   return (
     <div className="min-h-screen bg-app">
@@ -210,11 +212,12 @@ export default function VmDetailPage({ params }: { params: Promise<{ vmId: strin
                 <VmStatusBadge vm={vm.data} />
               </div>
               <div className="flex flex-wrap gap-2">
-                {powerOptions.map(({ label, variant, disabled, onClick }) => (
+                {powerOptions.map(({ label, variant, disabled, description, onClick }) => (
                   <Button
                     key={label}
                     variant={variant === "danger" ? "danger" : "secondary"}
                     disabled={disabled}
+                    title={description}
                     onClick={onClick}
                   >
                     {label}
@@ -234,6 +237,8 @@ export default function VmDetailPage({ params }: { params: Promise<{ vmId: strin
                 )}
               </div>
             </div>
+
+            {closed && <p className="mb-6 text-sm text-console-muted">{closed}</p>}
 
             {vm.data.lease && <ExpiryNotice lease={vm.data.lease} kind="VM" />}
 

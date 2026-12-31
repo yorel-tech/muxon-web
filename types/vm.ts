@@ -1,3 +1,7 @@
+/** A group of actions that the blueprint of a VM can close. */
+export type VmAction =
+  "RESIZE" | "DISKS" | "NETWORK_CARDS" | "SNAPSHOTS" | "ISO" | "PUBLISH_TEMPLATE" | "DELETE";
+
 /** VM as returned by `/api/v1/tenants/{tenantId}/vms`. Names follow the API. */
 export interface Vm {
   id: string;
@@ -8,6 +12,8 @@ export interface Vm {
   tenant_datacenter_grant_id?: string;
   /** The job waiting or running on the VM. Null when the VM is not busy. */
   current_task?: VmTask | null;
+  /** What the user may not do because of the blueprint that the VM is from. */
+  restricted_actions?: VmAction[] | null;
   /** When the VM expires. Null when it does not. */
   lease?: Lease | null;
   spec?: VmSpec | null;

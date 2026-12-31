@@ -72,6 +72,11 @@ describe("a refused change", () => {
     });
   });
 
+  it("gives the blueprint of the VM as the reason", async () => {
+    refuse("ACTION_NOT_ALLOWED_BY_BLUEPRINT");
+    await expect(apiPost("/api/v1/x")).rejects.toMatchObject({ message: "Read-only" });
+  });
+
   it("still names a missing permission", async () => {
     refuse("FORBIDDEN");
     await expect(apiPost("/api/v1/x")).rejects.toMatchObject({ message: FORBIDDEN_MESSAGE });

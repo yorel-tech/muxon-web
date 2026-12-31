@@ -23,6 +23,7 @@ import {
   SlidersHorizontal,
   Tags,
   Users,
+  BookCheck,
   type LucideIcon,
   Contact,
   LogIn,
@@ -30,6 +31,7 @@ import {
 import { APPROVALS } from "@/lib/approvals";
 import { useCapabilities } from "@/lib/capabilities-context";
 import { useProductInfo } from "@/lib/product-info-context";
+import { PUBLISHED_BLUEPRINTS } from "@/lib/published-blueprints";
 import { SHOWBACK_CAPABILITY } from "@/lib/showback";
 
 export type ConsoleRole = "system" | "tenant";
@@ -81,6 +83,16 @@ const SYSTEM_NAV: NavGroup[] = [
         label: "Content Libraries",
         icon: BookTemplate,
         href: "/system/content-libraries",
+      },
+      {
+        id: "published-blueprints",
+        label: "Published blueprints",
+        icon: BookCheck,
+        href: "/system/published-blueprints",
+        requires: {
+          capability: PUBLISHED_BLUEPRINTS,
+          permission: { bucket: "blueprint", flag: "managePublished" },
+        },
       },
     ],
   },
@@ -179,6 +191,16 @@ const TENANT_NAV: NavGroup[] = [
       { id: "vms", label: "VMs", icon: Monitor, href: "/tenant/vms" },
       { id: "stacks", label: "Stacks", icon: Layers, href: "/tenant/stacks" },
       { id: "blueprints", label: "Blueprints", icon: LayoutTemplate, href: "/tenant/blueprints" },
+      {
+        id: "published-blueprints",
+        label: "Published blueprints",
+        icon: BookCheck,
+        href: "/tenant/published-blueprints",
+        requires: {
+          capability: PUBLISHED_BLUEPRINTS,
+          permission: { bucket: "blueprint", flag: "publish" },
+        },
+      },
       {
         id: "content-libraries",
         label: "Content Libraries",

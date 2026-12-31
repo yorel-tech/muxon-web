@@ -15,6 +15,7 @@ const RULE = {
   maxMemoryMb: null,
   maxStorageGb: null,
   templateIds: [],
+  blueprintIds: [],
   maxMonthlyCost: null,
 };
 /** Someone else asks for this. */
