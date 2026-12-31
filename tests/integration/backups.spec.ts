@@ -246,6 +246,7 @@ test("replacing a VM needs its name, and the VM to be stopped", async ({ page, c
   await restore(page).click();
   await page.getByLabel("Over this VM").check();
   await expect(page.getByText("All its snapshots")).toBeVisible();
+  await expect(page.getByText("Disks that it got since then")).toBeVisible();
   await expect(page.getByLabel("Back up the current state first")).toBeChecked();
   const replace = page.getByRole("button", { name: "Replace the VM" });
   await expect(replace).toBeDisabled();

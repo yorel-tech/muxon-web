@@ -278,6 +278,7 @@ export function RestoreDialog({
             <ul className="mt-1 list-disc pl-4">
               <li>Everything that changed on its disks since {formatDetailDate(backup.madeAt)}</li>
               <li>All its snapshots</li>
+              <li>Disks that it got since then</li>
             </ul>
           </div>
           <p className="text-sm text-content-secondary">
