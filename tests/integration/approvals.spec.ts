@@ -154,7 +154,13 @@ test("a blueprint waits as one request, without its password", async ({ page, co
   await page.getByRole("button", { name: "Deploy" }).click();
   await page.getByLabel("Web servers").fill("2");
   await page.getByLabel("Password").first().fill("hunter2");
+  await expect.poll(() => core.count("POST", "/cost-estimates")).toBe(1);
+  expect(await core.lastBody("POST", "/cost-estimates")).not.toHaveProperty("stackName");
+  // A name that is not valid yet would make the estimate fail.
+  await page.getByLabel("Stack name").fill("shop-");
   await page.getByLabel("Stack name").fill("shop");
+  await expect(page.getByText(/^shop-1 would have/)).toBeVisible();
+  expect(await core.lastBody("POST", "/cost-estimates")).toMatchObject({ stackName: "shop" });
   await page.getByRole("button", { name: "Request approval" }).click();
   await openRequest(page, "New stack shop");
   await expect(page.getByText("shop-2", { exact: true })).toBeVisible();
