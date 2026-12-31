@@ -1,3 +1,5 @@
+import type { HeldRequest } from "@/lib/approvals";
+
 export type BlueprintInputType =
   "string" | "integer" | "boolean" | "subnet" | "template" | "profile";
 
@@ -41,6 +43,7 @@ export interface BlueprintDeployBody {
   description?: string;
   /** When the stack and its VMs expire. */
   expiresAt?: string;
+  approvalNote?: string;
   inputs: Record<string, BlueprintInputValue>;
 }
 
@@ -59,4 +62,6 @@ export interface BlueprintDeployment {
   stackName: string;
   datacenterId: string;
   vms: BlueprintVm[];
+  /** Set when the request waits for approval. Then there is no stack. */
+  approval?: HeldRequest;
 }

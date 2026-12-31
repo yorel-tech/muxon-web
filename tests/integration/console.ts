@@ -30,7 +30,9 @@ export const ACTIVE_LICENSE: EnterpriseLicense = {
 export class Core {
   constructor(private readonly request: APIRequestContext) {}
 
-  async reset(options: { readOnly?: boolean; license?: EnterpriseLicense } = {}) {
+  async reset(
+    options: { readOnly?: boolean; denied?: string[]; license?: EnterpriseLicense } = {}
+  ) {
     await this.request.post(`${CORE}/test/reset`, { data: options });
   }
 

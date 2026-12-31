@@ -37,7 +37,11 @@ import { VmStatusBadge } from "@/components/vm/VmStatusBadge";
 import { fetchStacks } from "@/lib/api/stacks";
 import { fetchVms } from "@/lib/api/vm";
 import { useCapabilities } from "@/lib/capabilities-context";
+import { ApprovalNotice, useApprovalNote } from "@/components/approvals/ApprovalNotice";
+import { HeldDialog } from "@/components/approvals/HeldDialog";
 import { MonthlyEstimate } from "@/components/showback/MonthlyEstimate";
+import { useEstimate } from "@/components/showback/useEstimate";
+import type { HeldRequest } from "@/lib/approvals";
 import { daysWithoutDate, newExpiryHint } from "@/lib/lease";
 import { describeError } from "@/lib/networking";
 import { vmEstimate } from "@/lib/showback";
@@ -207,6 +211,25 @@ function TenantVmsPageInner() {
   const [installLibraryId, setInstallLibraryId] = useState("");
   const [installIsos, setInstallIsos] = useState<ContentItemRow[]>([]);
   const [installIsosLoading, setInstallIsosLoading] = useState(false);
+
+  /** The request of the last new VM, when it waits for approval. */
+  const [held, setHeld] = useState<HeldRequest | null>(null);
+  const estimate = useEstimate(
+    createModalOpen && wizardStep >= 2 && tenantId
+      ? vmEstimate(tenantId, [
+          {
+            cpus: createForm.spec.compute.cpus,
+            memoryMb: createForm.spec.compute.memorySizeMb,
+            disks: createForm.spec.storage.disks.map((disk) => ({
+              sizeMb: disk.sizeMb,
+              storageClass: disk.storageClass ?? createForm.spec.storage.vmStorageClass,
+            })),
+            contentItemId: createForm.content_item_id,
+          },
+        ])
+      : null
+  );
+  const approval = useApprovalNote(estimate?.approval);
 
   const latestLoad = useRef(0);
   const loadVms = useCallback(async () => {
@@ -548,6 +571,7 @@ function TenantVmsPageInner() {
       // The answer file can hold a password, so it does not outlive the wizard.
       setInstall(null);
       setInstallLibraryId("");
+      approval.setText("");
     }
   };
 
@@ -704,6 +728,7 @@ function TenantVmsPageInner() {
           ? { iso_content_item_ids: createForm.iso_content_item_ids }
           : {}),
         ...(createForm.expires ? { expires_at: new Date(createForm.expires).toISOString() } : {}),
+        ...(approval.note ? { approval_note: approval.note } : {}),
         ...(install ? installPayload(install) : {}),
         ...loginCustomization(),
         spec: {
@@ -719,16 +744,23 @@ function TenantVmsPageInner() {
           os: createForm.spec.os,
         },
       };
-      const created = await apiPost<{ id: string; name: string; job: { id: string } }>(
-        `/api/v1/tenants/${tenantId}/vms`,
-        payload
-      );
-      follow({
-        jobId: created.job.id,
-        jobType: "VM_CREATE",
-        vmId: created.id,
-        vmName: created.name,
-      });
+      const created = await apiPost<{
+        id: string;
+        name: string;
+        job: { id: string };
+        /** Set instead of the rest when the request waits for approval. */
+        approval?: HeldRequest;
+      }>(`/api/v1/tenants/${tenantId}/vms`, payload);
+      if (created.approval) {
+        setHeld(created.approval);
+      } else {
+        follow({
+          jobId: created.job.id,
+          jobType: "VM_CREATE",
+          vmId: created.id,
+          vmName: created.name,
+        });
+      }
       setInstall(null);
       setInstallLibraryId("");
       handleCloseWizard();
@@ -1658,20 +1690,16 @@ function TenantVmsPageInner() {
               )}
             </div>
 
-            {wizardStep >= 2 && tenantId && (
-              <MonthlyEstimate
-                request={vmEstimate(tenantId, [
-                  {
-                    cpus: createForm.spec.compute.cpus,
-                    memoryMb: createForm.spec.compute.memorySizeMb,
-                    disks: createForm.spec.storage.disks.map((disk) => ({
-                      sizeMb: disk.sizeMb,
-                      storageClass: disk.storageClass ?? createForm.spec.storage.vmStorageClass,
-                    })),
-                  },
-                ])}
+            <div className="max-h-[40vh] shrink-0 overflow-y-auto">
+              <MonthlyEstimate estimate={estimate} />
+              <ApprovalNotice
+                forecast={estimate?.approval}
+                note={approval.text}
+                onNoteChange={approval.setText}
+                hideNote={wizardStep < WIZARD_STEPS.length - 1}
+                disabled={createSubmitting}
               />
-            )}
+            </div>
 
             <div className="flex justify-between gap-2 pt-4 mt-4 border-t border-gray-200 dark:border-gray-700">
               <Button
@@ -1699,12 +1727,18 @@ function TenantVmsPageInner() {
                   disabled={createSubmitting || grants.length === 0}
                   isLoading={createSubmitting}
                 >
-                  {createSubmitting ? "Creating…" : "Create VM"}
+                  {createSubmitting
+                    ? "Sending…"
+                    : approval.isNeeded
+                      ? "Request approval"
+                      : "Create VM"}
                 </Button>
               )}
             </div>
           </div>
         </Modal>
+
+        {held && <HeldDialog held={held} onClose={() => setHeld(null)} />}
 
         <DataRegion>
           {loading ? (

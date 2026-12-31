@@ -5,43 +5,53 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/atoms/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/atoms/card";
 import { Input } from "@/components/ui/atoms/input";
+import { SelectField } from "@/components/ui/molecules/form-fields";
 import { LoadError } from "@/components/ui/molecules/load-error";
 import { Modal } from "@/components/ui/molecules/modal";
+import { APPROVER_OPTIONS, type Approver } from "@/lib/approvals";
 import { applyLeaseRules, fetchLeaseRules, saveLeaseRules, type LeaseRules } from "@/lib/lease";
 
-const FIELDS: { key: keyof LeaseRules; label: string; empty: string; help: string; min: number }[] =
-  [
-    {
-      key: "defaultDays",
-      label: "Default length in days",
-      empty: "None",
-      help: "New VMs and stacks get this when their creator picks no date.",
-      min: 1,
-    },
-    {
-      key: "maxDays",
-      label: "Longest length in days",
-      empty: "No limit",
-      help: "With a limit, every new VM and stack must have an expiry date.",
-      min: 1,
-    },
-    {
-      key: "maxRenewals",
-      label: "Number of renewals",
-      empty: "No limit",
-      help: "How often users may move a date later. Raise it to let them move a date again.",
-      min: 0,
-    },
-    {
-      key: "deleteAfterDays",
-      label: "Delete expired VMs after days",
-      empty: "Never",
-      help: "Expired VMs are stopped and kept. Fill this in to delete them, disks included.",
-      min: 1,
-    },
-  ];
+type NumberKey = Exclude<keyof LeaseRules, "renewalApprover">;
 
-type Form = Record<keyof LeaseRules, string>;
+const FIELDS: { key: NumberKey; label: string; empty: string; help: string; min: number }[] = [
+  {
+    key: "defaultDays",
+    label: "Default length in days",
+    empty: "None",
+    help: "New VMs and stacks get this when their creator picks no date.",
+    min: 1,
+  },
+  {
+    key: "maxDays",
+    label: "Longest length in days",
+    empty: "No limit",
+    help: "With a limit, every new VM and stack must have an expiry date.",
+    min: 1,
+  },
+  {
+    key: "maxRenewals",
+    label: "Number of renewals",
+    empty: "No limit",
+    help: "How often users may move a date later. Raise it to let them move a date again.",
+    min: 0,
+  },
+  {
+    key: "renewalsWithoutApproval",
+    label: "Renewals without approval",
+    empty: "All",
+    help: "Later renewals wait until someone approves them. With 0, every renewal waits.",
+    min: 0,
+  },
+  {
+    key: "deleteAfterDays",
+    label: "Delete expired VMs after days",
+    empty: "Never",
+    help: "Expired VMs are stopped and kept. Fill this in to delete them, disks included.",
+    min: 1,
+  },
+];
+
+type Form = Record<NumberKey, string> & { renewalApprover: Approver };
 
 function toForm(rules: LeaseRules): Form {
   const text = (value?: number | null) => value?.toString() ?? "";
@@ -50,16 +60,21 @@ function toForm(rules: LeaseRules): Form {
     maxDays: text(rules.maxDays),
     maxRenewals: text(rules.maxRenewals),
     deleteAfterDays: text(rules.deleteAfterDays),
+    renewalsWithoutApproval: text(rules.renewalsWithoutApproval),
+    renewalApprover: rules.renewalApprover ?? "TENANT",
   };
 }
 
 function toRules(form: Form): LeaseRules {
   const number = (value: string) => (value.trim() === "" ? null : Number(value));
+  const renewalsWithoutApproval = number(form.renewalsWithoutApproval);
   return {
     defaultDays: number(form.defaultDays),
     maxDays: number(form.maxDays),
     maxRenewals: number(form.maxRenewals),
     deleteAfterDays: number(form.deleteAfterDays),
+    renewalsWithoutApproval,
+    renewalApprover: renewalsWithoutApproval === null ? null : form.renewalApprover,
   };
 }
 
@@ -159,6 +174,15 @@ export function LeaseRulesCard({ tenantId }: { tenantId: string }) {
               fullWidth
             />
           ))}
+          {form.renewalsWithoutApproval.trim() !== "" && (
+            <SelectField
+              label="Who approves later renewals"
+              value={form.renewalApprover}
+              onChange={(renewalApprover) => setForm({ ...form, renewalApprover })}
+              options={APPROVER_OPTIONS}
+              disabled={busy}
+            />
+          )}
         </div>
         {message && (
           <p

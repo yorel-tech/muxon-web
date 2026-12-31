@@ -1,4 +1,5 @@
 import { apiDelete, apiGet, apiPost } from "@/lib/api";
+import type { HeldRequest } from "@/lib/approvals";
 import type { JobList } from "@/lib/jobs";
 import type { VmPowerAction } from "@/lib/vm-power";
 import type { VmPublishTemplateBody, VmPublishTemplateResponse } from "@/types/content-library";
@@ -8,6 +9,8 @@ import type { Vm, VmSnapshot } from "@/types/vm";
 export interface VmOperationResponse {
   operation_id: string;
   message?: string;
+  /** Set when the request waits for approval. Then there is no job. */
+  approval?: HeldRequest;
 }
 
 export async function fetchVms(tenantId: string): Promise<Vm[]> {
@@ -68,7 +71,7 @@ export async function publishVmAsTemplate(
 export async function addVmDisk(
   tenantId: string,
   vmId: string,
-  disk: { sizeMb: number; storageClass?: string }
+  disk: { sizeMb: number; storageClass?: string; approvalNote?: string }
 ): Promise<VmOperationResponse> {
   return apiPost(`/api/v1/tenants/${tenantId}/vms/${vmId}/disks`, disk);
 }
@@ -113,6 +116,7 @@ export interface VmResizeBody {
   cpus?: number;
   memorySizeMb?: number;
   disks?: { slot: number; sizeMb: number }[];
+  approvalNote?: string;
 }
 
 export async function resizeVm(

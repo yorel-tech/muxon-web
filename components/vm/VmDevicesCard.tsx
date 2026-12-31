@@ -2,6 +2,9 @@
 
 import { useCallback, useState, type FormEvent, type ReactNode } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
+import { ApprovalNotice, useApprovalNote } from "@/components/approvals/ApprovalNotice";
+import { HeldDialog } from "@/components/approvals/HeldDialog";
+import { useEstimate } from "@/components/showback/useEstimate";
 import { Button } from "@/components/ui/atoms/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/atoms/card";
 import { Checkbox } from "@/components/ui/atoms/checkbox";
@@ -18,7 +21,9 @@ import {
 } from "@/lib/api/vm";
 import { useSubnetChoices } from "@/components/vm/NicFields";
 import { fetchTenantDatacenters } from "@/lib/api/networking";
+import type { HeldRequest } from "@/lib/approvals";
 import { useCapabilities } from "@/lib/capabilities-context";
+import { vmEstimate } from "@/lib/showback";
 import { useLoaded } from "@/lib/use-loaded";
 import { formatMb } from "@/lib/vm";
 import { describeDisk, describeNic, deviceSlot } from "@/lib/vm-devices";
@@ -105,7 +110,7 @@ function DialogButtons({
         Cancel
       </Button>
       <Button type="submit" disabled={disabled || submitting}>
-        {submitting ? "Adding…" : label}
+        {submitting ? "Sending…" : label}
       </Button>
     </div>
   );
@@ -159,7 +164,10 @@ function AddDiskDialog({
 }) {
   const [sizeGb, setSizeGb] = useState("20");
   const [storageClass, setStorageClass] = useState("");
-  const { submitting, error, submit } = useSubmit(onAdded);
+  const [held, setHeld] = useState<HeldRequest | null>(null);
+  const { submitting, error, submit } = useSubmit((response) =>
+    response.approval ? setHeld(response.approval) : onAdded(response)
+  );
   const size = Number(sizeGb);
   const isValid = Number.isInteger(size) && size >= 1;
   const defaultClass = vm.spec?.storage?.vmStorageClass;
@@ -173,6 +181,29 @@ function AddDiskDialog({
   // The class is optional, so the dialog also works without the list.
   const classes = useLoaded(datacenterId ? loadClasses : null).data ?? [];
 
+  const disks = [
+    ...(vm.spec?.storage?.disks ?? []),
+    { sizeMb: size * 1024, storageClass: storageClass || undefined },
+  ];
+  const estimate = useEstimate(
+    isValid
+      ? vmEstimate(tenantId, [
+          {
+            vmId: vm.id,
+            cpus: vm.spec?.compute?.cpus ?? 1,
+            memoryMb: vm.spec?.compute?.memorySizeMb ?? 1,
+            disks: disks.map((disk) => ({
+              sizeMb: disk.sizeMb,
+              storageClass: disk.storageClass ?? defaultClass ?? undefined,
+            })),
+          },
+        ])
+      : null
+  );
+  const approval = useApprovalNote(estimate?.approval);
+
+  if (held) return <HeldDialog held={held} onClose={onClose} />;
+
   return (
     <Modal isOpen onClose={onClose} title={`Add disk — ${vm.name}`}>
       <form
@@ -182,6 +213,7 @@ function AddDiskDialog({
             addVmDisk(tenantId, vm.id, {
               sizeMb: size * 1024,
               storageClass: storageClass || undefined,
+              approvalNote: approval.note,
             })
           )
         }
@@ -211,10 +243,16 @@ function AddDiskDialog({
         <p className="text-sm text-console-muted">
           The disk is empty. Partition and format it inside the VM.
         </p>
+        <ApprovalNotice
+          forecast={estimate?.approval}
+          note={approval.text}
+          onNoteChange={approval.setText}
+          disabled={submitting}
+        />
         <DialogButtons
           submitting={submitting}
           disabled={!isValid}
-          label="Add disk"
+          label={approval.isNeeded ? "Request approval" : "Add disk"}
           onCancel={onClose}
         />
       </form>

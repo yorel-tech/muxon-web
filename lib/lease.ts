@@ -1,4 +1,5 @@
 import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
+import type { ApprovalForecast, Approver, HeldRequest } from "@/lib/approvals";
 import type { Lease } from "@/types/vm";
 
 const HOUR = 60 * 60 * 1000;
@@ -15,6 +16,9 @@ export interface LeaseRules {
   maxDays?: number | null;
   maxRenewals?: number | null;
   deleteAfterDays?: number | null;
+  /** Later renewals wait for approval. */
+  renewalsWithoutApproval?: number | null;
+  renewalApprover?: Approver | null;
 }
 
 /** API path of a VM or stack that can have an expiry date. */
@@ -22,8 +26,33 @@ export const vmPath = (tenantId: string, vmId: string) => `/api/v1/tenants/${ten
 export const stackPath = (tenantId: string, datacenterId: string, stackId: string) =>
   `/api/v1/tenants/${tenantId}/datacenters/${datacenterId}/stacks/${stackId}`;
 
-export function setExpiry(path: string, expiresAt: Date): Promise<Lease> {
-  return apiPut<Lease>(`${path}/lease`, { expiresAt: expiresAt.toISOString() });
+/** Sets the date, unless the answer has an `approval`: then the old date stays for now. */
+export function setExpiry(
+  path: string,
+  expiresAt: Date,
+  approvalNote?: string
+): Promise<Lease & { approval?: HeldRequest }> {
+  return apiPut(`${path}/lease`, { expiresAt: expiresAt.toISOString(), approvalNote });
+}
+
+/** Whether the rules hold a move of the date to `next`. */
+export function renewalForecast(
+  lease: Lease | null | undefined,
+  next: Date,
+  rules: LeaseRules | null
+): ApprovalForecast {
+  const free = rules?.renewalsWithoutApproval;
+  const needed =
+    free != null && lease != null && next > new Date(lease.expiresAt) && lease.renewals >= free;
+  return {
+    needed,
+    approver: rules?.renewalApprover ?? "TENANT",
+    reasons: !needed
+      ? []
+      : free === 0
+        ? ["Every later date needs approval"]
+        : [`The date can be moved later ${free} ${free === 1 ? "time" : "times"} without approval`],
+  };
 }
 
 export function removeExpiry(path: string): Promise<void> {

@@ -7,18 +7,21 @@ import { createServer } from "node:http";
 const ALLOWED = {
   network: ["view", "create", "update", "delete", "editContents", "manageSubnetAccess"],
   stack: ["view", "create", "update", "delete"],
-  vm: ["view", "create", "start", "stop", "delete", "attachIso"],
+  vm: ["view", "create", "start", "stop", "delete", "attachIso", "resize"],
 };
 
 /** What Enterprise adds for showback. */
 const SHOWBACK_ALLOWED = {
   showback: ["view", "viewAll", "viewPrices", "managePrices"],
   blueprint: ["view", "deploy"],
+  approval: ["manageRules", "decideAny", "decide"],
 };
 
 let db;
 let requests;
 let readOnly;
+/** Permissions that the user lacks, such as "approval.manageRules". */
+let denied;
 /** Set in the Enterprise edition only. */
 let license;
 let leaseRules;
@@ -55,10 +58,16 @@ function reset(options = {}) {
     accounts: [],
     directory: { configured: false },
     mappings: [],
+    approvalRules: [],
+    approvals: [],
+    templates: [{ id: "tpl-1", name: "Windows 2025", contentType: "vm_template" }],
+    /** The most vCPUs that a VM can have within the quota. */
+    quotaCpus: Infinity,
   };
   leaseRules = {};
   requests = [];
   readOnly = options.readOnly ?? false;
+  denied = options.denied ?? [];
   license = options.license;
 }
 reset();
@@ -150,6 +159,91 @@ const readJob = (id) => {
   return job;
 };
 
+const storageOf = (disks) => (disks ?? []).reduce((sum, disk) => sum + disk.sizeMb, 0);
+const sizeOf = ({ compute, storage }) => ({
+  cpus: compute?.cpus ?? 1,
+  memoryMb: compute?.memorySizeMb ?? 1024,
+  storageMb: storageOf(storage?.disks),
+});
+/** Whether a rule holds these VMs. The stand-in knows the conditions on vCPUs and storage. */
+const forecast = (vms) => {
+  const reasons = [];
+  let approver = null;
+  for (const rule of db.approvalRules) {
+    for (const { before, after } of vms) {
+      const over = (key, max) =>
+        max != null && after[key] > max && after[key] > (before?.[key] ?? 0);
+      const reason = over("cpus", rule.maxCpus)
+        ? `${after.cpus} vCPUs, more than ${rule.maxCpus} need approval`
+        : over("storageMb", rule.maxStorageGb == null ? null : rule.maxStorageGb * 1024)
+          ? `${after.storageMb / 1024} GB of storage, more than ${rule.maxStorageGb} need approval`
+          : null;
+      if (!reason) continue;
+      reasons.push(reason);
+      if (approver !== "PLATFORM") approver = rule.approver;
+    }
+  }
+  return { needed: reasons.length > 0, approver, reasons };
+};
+const hold = (request) => {
+  const item = add(db.approvals, {
+    tenantId: "tenant-1",
+    tenantName: "Example",
+    status: "WAITING",
+    approver: "TENANT",
+    requester: "Test User",
+    own: true,
+    canDecide: false,
+    vms: [],
+    reasons: [],
+    expiresAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
+    ...request,
+  });
+  const { id, status, approver, reasons, expiresAt } = item;
+  return { approval: { id, status, approver, reasons, expiresAt } };
+};
+/** Carries a change out, unless a rule holds it. */
+const govern = (kind, target, vms, note, run) => {
+  const { needed, approver, reasons } = forecast(vms);
+  return needed ? hold({ kind, ...target, vms, note, approver, reasons }) : run();
+};
+const decide = (id, status, values) => {
+  const item = find(db.approvals, id);
+  if (item.status !== "WAITING") throw new Refusal(409, "The request no longer waits");
+  return Object.assign(item, { status, decidedAt: new Date().toISOString(), ...values });
+};
+const approve = (id) => {
+  const item = find(db.approvals, id);
+  if (item.vms.some(({ after }) => after.cpus > db.quotaCpus)) {
+    throw new Refusal(422, "The tenant has no vCPUs left in its quota");
+  }
+  const vmIds = item.vms.map(
+    ({ name, after }) =>
+      add(db.vms, {
+        name,
+        tenantId: item.tenantId,
+        status: "ACTIVE",
+        spec: { compute: { cpus: after.cpus, memorySizeMb: after.memoryMb } },
+      }).id
+  );
+  return decide(id, "APPROVED", { decidedBy: "Test User", result: { vmIds, jobIds: [] } });
+};
+const listApprovals = (items, query) => {
+  const found = items
+    .filter((item) => !query.get("status") || item.status === query.get("status"))
+    .filter((item) => query.get("mine") !== "true" || item.own)
+    .filter(
+      (item) => query.get("awaitingMe") !== "true" || (item.status === "WAITING" && item.canDecide)
+    )
+    .toReversed();
+  return { items: found.slice(0, Number(query.get("size") ?? 50)), total: found.length };
+};
+const ruleOf = ({ templateIds, ...body }) => ({
+  ...body,
+  templates: templateIds.map((id) => ({ id, name: find(db.templates, id).name })),
+  currency: body.maxMonthlyCost == null ? null : db.priceLists[0].currency,
+});
+
 /** Every VM costs 24 for its size, and 0.02 for each GB of disk. */
 const estimate = (vms) => {
   if (db.priceLists.length === 0) return { priced: false, monthlyTotal: 0, vms: [] };
@@ -231,6 +325,13 @@ const clearLease = (item) => {
   delete item.expiresAt;
 };
 
+/** Each server of a blueprint has 4 vCPUs. */
+const serversOf = (name, body) =>
+  Array.from({ length: Number(body.inputs.servers) }, (_, index) => ({
+    name: `${name}-${index + 1}`,
+    after: { cpus: 4, memoryMb: 8192, storageMb: 51200 },
+  }));
+
 const T = "/api/v1/tenants/:tenant";
 const V = `${T}/vpcs/:vpc`;
 const D = `${T}/datacenters/:dc`;
@@ -240,7 +341,7 @@ const inVpc = (list) => (p) => list().filter((item) => item.vpcId === p.vpc);
 const routes = {
   "GET /api/v1/info": () => ({
     edition: license ? "enterprise" : "core",
-    capabilities: license ? ["cost.showback", "governance.leases"] : [],
+    capabilities: license ? ["cost.showback", "governance.leases", "governance.approvals"] : [],
   }),
   "GET /api/v1/enterprise/license": () => {
     if (!license) throw new Refusal(404, "Not found");
@@ -259,7 +360,12 @@ const routes = {
       Object.entries(license ? { ...ALLOWED, ...SHOWBACK_ALLOWED } : ALLOWED).map(
         ([bucket, flags]) => [
           bucket,
-          Object.fromEntries(flags.map((flag) => [flag, !readOnly || flag === "view"])),
+          Object.fromEntries(
+            flags.map((flag) => [
+              flag,
+              (!readOnly || flag === "view") && !denied.includes(`${bucket}.${flag}`),
+            ])
+          ),
         ]
       )
     ),
@@ -290,11 +396,68 @@ const routes = {
     csvOf(costReport(p.month, query.get("tenantId"))),
   [`GET ${T}/showback/reports/:month`]: (p) => costReport(p.month, p.tenant),
   [`GET ${T}/showback/reports/:month/csv`]: (p) => csvOf(costReport(p.month, p.tenant)),
-  [`POST ${T}/cost-estimates`]: (p, body) => estimate(body.vms),
+  [`POST ${T}/cost-estimates`]: (p, body) => ({
+    ...estimate(body.vms),
+    approval: forecast(
+      body.vms.map(({ cpus, memoryMb, disks, vmId }) => ({
+        before: vmId && sizeOf(find(db.vms, vmId).spec),
+        after: { cpus, memoryMb, storageMb: storageOf(disks) },
+      }))
+    ),
+  }),
   [`GET ${T}/blueprints`]: () => db.blueprints,
   [`POST ${T}/blueprints`]: (p, body) => add(db.blueprints, body),
-  [`POST ${T}/blueprints/:id/cost-estimates`]: (p, body) =>
-    estimate(Array(body.inputs.servers).fill({ disks: [{ sizeMb: 51200 }] })),
+  [`POST ${T}/blueprints/:id/cost-estimates`]: (p, body) => ({
+    ...estimate(Array(body.inputs.servers).fill({ disks: [{ sizeMb: 51200 }] })),
+    approval: forecast(serversOf("vm", body)),
+  }),
+  [`POST ${T}/blueprints/:id/deploy`]: (p, body) =>
+    govern(
+      "BLUEPRINT_DEPLOY",
+      { targetId: p.id, targetName: body.stackName },
+      serversOf(body.stackName, body),
+      body.approvalNote,
+      () => {
+        throw new Refusal(501, "The stand-in cannot deploy");
+      }
+    ),
+
+  "GET /api/v1/approval-rules": () => db.approvalRules,
+  "POST /api/v1/approval-rules": (p, body) => add(db.approvalRules, ruleOf(body)),
+  "PUT /api/v1/approval-rules/:id": (p, body) =>
+    Object.assign(find(db.approvalRules, p.id), ruleOf(body)),
+  "DELETE /api/v1/approval-rules/:id": (p) => remove(db.approvalRules, p.id),
+  // A test adds the request of someone else here, and sets the quota.
+  "POST /test/approval-requests": (p, body) =>
+    add(db.approvals, {
+      ...body,
+      status: "WAITING",
+      own: false,
+      canDecide: true,
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+    }),
+  "POST /test/quota": (p, body) => {
+    db.quotaCpus = body.cpus;
+    return {};
+  },
+  "GET /api/v1/approval-requests": (p, b, query) => listApprovals(db.approvals, query),
+  "GET /api/v1/approval-requests/:id": (p) => find(db.approvals, p.id),
+  "POST /api/v1/approval-requests/:id/approve": (p) => approve(p.id),
+  "POST /api/v1/approval-requests/:id/reject": (p, body) =>
+    decide(p.id, "REJECTED", { decidedBy: "Test User", decisionReason: body.reason }),
+  [`GET ${T}/approval-requests`]: (p, b, query) =>
+    listApprovals(
+      db.approvals.filter((item) => item.tenantId === p.tenant),
+      query
+    ),
+  [`GET ${T}/approval-requests/:id`]: (p) => find(db.approvals, p.id),
+  [`POST ${T}/approval-requests/:id/approve`]: (p) => approve(p.id),
+  [`POST ${T}/approval-requests/:id/reject`]: (p, body) =>
+    decide(p.id, "REJECTED", { decidedBy: "Test User", decisionReason: body.reason }),
+  [`POST ${T}/approval-requests/:id/cancel`]: (p) => decide(p.id, "CANCELLED", {}),
+
+  "GET /api/v1/platform/content-libraries": () => ({ items: [{ id: "lib-1", name: "Images" }] }),
+  "GET /api/v1/platform/content-libraries/lib-1/items": () => ({ items: db.templates }),
 
   "GET /api/v1/datacenters": (p, b, q) => paged(db.datacenters)(p, b, q),
   [`GET ${T}/datacenters`]: (p, b, q) => paged(db.grants)(p, b, q),
@@ -450,20 +613,55 @@ const routes = {
 
   [`GET ${T}/vms`]: (p, b, q) => paged(db.vms.map(vmWithLease))(p, b, q),
   [`POST ${T}/vms`]: (p, body) => {
-    const vm = add(db.vms, {
-      ...body,
-      tenantId: p.tenant,
-      expiresAt: newExpiry(body.expires_at),
-      status: body.status ?? "ACTIVE",
-      datacenter_name: "Frankfurt",
+    const create = () => {
+      const vm = add(db.vms, {
+        ...body,
+        tenantId: p.tenant,
+        expiresAt: newExpiry(body.expires_at),
+        status: body.status ?? "ACTIVE",
+        datacenter_name: "Frankfurt",
+      });
+      return { ...vm, job: { id: randomUUID() } };
+    };
+    if (!body.spec) return create();
+    const vms = [{ name: body.name, after: sizeOf(body.spec) }];
+    return govern("VM_CREATE", { targetName: body.name }, vms, body.approval_note, create);
+  },
+  [`POST ${T}/vms/:vm/resize`]: (p, body) => {
+    const vm = find(db.vms, p.vm);
+    const before = sizeOf(vm.spec);
+    const after = {
+      ...before,
+      cpus: body.cpus ?? before.cpus,
+      memoryMb: body.memorySizeMb ?? before.memoryMb,
+    };
+    const target = { targetId: vm.id, targetName: vm.name };
+    const vms = [{ name: vm.name, before, after }];
+    return govern("VM_RESIZE", target, vms, body.approvalNote, () => {
+      Object.assign(vm.spec.compute, { cpus: after.cpus, memorySizeMb: after.memoryMb });
+      return deviceJob(vm.id, "VM_RESIZE");
     });
-    return { ...vm, job: { id: randomUUID() } };
   },
   [`GET ${D}/storage-classes`]: () => ["standard"],
   [`GET ${T}/datacenters/:dc/storage-classes`]: () => ["standard", "fast"],
 
   [`GET ${T}/vms/:vm`]: (p) => vmWithLease(find(db.vms, p.vm)),
-  [`PUT ${T}/vms/:vm/lease`]: (p, body) => setLease(find(db.vms, p.vm), "VM", body.expiresAt),
+  [`PUT ${T}/vms/:vm/lease`]: (p, body) => {
+    const vm = find(db.vms, p.vm);
+    const renewals = vm.renewals ?? 0;
+    const isLater = vm.expiresAt && Date.parse(body.expiresAt) > Date.parse(vm.expiresAt);
+    if (isLater && renewals >= (leaseRules.renewalsWithoutApproval ?? Infinity)) {
+      return hold({
+        kind: "VM_LEASE_RENEW",
+        targetId: vm.id,
+        targetName: vm.name,
+        lease: { from: vm.expiresAt, to: body.expiresAt, renewals },
+        note: body.approvalNote,
+        reasons: ["Every renewal needs approval"],
+      });
+    }
+    return setLease(vm, "VM", body.expiresAt);
+  },
   [`DELETE ${T}/vms/:vm/lease`]: (p) => clearLease(find(db.vms, p.vm)),
 
   [`GET ${T}`]: (p) => ({ id: p.tenant, name: "Example", status: "ACTIVE" }),
@@ -494,7 +692,16 @@ const routes = {
     return powerJob(p.vm, "VM_RESTART", "ACTIVE");
   },
   [`DELETE ${T}/vms/:vm`]: (p) => powerJob(p.vm, "VM_DELETE", "DELETED"),
-  [`POST ${T}/vms/:vm/disks`]: (p, body) => addDevice(p.vm, "storage", "disks", body),
+  [`POST ${T}/vms/:vm/disks`]: (p, { approvalNote, ...disk }) => {
+    const vm = find(db.vms, p.vm);
+    const before = sizeOf(vm.spec);
+    const after = { ...before, storageMb: before.storageMb + disk.sizeMb };
+    const target = { targetId: vm.id, targetName: vm.name };
+    const vms = [{ name: vm.name, before, after }];
+    return govern("VM_DISK_ADD", target, vms, approvalNote, () =>
+      addDevice(p.vm, "storage", "disks", disk)
+    );
+  },
   [`DELETE ${T}/vms/:vm/disks/:slot`]: (p) => {
     if (Number(p.slot) === 0) throw new Refusal(409, "The boot disk cannot be removed");
     return removeDevice(p.vm, "storage", "disks", p.slot);
@@ -609,6 +816,7 @@ createServer(async (request, response) => {
       const match = method === request.method && pattern.exec(url.pathname);
       if (!match) continue;
       const result = handler(match.groups ?? {}, body, url.searchParams);
+      if (result?.approval?.id) return send(202, result);
       return send(result === undefined ? 204 : request.method === "POST" ? 201 : 200, result);
     }
     // Parts of the console that these tests are not about, such as task lists.

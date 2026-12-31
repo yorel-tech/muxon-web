@@ -11,6 +11,7 @@ import {
   isExpiringSoon,
   newExpiryHint,
   removeExpiry,
+  renewalForecast,
   saveLeaseRules,
   setExpiry,
   stackPath,
@@ -95,6 +96,34 @@ describe("the hint of a new date", () => {
     expect(newExpiryHint("STACK", {})).toContain("Leave empty for a stack that does not expire.");
     expect(newExpiryHint("VM", { maxDays: 30 })).toContain("expires after 30 days");
     expect(newExpiryHint("VM", { defaultDays: 7, maxDays: 30 })).toContain("after 7 days");
+  });
+});
+
+describe("renewals that need approval", () => {
+  const lease = {
+    expiresAt: "2026-12-30T12:00:00Z",
+    expired: false,
+    source: "VM" as const,
+    renewals: 1,
+  };
+  const later = new Date("2027-01-30T12:00:00Z");
+  const needed = (rules: object | null, next = later, of: typeof lease | null = lease) =>
+    renewalForecast(of, next, rules).needed;
+
+  it("needs approval once the free renewals are used up", () => {
+    expect(needed({ renewalsWithoutApproval: 1 })).toBe(true);
+    expect(needed({ renewalsWithoutApproval: 2 })).toBe(false);
+    expect(renewalForecast(lease, later, { renewalsWithoutApproval: 1 })).toMatchObject({
+      approver: "TENANT",
+      reasons: ["The date can be moved later 1 time without approval"],
+    });
+  });
+
+  it("does not need approval without a rule, for an earlier date or for a first date", () => {
+    expect(needed(null)).toBe(false);
+    expect(needed({ maxRenewals: 3 })).toBe(false);
+    expect(needed({ renewalsWithoutApproval: 0 }, new Date("2026-12-26T12:00:00Z"))).toBe(false);
+    expect(needed({ renewalsWithoutApproval: 0 }, later, null)).toBe(false);
   });
 });
 
