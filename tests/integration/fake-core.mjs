@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 
 const ALLOWED = {
+  contentLibrary: ["view", "write"],
   network: ["view", "create", "update", "delete", "editContents", "manageSubnetAccess"],
   stack: ["view", "create", "update", "delete"],
   vm: ["view", "create", "start", "stop", "delete", "attachIso", "resize", "snapshot"],
@@ -25,6 +26,9 @@ let denied;
 /** Set in the Enterprise edition only. */
 let license;
 let leaseRules;
+
+/** Ends the connection without an answer, as when a copy of Core dies. */
+const DIED = Symbol("died");
 
 function reset(options = {}) {
   const datacenter = { id: "dc-1", name: "Frankfurt" };
@@ -62,6 +66,7 @@ function reset(options = {}) {
     mappings: [],
     approvalRules: [],
     approvals: [],
+    uploads: [],
     templates: [{ id: "tpl-1", name: "Windows 2025", contentType: "vm_template" }],
     /** The most vCPUs that a VM can have within the quota. */
     quotaCpus: Infinity,
@@ -476,6 +481,31 @@ const routes = {
 
   "GET /api/v1/platform/content-libraries": () => ({ items: [{ id: "lib-1", name: "Images" }] }),
   "GET /api/v1/platform/content-libraries/lib-1/items": () => ({ items: db.templates }),
+  "GET /api/v1/platform/content-libraries/lib-1": () => ({
+    id: "lib-1",
+    name: "Images",
+    libraryType: "local",
+  }),
+  "POST /api/v1/platform/content-libraries/lib-1/items": (p, body) =>
+    add(db.templates, { ...body, contentStatus: "pending" }),
+  "POST /api/v1/platform/content-libraries/lib-1/items/:item/uploads": (p, body) =>
+    add(db.uploads, { itemId: p.item, totalSize: body.totalSize, uploadedBytes: 0, attempts: 0 }),
+  "GET /api/v1/platform/content-libraries/lib-1/items/:item/uploads/:id": (p) =>
+    find(db.uploads, p.id),
+  // The copy of Core that gets the first part dies before it has stored it.
+  "PUT /api/v1/platform/content-libraries/lib-1/items/:item/uploads/:id": (p, body) => {
+    const upload = find(db.uploads, p.id);
+    if (++upload.attempts === 1) return DIED;
+    upload.uploadedBytes += body.length;
+    return {};
+  },
+  "POST /api/v1/platform/content-libraries/lib-1/items/:item/uploads/:id/complete": (p) => {
+    const upload = find(db.uploads, p.id);
+    if (upload.uploadedBytes !== upload.totalSize) {
+      throw new Refusal(400, "Upload incomplete");
+    }
+    find(db.templates, p.item).contentStatus = "available";
+  },
 
   "GET /api/v1/datacenters": (p, b, q) => paged(db.datacenters)(p, b, q),
   [`GET ${T}/datacenters`]: (p, b, q) => paged(db.grants)(p, b, q),
@@ -1037,6 +1067,7 @@ const table = Object.entries(routes).map(([key, handler]) => {
 async function bodyOf(request) {
   const chunks = [];
   for await (const chunk of request) chunks.push(chunk);
+  if (request.headers["content-type"] === "application/octet-stream") return Buffer.concat(chunks);
   const text = Buffer.concat(chunks).toString();
   return text ? JSON.parse(text) : undefined;
 }
@@ -1065,6 +1096,7 @@ createServer(async (request, response) => {
       const match = method === request.method && pattern.exec(url.pathname);
       if (!match) continue;
       const result = handler(match.groups ?? {}, body, url.searchParams);
+      if (result === DIED) return request.socket.destroy();
       if (result?.approval?.id) return send(202, result);
       return send(result === undefined ? 204 : request.method === "POST" ? 201 : 200, result);
     }
