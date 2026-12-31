@@ -11,8 +11,11 @@ import { formatDetailDate } from "@/components/entity-detail/DetailRow";
 import { BlueprintFormModal } from "@/components/blueprint/BlueprintFormModal";
 import { DeleteBlueprintModal } from "@/components/blueprint/DeleteBlueprintModal";
 import { DeployBlueprintModal } from "@/components/blueprint/DeployBlueprintModal";
+import { OfferedBlueprints } from "@/components/blueprint/OfferedBlueprints";
 import { fetchBlueprints } from "@/lib/api/blueprints";
 import { useCapabilities } from "@/lib/capabilities-context";
+import { useProductInfo } from "@/lib/product-info-context";
+import { PUBLISHED_BLUEPRINTS } from "@/lib/published-blueprints";
 import { useTenantId } from "@/lib/use-tenant-id";
 import type { Blueprint } from "@/types/blueprint";
 
@@ -25,6 +28,7 @@ export default function TenantBlueprintsPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
+  const hasPublished = useProductInfo().hasCapability(PUBLISHED_BLUEPRINTS);
   const canManage = can("blueprint", "manage");
   const canDeploy = can("blueprint", "deploy");
 
@@ -144,6 +148,10 @@ export default function TenantBlueprintsPage() {
           }
         />
 
+        {tenantId && hasPublished && <OfferedBlueprints tenantId={tenantId} />}
+        {hasPublished && (
+          <h2 className="mb-3 text-lg font-semibold text-content">Blueprints of this tenant</h2>
+        )}
         <DataRegion>
           {!tenantId ? (
             <p className="py-6 text-sm text-console-muted">Select a tenant to view blueprints.</p>

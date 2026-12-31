@@ -13,14 +13,21 @@ import { VmPowerDialog, type ConfirmedPowerAction } from "@/components/vm/VmPowe
 import { detachInstallIso, runVmPowerAction } from "@/lib/api/vm";
 import { useCapabilities } from "@/lib/capabilities-context";
 import { POWER_JOB_TYPES, powerActions, type VmPowerAction } from "@/lib/vm-power";
+import { closedReason } from "@/lib/vm-actions";
 import { useVmTasks } from "@/lib/vm-tasks-context";
-import type { Vm } from "@/types/vm";
+import type { Vm, VmAction } from "@/types/vm";
 
 const POWER_LABELS: Record<VmPowerAction, string> = {
   start: "Start",
   stop: "Stop",
   restart: "Restart",
   delete: "Delete",
+};
+
+/** Turns an option off when the blueprint of the VM does not allow it. */
+const unlessClosed = (vm: Vm, action: VmAction, option: DropdownOption): DropdownOption => {
+  const reason = closedReason(vm, action);
+  return reason ? { ...option, disabled: true, description: reason } : option;
 };
 
 interface VmActions {
@@ -75,12 +82,15 @@ export function useVmActions(
   };
 
   const powerOptionsFor = (vm: Vm): DropdownOption[] =>
-    powerActions(vm, can).map((action) => ({
-      label: POWER_LABELS[action],
-      variant: action === "delete" ? "danger" : "default",
-      disabled: Boolean(vm.current_task) || startingId === vm.id,
-      onClick: () => (action === "start" ? void start(vm) : setPowerDialog({ vm, action })),
-    }));
+    powerActions(vm, can).map((action) => {
+      const option: DropdownOption = {
+        label: POWER_LABELS[action],
+        variant: action === "delete" ? "danger" : "default",
+        disabled: Boolean(vm.current_task) || startingId === vm.id,
+        onClick: () => (action === "start" ? void start(vm) : setPowerDialog({ vm, action })),
+      };
+      return action === "delete" ? unlessClosed(vm, "DELETE", option) : option;
+    });
 
   const ejectInstallIso = async (vm: Vm) => {
     if (!tenantId) return;
@@ -102,6 +112,8 @@ export function useVmActions(
     const options: DropdownOption[] = [];
     if (vm.status === "DELETED") return options;
     const isBusy = Boolean(vm.current_task);
+    const add = (action: VmAction, label: string, onClick: () => void) =>
+      options.push(unlessClosed(vm, action, { label, disabled: isBusy, onClick }));
     if (vm.status === "ACTIVE" && can("vm", "consoleAccess")) {
       options.push(
         { label: "View console", onClick: () => setConsoleVm(vm) },
@@ -110,27 +122,19 @@ export function useVmActions(
     }
     const isSettled = vm.status === "ACTIVE" || vm.status === "STOPPED";
     if (isSettled && can("vm", "resize")) {
-      options.push({ label: "Resize", disabled: isBusy, onClick: () => setResizeVmTarget(vm) });
+      add("RESIZE", "Resize", () => setResizeVmTarget(vm));
     }
     if (isSettled && can("vm", "snapshot")) {
-      options.push({ label: "Take snapshot", disabled: isBusy, onClick: () => setSnapshotVm(vm) });
+      add("SNAPSHOTS", "Take snapshot", () => setSnapshotVm(vm));
     }
     if (can("vm", "attachIso")) {
-      options.push({ label: "Attach ISO", disabled: isBusy, onClick: () => setAttachIsoVm(vm) });
+      add("ISO", "Attach ISO", () => setAttachIsoVm(vm));
       if (vm.install_iso_content_item_id) {
-        options.push({
-          label: "Eject install ISO",
-          disabled: isBusy,
-          onClick: () => void ejectInstallIso(vm),
-        });
+        add("ISO", "Eject install ISO", () => void ejectInstallIso(vm));
       }
     }
     if (can("vm", "publishTemplate")) {
-      options.push({
-        label: "Publish as template",
-        disabled: isBusy,
-        onClick: () => setPublishVm(vm),
-      });
+      add("PUBLISH_TEMPLATE", "Publish as template", () => setPublishVm(vm));
     }
     // A VM that follows its stack has no date of its own to change.
     if (can("vm", "stop") && vm.lease?.source !== "STACK") {

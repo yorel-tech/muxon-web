@@ -47,6 +47,11 @@ export class Core {
     return response.json();
   }
 
+  async put(path: string, data: object): Promise<void> {
+    const response = await this.request.put(`${CORE}${path}`, { data });
+    expect(response.ok()).toBe(true);
+  }
+
   /** The body of the last request of this kind that Core got. */
   async lastBody(method: string, pathEnd: string): Promise<unknown> {
     return (await this.requests(method, pathEnd)).at(-1)?.body;

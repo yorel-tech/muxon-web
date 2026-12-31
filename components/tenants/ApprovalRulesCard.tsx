@@ -21,23 +21,26 @@ import {
   deleteApprovalRule,
   describeRule,
   fetchApprovalRules,
+  fetchRuleBlueprints,
   saveApprovalRule,
   toRuleForm,
   toRuleInput,
   type ApprovalRule,
   type RuleForm,
 } from "@/lib/approvals";
+import { useProductInfo } from "@/lib/product-info-context";
+import { PUBLISHED_BLUEPRINTS } from "@/lib/published-blueprints";
 import type { PriceList } from "@/lib/showback";
 import { useLoaded } from "@/lib/use-loaded";
 import type { ContentItemRow } from "@/types/content-library";
 
-interface Template {
+interface Choice {
   id: string;
   label: string;
 }
 
 /** The VM templates that the tenant's users can pick: the platform's and the tenant's own. */
-async function fetchTemplates(tenantId: string): Promise<Template[]> {
+async function fetchTemplates(tenantId: string): Promise<Choice[]> {
   const inLibraries = async (
     scope: "platform" | "tenant",
     list: Promise<{ items?: { id: string; name: string }[] }>
@@ -55,7 +58,7 @@ async function fetchTemplates(tenantId: string): Promise<Template[]> {
     inLibraries("tenant", fetchTenantContentLibraries(tenantId)),
   ]);
   const isTemplate = (item: ContentItemRow) => item.contentType?.toLowerCase() === "vm_template";
-  const templates = new Map<string, Template>();
+  const templates = new Map<string, Choice>();
   for (const { item, library } of found.flatMap((part) =>
     part.status === "fulfilled" ? part.value : []
   )) {
@@ -70,6 +73,41 @@ async function fetchTemplates(tenantId: string): Promise<Template[]> {
 async function fetchCurrency(): Promise<string | null> {
   const lists = await apiGet<PriceList[]>("/api/v1/price-lists");
   return lists.find(({ status }) => status === "CURRENT")?.currency ?? null;
+}
+
+/** Items to tick, or nothing when there are none. */
+function Choices({
+  legend,
+  choices,
+  chosen,
+  onChange,
+}: {
+  legend: string;
+  choices: Choice[];
+  chosen: string[];
+  onChange: (chosen: string[]) => void;
+}) {
+  if (choices.length === 0) return null;
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-sm font-medium text-content-secondary">{legend}</legend>
+      <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-lg border border-panel p-3">
+        {choices.map(({ id, label }) => (
+          <Checkbox
+            key={id}
+            size="sm"
+            label={label}
+            checked={chosen.includes(id)}
+            onChange={(event) =>
+              onChange(
+                event.target.checked ? [...chosen, id] : chosen.filter((other) => other !== id)
+              )
+            }
+          />
+        ))}
+      </div>
+    </fieldset>
+  );
 }
 
 function RuleDialog({
@@ -87,6 +125,9 @@ function RuleDialog({
   const loadTemplates = useCallback(() => fetchTemplates(tenantId), [tenantId]);
   const templates = useLoaded(loadTemplates);
   const currency = useLoaded(fetchCurrency);
+  const hasPublished = useProductInfo().hasCapability(PUBLISHED_BLUEPRINTS);
+  const loadBlueprints = useCallback(() => fetchRuleBlueprints(tenantId), [tenantId]);
+  const blueprints = useLoaded(hasPublished ? loadBlueprints : null);
   const set = (values: Partial<RuleForm>) => setForm((previous) => ({ ...previous, ...values }));
 
   const limit = (key: "cpus" | "memoryGb" | "storageGb", label: string) => (
@@ -170,30 +211,21 @@ function RuleDialog({
           that applies today first.
         </p>
       )}
-      {choices.length > 0 && (
-        <fieldset>
-          <legend className="mb-1.5 text-sm font-medium text-content-secondary">
-            New VMs from these templates
-          </legend>
-          <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-lg border border-panel p-3">
-            {choices.map(({ id, label }) => (
-              <Checkbox
-                key={id}
-                size="sm"
-                label={label}
-                checked={form.templateIds.includes(id)}
-                onChange={(event) =>
-                  set({
-                    templateIds: event.target.checked
-                      ? [...form.templateIds, id]
-                      : form.templateIds.filter((other) => other !== id),
-                  })
-                }
-              />
-            ))}
-          </div>
-        </fieldset>
-      )}
+      <Choices
+        legend="New VMs from these templates"
+        choices={choices}
+        chosen={form.templateIds}
+        onChange={(templateIds) => set({ templateIds })}
+      />
+      <Choices
+        legend="Stacks from these published blueprints"
+        choices={(blueprints.data ?? []).map(({ id, name, owner }) => ({
+          id,
+          label: owner === "PLATFORM" ? `${name} (platform)` : name,
+        }))}
+        chosen={form.blueprintIds}
+        onChange={(blueprintIds) => set({ blueprintIds })}
+      />
     </ActionDialog>
   );
 }

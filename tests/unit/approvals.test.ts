@@ -103,6 +103,16 @@ describe("rules in words", () => {
     );
   });
 
+  it("names published blueprints", () => {
+    const blueprints = [
+      { id: "a", name: "web-shop", owner: "PLATFORM" as const },
+      { id: "b", name: "lamp", owner: "TENANT" as const },
+    ];
+    expect(describeRule({ ...RULE, blueprints })).toBe(
+      "Stacks from the blueprint web-shop or lamp"
+    );
+  });
+
   it("treats 0 as a limit", () => {
     expect(describeRule({ ...RULE, maxCpus: 0 })).toBe("VMs with more than 0 vCPUs");
   });
@@ -114,6 +124,14 @@ describe("requests in words", () => {
     expect(describeRequest({ kind: "STACK_LEASE_RENEW", targetName: "shop" })).toBe(
       "Later expiry date for stack shop"
     );
+  });
+
+  it("says what is new in a version of a blueprint", () => {
+    const publication = { owner: "PLATFORM" as const, notes: "More replicas" };
+    const request = { ...REQUEST, kind: "BLUEPRINT_PUBLISH" as const, targetName: "shop", vms: [] };
+    expect(describeRequest(request)).toBe("New version of blueprint shop");
+    expect(describeChange({ ...request, publication })).toBe("More replicas");
+    expect(describeChange({ ...request, publication: { owner: "TENANT" } })).toBe("—");
   });
 
   it("shows the size, or what changes about it", () => {
@@ -136,6 +154,7 @@ describe("the form of a rule", () => {
       maxMemoryMb: 1536,
       maxMonthlyCost: 0,
       templates: [{ id: "a", name: "Windows" }, { id: "gone" }],
+      blueprints: [{ id: "b", name: "web-shop", owner: "TENANT" as const }],
     };
     expect(toRuleInput("t", toRuleForm(rule))).toEqual({
       tenantId: "t",
@@ -145,6 +164,7 @@ describe("the form of a rule", () => {
       maxMemoryMb: 1536,
       maxStorageGb: null,
       templateIds: ["a"],
+      blueprintIds: ["b"],
       maxMonthlyCost: 0,
     });
   });
@@ -155,6 +175,7 @@ describe("the form of a rule", () => {
     expect(toRuleInput("t", { ...form, cpus: "-1" })).toContain("0 or more");
     expect(toRuleInput("t", { ...form, monthlyCost: "x" })).toContain("0 or more");
     expect(toRuleInput("t", { ...form, storageGb: "1.5" })).toContain("whole");
+    expect(toRuleInput("t", { ...form, blueprintIds: ["b"] })).toMatchObject({ name: "Large" });
     expect(toRuleInput("t", { ...form, cpus: "0" })).toMatchObject({ name: "Large", maxCpus: 0 });
   });
 });

@@ -9,7 +9,7 @@ import { FormError } from "@/components/blueprint/FormError";
 import { createBlueprint, updateBlueprint } from "@/lib/api/blueprints";
 import type { Blueprint } from "@/types/blueprint";
 
-const STARTER_DEFINITION = `formatVersion: 1
+export const STARTER_DEFINITION = `formatVersion: 1
 
 # Asked for when someone deploys the blueprint.
 inputs:

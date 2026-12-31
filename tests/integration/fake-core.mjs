@@ -8,13 +8,13 @@ const ALLOWED = {
   contentLibrary: ["view", "write"],
   network: ["view", "create", "update", "delete", "editContents", "manageSubnetAccess"],
   stack: ["view", "create", "update", "delete"],
-  vm: ["view", "create", "start", "stop", "delete", "attachIso", "resize"],
+  vm: ["view", "create", "start", "stop", "delete", "attachIso", "resize", "snapshot"],
 };
 
 /** What Enterprise adds for showback. */
 const SHOWBACK_ALLOWED = {
   showback: ["view", "viewAll", "viewPrices", "managePrices"],
-  blueprint: ["view", "deploy"],
+  blueprint: ["view", "deploy", "managePublished", "publish"],
   approval: ["manageRules", "decideAny", "decide"],
 };
 
@@ -58,6 +58,8 @@ function reset(options = {}) {
     tenants: [],
     users: [],
     blueprints: [],
+    published: [],
+    publishNeedsApproval: false,
     priceLists: [],
     accounts: [],
     directory: { configured: false },
@@ -78,9 +80,10 @@ function reset(options = {}) {
 reset();
 
 class Refusal extends Error {
-  constructor(status, message) {
+  constructor(status, message, code = "REFUSED") {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -219,6 +222,11 @@ const decide = (id, status, values) => {
 };
 const approve = (id) => {
   const item = find(db.approvals, id);
+  if (item.kind === "BLUEPRINT_PUBLISH") {
+    const { number } = addVersion(find(db.published, item.targetId), item.publication.notes);
+    const result = { vmIds: [], jobIds: [], blueprintVersion: number };
+    return decide(id, "APPROVED", { decidedBy: "Test User", result });
+  }
   if (item.vms.some(({ after }) => after.cpus > db.quotaCpus)) {
     throw new Refusal(422, "The tenant has no vCPUs left in its quota");
   }
@@ -243,8 +251,9 @@ const listApprovals = (items, query) => {
     .toReversed();
   return { items: found.slice(0, Number(query.get("size") ?? 50)), total: found.length };
 };
-const ruleOf = ({ templateIds, ...body }) => ({
+const ruleOf = ({ templateIds, blueprintIds = [], ...body }) => ({
   ...body,
+  blueprints: blueprintIds.map((id) => namedBlueprint(find(db.published, id))),
   templates: templateIds.map((id) => ({ id, name: find(db.templates, id).name })),
   currency: body.maxMonthlyCost == null ? null : db.priceLists[0].currency,
 });
@@ -346,7 +355,9 @@ const inVpc = (list) => (p) => list().filter((item) => item.vpcId === p.vpc);
 const routes = {
   "GET /api/v1/info": () => ({
     edition: license ? "enterprise" : "core",
-    capabilities: license ? ["cost.showback", "governance.leases", "governance.approvals"] : [],
+    capabilities: license
+      ? ["cost.showback", "governance.leases", "governance.approvals", "governance.blueprints"]
+      : [],
   }),
   "GET /api/v1/enterprise/license": () => {
     if (!license) throw new Refusal(404, "Not found");
@@ -429,6 +440,10 @@ const routes = {
 
   "GET /api/v1/approval-rules": () => db.approvalRules,
   "POST /api/v1/approval-rules": (p, body) => add(db.approvalRules, ruleOf(body)),
+  "GET /api/v1/approval-rules/blueprints": (p, b, query) =>
+    db.published
+      .filter(({ tenantId }) => !tenantId || tenantId === query.get("tenantId"))
+      .map(namedBlueprint),
   "PUT /api/v1/approval-rules/:id": (p, body) =>
     Object.assign(find(db.approvalRules, p.id), ruleOf(body)),
   "DELETE /api/v1/approval-rules/:id": (p) => remove(db.approvalRules, p.id),
@@ -445,6 +460,7 @@ const routes = {
     db.quotaCpus = body.cpus;
     return {};
   },
+  "POST /api/v1/approval-requests/:id/cancel": (p) => decide(p.id, "CANCELLED", {}),
   "GET /api/v1/approval-requests": (p, b, query) => listApprovals(db.approvals, query),
   "GET /api/v1/approval-requests/:id": (p) => find(db.approvals, p.id),
   "POST /api/v1/approval-requests/:id/approve": (p) => approve(p.id),
@@ -787,6 +803,237 @@ const routes = {
   },
 };
 
+/** Published blueprints. The stand-in reads only the inputs of a definition, one value per line. */
+const ALL_ACTIONS = [
+  "RESIZE",
+  "DISKS",
+  "NETWORK_CARDS",
+  "SNAPSHOTS",
+  "ISO",
+  "PUBLISH_TEMPLATE",
+  "DELETE",
+];
+const inputsOf = (definition) => {
+  const inputs = [];
+  const lines = /^inputs:\n((?: .*\n|\n)*)/m.exec(`${definition}\n`)?.[1] ?? "";
+  for (const [, indent, key, text] of lines.matchAll(/^( +)(\w+):[ ]?(.*)$/gm)) {
+    const value = /^(\d+|true|false)$/.test(text) ? JSON.parse(text) : text;
+    if (indent.length === 2) inputs.push({ name: key });
+    else inputs.at(-1)[key] = value;
+  }
+  return inputs.map((input) => ({
+    ...input,
+    secret: input.secret ?? false,
+    required: input.default === undefined,
+  }));
+};
+const namedBlueprint = ({ id, name, tenantId }) => ({
+  id,
+  name,
+  owner: tenantId ? "TENANT" : "PLATFORM",
+});
+const newestOf = (item) => item.versions.find(({ retired }) => !retired);
+const contentOf = ({ definition, form, allowedActions }) => ({ definition, form, allowedActions });
+const addVersion = (item, notes) => {
+  const version = {
+    ...contentOf(item),
+    inputs: inputsOf(item.definition),
+    number: item.versions.length + 1,
+    notes,
+    publishedAt: new Date().toISOString(),
+    publishedBy: "Test User",
+    retired: false,
+  };
+  item.versions.unshift(version);
+  return version;
+};
+const waitingFor = (item) =>
+  db.approvals.find(({ targetId, status }) => targetId === item.id && status === "WAITING")?.id;
+const managed = (item) => ({
+  ...item,
+  owner: item.tenantId ? "TENANT" : "PLATFORM",
+  inputs: inputsOf(item.definition),
+  stacks: db.stacks.filter((stack) => stack.blueprintId === item.id).length,
+  sharing: item.tenantId ? null : item.sharing,
+  publishNeedsApproval: db.publishNeedsApproval,
+  waitingRequestId: waitingFor(item),
+});
+const draftOf = ({ revision, ...body }) => {
+  const names = inputsOf(body.definition).map(({ name }) => name);
+  const missing = body.form?.sections
+    .flatMap((section) => section.inputs)
+    .find((name) => !names.includes(name));
+  if (missing) {
+    throw new Refusal(
+      400,
+      `The form names the input ${missing}, which the definition does not have`
+    );
+  }
+  return { ...body, updatedAt: new Date().toISOString(), updatedBy: "Test User" };
+};
+const isOffered = (item, tenantId) =>
+  newestOf(item) &&
+  (item.tenantId
+    ? item.tenantId === tenantId
+    : item.sharing.allTenants || item.sharing.tenantIds.includes(tenantId));
+const findOffered = (p) => {
+  const item = find(db.published, p.id);
+  if (!isOffered(item, p.tenant)) throw new Refusal(404, "Not found");
+  return item;
+};
+for (const [base, ownerOf] of [
+  ["/api/v1/published-blueprints", () => undefined],
+  [`${T}/managed-blueprints`, (p) => p.tenant],
+]) {
+  const own = (p) => {
+    const item = find(db.published, p.id);
+    if (item.tenantId !== ownerOf(p)) throw new Refusal(404, "Not found");
+    return item;
+  };
+  const retire = (retired) => (p) =>
+    Object.assign(
+      own(p).versions.find(({ number }) => number === Number(p.number)),
+      { retired }
+    );
+  Object.assign(routes, {
+    [`GET ${base}`]: (p) => ({
+      publishNeedsApproval: db.publishNeedsApproval,
+      items: db.published
+        .filter((item) => item.tenantId === ownerOf(p))
+        .map((item) => ({
+          ...managed(item),
+          latestVersion: newestOf(item)?.number,
+          draftChanged:
+            !newestOf(item) ||
+            JSON.stringify(contentOf(newestOf(item))) !== JSON.stringify(contentOf(item)),
+          sharedWithAll: item.sharing.allTenants,
+          sharedWith: item.sharing.tenantIds.length,
+        })),
+    }),
+    [`POST ${base}`]: (p, body) =>
+      managed(
+        add(db.published, {
+          form: { sections: [], conditions: [] },
+          allowedActions: ALL_ACTIONS,
+          ...draftOf(body),
+          tenantId: ownerOf(p),
+          revision: 1,
+          sharing: { allTenants: false, tenantIds: [] },
+          versions: [],
+        })
+      ),
+    [`GET ${base}/:id`]: (p) => managed(own(p)),
+    [`PUT ${base}/:id`]: (p, body) => {
+      const item = own(p);
+      if (body.revision !== item.revision) {
+        throw new Refusal(409, "The draft was saved in the meantime by Alex. Load it again.");
+      }
+      return managed(Object.assign(item, draftOf(body), { revision: item.revision + 1 }));
+    },
+    [`DELETE ${base}/:id`]: (p) => {
+      if (managed(own(p)).stacks > 0) throw new Refusal(409, "1 stack was deployed from it");
+      remove(db.published, p.id);
+    },
+    [`POST ${base}/:id/versions`]: (p, body) => {
+      const item = own(p);
+      if (body.revision !== item.revision) throw new Refusal(409, "The draft has changed");
+      if (!db.publishNeedsApproval) return addVersion(item, body.notes);
+      const newest = newestOf(item);
+      return hold({
+        kind: "BLUEPRINT_PUBLISH",
+        tenantId: item.tenantId,
+        tenantName: item.tenantId && "Example",
+        approver: item.tenantId ? "TENANT" : "PLATFORM",
+        targetId: item.id,
+        targetName: item.name,
+        publication: {
+          owner: managed(item).owner,
+          notes: body.notes,
+          draft: contentOf(item),
+          newest: newest && { ...contentOf(newest), version: newest.number },
+        },
+        reasons: ["Every new version of a published blueprint needs approval"],
+      });
+    },
+    [`GET ${base}/:id/versions/:number`]: (p) =>
+      own(p).versions.find(({ number }) => number === Number(p.number)),
+    [`POST ${base}/:id/versions/:number/retire`]: retire(true),
+    [`POST ${base}/:id/versions/:number/restore`]: retire(false),
+  });
+}
+Object.assign(routes, {
+  "PUT /api/v1/published-blueprints/:id/sharing": (p, sharing) =>
+    managed(Object.assign(find(db.published, p.id), { sharing })),
+  "PUT /api/v1/blueprint-settings": (p, body) => {
+    db.publishNeedsApproval = body.publishNeedsApproval;
+    return body;
+  },
+  // A test lets someone else ask for the version that waits.
+  "POST /test/approval-requests/:id/of-someone-else": (p) =>
+    Object.assign(find(db.approvals, p.id), { requester: "Alex", own: false, canDecide: true }),
+  [`GET ${T}/published-blueprints`]: (p) =>
+    db.published
+      .filter((item) => isOffered(item, p.tenant))
+      .map((item) => {
+        const { number, definition, ...version } = newestOf(item);
+        return { ...managed(item), ...version, definition: undefined, version: number };
+      }),
+  [`POST ${T}/published-blueprints/:id/cost-estimates`]: (p, body) => {
+    const item = findOffered(p);
+    const isNamed = db.approvalRules.some((rule) =>
+      rule.blueprints.some(({ id }) => id === item.id)
+    );
+    return {
+      ...estimate([{ disks: [{ sizeMb: 51200 }] }]),
+      approval: isNamed
+        ? { needed: true, approver: "TENANT", reasons: [`The blueprint ${item.name}`] }
+        : { needed: false, reasons: [] },
+    };
+  },
+  [`POST ${T}/published-blueprints/:id/deploy`]: (p, body) => {
+    const item = findOffered(p);
+    if (body.inputs.domain === "invalid") {
+      throw new Refusal(400, "inputs.domain does not match the pattern of the blueprint");
+    }
+    const version = item.versions.find(({ number }) => number === body.version);
+    const stack = add(db.stacks, {
+      name: body.stackName,
+      datacenterId: "dc-1",
+      status: "ACTIVE",
+      blueprintId: item.id,
+      version: version.number,
+    });
+    const vm = add(db.vms, {
+      name: `${body.stackName}-web`,
+      tenantId: p.tenant,
+      stackId: stack.id,
+      status: "ACTIVE",
+      spec: {
+        compute: { cpus: 2, memorySizeMb: 4096 },
+        storage: { disks: [{ sizeMb: 20480, slot: 0 }] },
+        network: { nics: [{ slot: 0 }] },
+      },
+      restricted_actions: ALL_ACTIONS.filter((action) => !version.allowedActions.includes(action)),
+    });
+    return {
+      stackId: stack.id,
+      stackName: stack.name,
+      datacenterId: "dc-1",
+      vms: [{ resource: "web", id: vm.id, name: vm.name, status: "PENDING" }],
+    };
+  },
+  [`GET ${T}/stacks/:id/published-blueprint`]: (p) => {
+    const { blueprintId, version } = find(db.stacks, p.id);
+    const item = find(db.published, blueprintId);
+    return {
+      ...namedBlueprint(item),
+      blueprintId,
+      version,
+      latestVersion: newestOf(item)?.number,
+    };
+  },
+});
+
 /** Local accounts, the directory connection and the roles of its groups. */
 Object.assign(routes, {
   "POST /test/accounts": (p, body) => add(db.accounts, body),
@@ -854,6 +1101,6 @@ createServer(async (request, response) => {
     // Parts of the console that these tests are not about, such as task lists.
     return send(404, { code: "NOT_FOUND", message: "Not part of the stand-in" });
   } catch (error) {
-    send(error.status ?? 500, { code: "REFUSED", message: error.message });
+    send(error.status ?? 500, { code: error.code ?? "REFUSED", message: error.message });
   }
 }).listen(Number(process.argv[2]));

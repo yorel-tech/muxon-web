@@ -18,6 +18,8 @@ export interface BlueprintInput {
   options?: BlueprintInputValue[] | null;
   minimum?: number | null;
   maximum?: number | null;
+  minLength?: number | null;
+  maxLength?: number | null;
 }
 
 export interface Blueprint {
@@ -38,6 +40,8 @@ export interface BlueprintWriteBody {
 }
 
 export interface BlueprintDeployBody {
+  /** Of a published blueprint only. */
+  version?: number;
   tenantDatacenterGrantId: string;
   stackName: string;
   description?: string;

@@ -188,8 +188,12 @@ export async function apiRequest<T = any>(
       throw new Error("Tenant context is no longer valid. Redirecting to tenant selection...");
     }
 
-    // Not about the user's permissions: the license does not allow Enterprise changes at the moment.
-    if (response.status === 403 && errorCode === "LICENSE_READ_ONLY") {
+    // Not about the user's permissions: the license does not allow Enterprise changes at the moment,
+    // or the blueprint of the VM does not allow the action.
+    if (
+      response.status === 403 &&
+      (errorCode === "LICENSE_READ_ONLY" || errorCode === "ACTION_NOT_ALLOWED_BY_BLUEPRINT")
+    ) {
       throw new ApiError(403, errorBodyText, errorCode, errorBodyText);
     }
 
