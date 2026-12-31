@@ -16,6 +16,7 @@ const SHOWBACK_ALLOWED = {
   showback: ["view", "viewAll", "viewPrices", "managePrices"],
   blueprint: ["view", "deploy", "managePublished", "publish"],
   approval: ["manageRules", "decideAny", "decide"],
+  backup: ["managePolicies", "view", "create", "manage", "restore"],
 };
 
 let db;
@@ -67,6 +68,12 @@ function reset(options = {}) {
     approvalRules: [],
     approvals: [],
     uploads: [],
+    backupPolicies: [],
+    backupClusters: [],
+    backupRules: { policyIds: [], allowNoPolicy: true, maxManualBackups: 5 },
+    /** Of every VM, also of deleted ones, which the test names in `deletedVms`. */
+    backups: [],
+    deletedVms: [],
     templates: [{ id: "tpl-1", name: "Windows 2025", contentType: "vm_template" }],
     /** The most vCPUs that a VM can have within the quota. */
     quotaCpus: Infinity,
@@ -352,11 +359,163 @@ const D = `${T}/datacenters/:dc`;
 const S = "/api/v1/datacenters/:dc";
 const inVpc = (list) => (p) => list().filter((item) => item.vpcId === p.vpc);
 
+/** The backup summary of a VM with this policy that has no backup yet. */
+const backupOf = (policyId) =>
+  policyId
+    ? {
+        status: "WAITING",
+        policy_id: policyId,
+        policy_name: find(db.backupPolicies, policyId).name,
+      }
+    : { status: "NONE" };
+const backupJob = (backupId, vmId, jobType) => ({
+  backupId,
+  jobId: deviceJob(vmId, jobType).operation_id,
+});
+const savePolicy = (body, id) => {
+  if (db.backupPolicies.some((policy) => policy.name === body.name && policy.id !== id)) {
+    throw new Refusal(409, `There is a backup policy ${body.name}`);
+  }
+  const targets = body.targets.map((target) => {
+    const cluster = find(db.backupClusters, target.clusterId);
+    const storage = cluster.storages.find(({ name }) => name === target.storage);
+    if (body.enabled && storage.missingRights.length > 0) {
+      throw new Refusal(422, `Muxon lacks ${storage.missingRights.join(", ")} in Proxmox`);
+    }
+    return { ...target, clusterName: cluster.name, timeZones: [], nextRunAt: null };
+  });
+  return { ...body, targets };
+};
+const countedPolicy = (policy) => {
+  const vms = db.vms.filter((vm) => vm.backup?.policy_id === policy.id);
+  const overdueCount = vms.filter((vm) => vm.backup.status === "OVERDUE").length;
+  return { ...policy, vmCount: vms.length, overdueCount, tenantCount: 1 };
+};
+const vmBackups = (vm) => {
+  const { status, policy_id, policy_name, reason, last_backup_at, next_backup_at } =
+    vm.backup ?? backupOf();
+  const policy = db.backupPolicies.find(({ id }) => id === policy_id);
+  return {
+    status,
+    policyId: policy_id,
+    policyName: policy_name,
+    reason,
+    lastBackupAt: last_backup_at,
+    nextBackupAt: next_backup_at,
+    outdated: false,
+    retentionBy: policy?.retention.managedBy ?? null,
+    maxManualBackups: db.backupRules.maxManualBackups,
+    backups: db.backups.filter((backup) => backup.vmId === vm.id),
+  };
+};
+
 const routes = {
+  "GET /api/v1/backup-policies": () => db.backupPolicies.map(countedPolicy),
+  "POST /api/v1/backup-policies": (p, body) =>
+    countedPolicy(add(db.backupPolicies, savePolicy(body))),
+  "PUT /api/v1/backup-policies/:id": (p, body) =>
+    countedPolicy(Object.assign(find(db.backupPolicies, p.id), savePolicy(body, p.id))),
+  "DELETE /api/v1/backup-policies/:id": (p) => {
+    if (countedPolicy(find(db.backupPolicies, p.id)).vmCount > 0) {
+      throw new Refusal(409, "VMs use this policy");
+    }
+    remove(db.backupPolicies, p.id);
+  },
+  "GET /api/v1/backup-policies/:id/vms": (p) =>
+    db.vms
+      .filter((vm) => vm.backup?.policy_id === p.id)
+      .map((vm) => ({
+        id: vm.id,
+        name: vm.name,
+        tenantId: vm.tenantId,
+        tenantName: "Example",
+        status: vm.backup.status,
+        lastBackupAt: vm.backup.last_backup_at,
+      })),
+  "GET /api/v1/backup-clusters": () => db.backupClusters.map(({ id, name }) => ({ id, name })),
+  "GET /api/v1/backup-clusters/:id": (p) => find(db.backupClusters, p.id),
+  "POST /test/backup-clusters": (p, body) =>
+    add(db.backupClusters, { nodes: [], storages: [], otherJobs: [], ...body }),
+  "GET /api/v1/backup-rules/:tenant": () => db.backupRules,
+  "PUT /api/v1/backup-rules/:tenant": (p, { applyToExisting, ...rules }) => {
+    db.backupRules = rules;
+    if (applyToExisting) {
+      for (const vm of db.vms.filter((item) => !item.backup?.policy_id)) {
+        vm.backup = backupOf(rules.defaultPolicyId);
+      }
+    }
+    return rules;
+  },
+  [`GET ${T}/backup-policies`]: () => ({
+    policies: db.backupPolicies
+      .filter(({ id }) => db.backupRules.policyIds.includes(id))
+      .map((policy) => ({ ...policy, datacenterAccessIds: db.grants.map(({ id }) => id) })),
+    defaultPolicyId: db.backupRules.defaultPolicyId ?? null,
+    allowNoPolicy: db.backupRules.allowNoPolicy,
+    maxManualBackups: db.backupRules.maxManualBackups,
+  }),
+  "POST /test/backups": (p, body) =>
+    add(db.backups, { kind: "SCHEDULED", status: "AVAILABLE", encrypted: false, ...body }),
+  "POST /test/deleted-vms": (p, body) => add(db.deletedVms, body),
+  [`GET ${T}/deleted-vm-backups`]: () =>
+    db.deletedVms.map(({ id, ...vm }) => ({
+      ...vm,
+      vmId: id,
+      backups: db.backups.filter((backup) => backup.vmId === id),
+    })),
+  [`GET ${T}/vms/:vm/backups`]: (p) => vmBackups(find(db.vms, p.vm)),
+  [`POST ${T}/vms/:vm/backups`]: (p, body) => {
+    const backup = add(db.backups, {
+      vmId: p.vm,
+      kind: "MANUAL",
+      status: "AVAILABLE",
+      encrypted: false,
+      madeAt: new Date().toISOString(),
+      note: body.note,
+    });
+    return backupJob(backup.id, p.vm, "VM_BACKUP");
+  },
+  [`PUT ${T}/vms/:vm/backup-policy`]: (p, body) => {
+    const vm = find(db.vms, p.vm);
+    vm.backup = backupOf(body.policyId);
+    return vmBackups(vm);
+  },
+  [`POST ${T}/vms/:vm/restore`]: (p, body) => {
+    const vm = find(db.vms, p.vm);
+    if (!["STOPPED", "ERROR"].includes(vm.status)) throw new Refusal(409, "The VM is not stopped");
+    if (body.vmName !== vm.name) throw new Refusal(422, "This is not the name of the VM");
+    return { vmId: vm.id, jobId: backupJob(body.backupId, vm.id, "VM_RESTORE").jobId };
+  },
+  [`DELETE ${T}/backups/:id`]: (p) => {
+    const { vmId } = find(db.backups, p.id);
+    remove(db.backups, p.id);
+    return backupJob(p.id, vmId, "VM_BACKUP_DELETE");
+  },
+  [`POST ${T}/backups/:id/restore`]: (p, body) => {
+    const { cpus, memoryMb, diskMb } = find(db.backups, p.id);
+    const after = { cpus, memoryMb, storageMb: diskMb };
+    const vms = [{ name: body.name, after }];
+    return govern("VM_RESTORE", { targetName: body.name }, vms, body.approvalNote, () => {
+      const vm = add(db.vms, {
+        name: body.name,
+        tenantId: p.tenant,
+        status: "STOPPED",
+        spec: { compute: { cpus, memorySizeMb: memoryMb } },
+        backup: backupOf(body.backupPolicyId),
+      });
+      return { vmId: vm.id, jobId: deviceJob(vm.id, "VM_RESTORE").operation_id };
+    });
+  },
   "GET /api/v1/info": () => ({
     edition: license ? "enterprise" : "core",
     capabilities: license
-      ? ["cost.showback", "governance.leases", "governance.approvals", "governance.blueprints"]
+      ? [
+          "cost.showback",
+          "governance.leases",
+          "governance.approvals",
+          "governance.blueprints",
+          "data.backup",
+        ]
       : [],
   }),
   "GET /api/v1/enterprise/license": () => {
@@ -668,6 +827,9 @@ const routes = {
         expiresAt: newExpiry(body.expires_at),
         status: body.status ?? "ACTIVE",
         datacenter_name: "Frankfurt",
+        ...(license && !body.backup
+          ? { backup: backupOf(body.backup_policy_id ?? db.backupRules.defaultPolicyId) }
+          : {}),
       });
       return { ...vm, job: { id: randomUUID() } };
     };
