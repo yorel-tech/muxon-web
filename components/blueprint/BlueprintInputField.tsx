@@ -42,6 +42,19 @@ function selectOptions(input: BlueprintInput, choices: ReferenceChoice[]): Selec
   return null;
 }
 
+/** The description of an input, and how long its text can be. */
+function helperText({ description, minLength, maxLength }: BlueprintInput): string | undefined {
+  const length =
+    minLength && maxLength
+      ? `${minLength} to ${maxLength} characters.`
+      : minLength
+        ? `At least ${minLength} characters.`
+        : maxLength
+          ? `At most ${maxLength} characters.`
+          : "";
+  return [description, length].filter(Boolean).join(" ") || undefined;
+}
+
 export interface BlueprintInputFieldProps {
   input: BlueprintInput;
   value: string;
@@ -91,7 +104,7 @@ export function BlueprintInputField({
       placeholder={defaultHint ?? (isReference(input) ? "Name or ID" : undefined)}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      helperText={input.description}
+      helperText={helperText(input)}
       disabled={disabled}
       fullWidth
     />

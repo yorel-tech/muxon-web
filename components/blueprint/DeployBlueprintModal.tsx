@@ -7,12 +7,8 @@ import { Badge } from "@/components/ui/atoms/badge";
 import { Button } from "@/components/ui/atoms/button";
 import { Input } from "@/components/ui/atoms/input";
 import { Select } from "@/components/ui/atoms/select";
-import {
-  BlueprintInputField,
-  initialFieldText,
-  toInputValue,
-} from "@/components/blueprint/BlueprintInputField";
 import { FormError } from "@/components/blueprint/FormError";
+import { RequestFields, type Choices } from "@/components/blueprint/RequestFields";
 import {
   deployBlueprint,
   fetchDatacenterGrants,
@@ -22,41 +18,44 @@ import {
   type DatacenterGrant,
   type ReferenceChoice,
 } from "@/lib/api/blueprints";
+import { deployPublishedBlueprint } from "@/lib/api/published-blueprints";
 import { ApprovalNotice, useApprovalNote } from "@/components/approvals/ApprovalNotice";
 import { HeldDialog } from "@/components/approvals/HeldDialog";
 import { MonthlyEstimate } from "@/components/showback/MonthlyEstimate";
 import { useEstimate } from "@/components/showback/useEstimate";
+import { describeError } from "@/lib/networking";
+import { EMPTY_FORM, initialTexts, isComplete, valuesToSend } from "@/lib/published-blueprints";
 import { blueprintEstimate } from "@/lib/showback";
 import { ExpiryField, useLeaseRules } from "@/components/vm/ExpiryField";
 import { newExpiryHint } from "@/lib/lease";
 import { useVmTasks } from "@/lib/vm-tasks-context";
-import type {
-  Blueprint,
-  BlueprintDeployment,
-  BlueprintInputType,
-  BlueprintInputValue,
-} from "@/types/blueprint";
+import type { BlueprintDeployment, BlueprintInput, BlueprintInputType } from "@/types/blueprint";
+import type { BlueprintForm } from "@/types/published-blueprint";
 
 const STACK_NAME = /^[a-zA-Z0-9]([-a-zA-Z0-9]*[a-zA-Z0-9])?$/;
-
-type Choices = Partial<Record<BlueprintInputType, ReferenceChoice[]>>;
 
 export interface DeployBlueprintModalProps {
   onClose: () => void;
   tenantId: string;
-  blueprint: Blueprint;
+  blueprint: {
+    id: string;
+    name: string;
+    inputs: BlueprintInput[];
+    /** Of a published blueprint only, like the form. */
+    version?: number;
+    form?: BlueprintForm;
+  };
 }
 
 export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlueprintModalProps) {
   const { follow } = useVmTasks();
+  const { inputs, version, form = EMPTY_FORM } = blueprint;
   const [grants, setGrants] = useState<DatacenterGrant[] | null>(null);
   const [grantId, setGrantId] = useState("");
   const [stackName, setStackName] = useState("");
   const [expires, setExpires] = useState("");
   const leaseRules = useLeaseRules(tenantId);
-  const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(blueprint.inputs.map((input) => [input.name, initialFieldText(input)]))
-  );
+  const [values, setValues] = useState(() => initialTexts(inputs));
   const [choices, setChoices] = useState<Choices>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -116,28 +115,15 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
 
   const stackNameValid = STACK_NAME.test(stackName);
   const complete =
-    grantId !== "" &&
-    stackNameValid &&
-    blueprint.inputs.every((input) => !input.required || values[input.name] !== "");
-
-  const inputValues = (withSecrets: boolean) => {
-    const inputs: Record<string, BlueprintInputValue> = {};
-    for (const input of blueprint.inputs) {
-      const value = toInputValue(input, values[input.name]);
-      if (value !== undefined && (withSecrets || !input.secret)) inputs[input.name] = value;
-    }
-    return inputs;
-  };
-
-  const canEstimate =
-    grantId !== "" &&
-    blueprint.inputs.every((input) => !input.required || input.secret || values[input.name] !== "");
+    grantId !== "" && stackNameValid && isComplete(inputs, form, values, { withSecrets: true });
+  const canEstimate = grantId !== "" && isComplete(inputs, form, values, { withSecrets: false });
 
   const estimate = useEstimate(
     canEstimate
       ? blueprintEstimate(tenantId, blueprint.id, {
+          version,
           tenantDatacenterGrantId: grantId,
-          inputs: inputValues(false),
+          inputs: valuesToSend(inputs, form, values, { withSecrets: false }),
         })
       : null
   );
@@ -151,12 +137,14 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
     setSubmitting(true);
     setError(null);
     try {
-      const result = await deployBlueprint(tenantId, blueprint.id, {
+      const deploy = version === undefined ? deployBlueprint : deployPublishedBlueprint;
+      const result = await deploy(tenantId, blueprint.id, {
+        ...(version === undefined ? {} : { version }),
         tenantDatacenterGrantId: grantId,
         stackName,
         ...(expires ? { expiresAt: new Date(expires).toISOString() } : {}),
         ...(approval.note ? { approvalNote: approval.note } : {}),
-        inputs: inputValues(true),
+        inputs: valuesToSend(inputs, form, values, { withSecrets: true }),
       });
       if (result.approval) {
         setDeployment(result);
@@ -169,7 +157,7 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
       }
       setDeployment(result);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to deploy the blueprint");
+      setError(describeError(e));
     } finally {
       setSubmitting(false);
     }
@@ -257,16 +245,14 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
           fullWidth
           required
         />
-        {blueprint.inputs.map((input) => (
-          <BlueprintInputField
-            key={input.name}
-            input={input}
-            value={values[input.name]}
-            onChange={(value) => setValues((previous) => ({ ...previous, [input.name]: value }))}
-            choices={choices[input.type] ?? []}
-            disabled={submitting}
-          />
-        ))}
+        <RequestFields
+          inputs={inputs}
+          form={form}
+          values={values}
+          onChange={(name, value) => setValues((previous) => ({ ...previous, [name]: value }))}
+          choices={choices}
+          disabled={submitting}
+        />
         <ExpiryField
           label="Expiry date (optional)"
           value={expires}

@@ -73,7 +73,7 @@ export function ApprovalRequests({
             key: "tenantName",
             header: "Tenant",
             sortable: true,
-            cell: (row: ApprovalRequest) => row.tenantName,
+            cell: (row: ApprovalRequest) => row.tenantName ?? "Platform",
           },
         ]),
     ...(mine

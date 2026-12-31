@@ -2,6 +2,7 @@ import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
 import { formatDetailDate } from "@/components/entity-detail/DetailRow";
 import { formatMoney } from "@/lib/showback";
 import { formatMb } from "@/lib/vm";
+import type { BlueprintContent, BlueprintOwner } from "@/types/published-blueprint";
 
 /** The capability of an edition that can hold requests until someone approves them. */
 export const APPROVALS = "governance.approvals";
@@ -37,6 +38,8 @@ export interface VmSize {
 export type ApprovalKind =
   | "VM_CREATE"
   | "BLUEPRINT_DEPLOY"
+  | "PUBLISHED_BLUEPRINT_DEPLOY"
+  | "BLUEPRINT_PUBLISH"
   | "VM_RESIZE"
   | "VM_DISK_ADD"
   | "VM_LEASE_RENEW"
@@ -44,8 +47,9 @@ export type ApprovalKind =
 
 export interface ApprovalRequest {
   id: string;
-  tenantId: string;
-  tenantName: string;
+  /** Null for a version of a blueprint of the platform, like the name. */
+  tenantId?: string | null;
+  tenantName?: string | null;
   datacenterName?: string | null;
   kind: ApprovalKind;
   status: ApprovalStatus;
@@ -60,6 +64,16 @@ export interface ApprovalRequest {
   vms: { name: string; before?: VmSize | null; after: VmSize; template?: string | null }[];
   /** Of a renewal. */
   lease?: { from: string; to: string; renewals: number } | null;
+  /** The published blueprint that is deployed. */
+  blueprint?: { id: string; name: string; version: number } | null;
+  /** The version to publish. A list leaves out the contents. */
+  publication?: {
+    owner: BlueprintOwner;
+    notes?: string | null;
+    draft?: BlueprintContent | null;
+    /** What is offered now. Null when nothing is. */
+    newest?: (BlueprintContent & { version?: number | null }) | null;
+  } | null;
   monthlyCost?: number | null;
   currency?: string | null;
   reasons: string[];
@@ -73,6 +87,8 @@ export interface ApprovalRequest {
     vmIds: string[];
     stackId?: string | null;
     jobIds: string[];
+    /** The version that was published. */
+    blueprintVersion?: number | null;
     error?: string | null;
   } | null;
 }
@@ -85,13 +101,22 @@ export interface ApprovalRuleInput {
   maxMemoryMb: number | null;
   maxStorageGb: number | null;
   templateIds: string[];
+  blueprintIds: string[];
   maxMonthlyCost: number | null;
 }
 
-export interface ApprovalRule extends Omit<ApprovalRuleInput, "templateIds"> {
+/** A published blueprint that a rule can name. */
+export interface NamedBlueprint {
+  id: string;
+  name: string;
+  owner: BlueprintOwner;
+}
+
+export interface ApprovalRule extends Omit<ApprovalRuleInput, "templateIds" | "blueprintIds"> {
   id: string;
   /** The name is missing when the template was deleted. */
   templates: { id: string; name?: string | null }[];
+  blueprints?: NamedBlueprint[];
   currency?: string | null;
 }
 
@@ -140,6 +165,11 @@ export function fetchApprovalRules(tenantId: string): Promise<ApprovalRule[]> {
   return apiGet(`/api/v1/approval-rules?tenantId=${tenantId}`);
 }
 
+/** The published blueprints of the platform and of the tenant. */
+export function fetchRuleBlueprints(tenantId: string): Promise<NamedBlueprint[]> {
+  return apiGet(`/api/v1/approval-rules/blueprints?tenantId=${tenantId}`);
+}
+
 /** Adds a rule, or replaces the one with the ID. */
 export function saveApprovalRule(rule: ApprovalRuleInput, id?: string): Promise<ApprovalRule> {
   return id
@@ -184,6 +214,7 @@ export function describeRequest({
     case "VM_CREATE":
       return `New VM ${targetName}`;
     case "BLUEPRINT_DEPLOY":
+    case "PUBLISHED_BLUEPRINT_DEPLOY":
       return `New stack ${targetName}`;
     case "VM_RESIZE":
       return `Resize of ${targetName}`;
@@ -193,6 +224,8 @@ export function describeRequest({
       return `Later expiry date for VM ${targetName}`;
     case "STACK_LEASE_RENEW":
       return `Later expiry date for stack ${targetName}`;
+    case "BLUEPRINT_PUBLISH":
+      return `New version of blueprint ${targetName}`;
   }
 }
 
@@ -209,6 +242,7 @@ export function describeChange(request: ApprovalRequest): string {
   if (request.lease) {
     return `${formatDetailDate(request.lease.from)} to ${formatDetailDate(request.lease.to)}`;
   }
+  if (request.publication) return request.publication.notes || "—";
   const [first, ...others] = request.vms;
   if (!first) return "—";
   if (others.length > 0) return `${request.vms.length} VMs`;
@@ -245,9 +279,11 @@ export function describeRule(rule: ApprovalRule): string {
     sizes.length > 0 && `VMs with ${either(sizes)}`,
     rule.templates.length > 0 &&
       `new VMs from ${either(rule.templates.map(({ name }) => name ?? "a deleted template"))}`,
+    rule.blueprints?.length &&
+      `stacks from the blueprint ${either(rule.blueprints.map(({ name }) => name))}`,
     rule.maxMonthlyCost != null &&
       `requests that cost more than ${formatMoney(rule.maxMonthlyCost, rule.currency)} per month`,
-  ].filter((text) => text !== false);
+  ].filter(Boolean);
   const text = conditions.join("; ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -260,6 +296,7 @@ export interface RuleForm {
   memoryGb: string;
   storageGb: string;
   templateIds: string[];
+  blueprintIds: string[];
   monthlyCost: string;
 }
 
@@ -273,6 +310,7 @@ export function toRuleForm(rule: ApprovalRule | null): RuleForm {
     storageGb: text(rule?.maxStorageGb),
     // The API refuses templates that no longer exist.
     templateIds: rule?.templates.filter(({ name }) => name != null).map(({ id }) => id) ?? [],
+    blueprintIds: rule?.blueprints?.map(({ id }) => id) ?? [],
     monthlyCost: text(rule?.maxMonthlyCost),
   };
 }
@@ -293,7 +331,7 @@ export function toRuleInput(tenantId: string, form: RuleForm): ApprovalRuleInput
   }
   if (
     [cpus, memoryGb, storageGb, monthlyCost].every((value) => value === null) &&
-    form.templateIds.length === 0
+    form.templateIds.length + form.blueprintIds.length === 0
   ) {
     return "Fill in at least one condition.";
   }
@@ -305,6 +343,7 @@ export function toRuleInput(tenantId: string, form: RuleForm): ApprovalRuleInput
     maxMemoryMb: memoryGb === null ? null : Math.round(memoryGb * 1024),
     maxStorageGb: storageGb,
     templateIds: form.templateIds,
+    blueprintIds: form.blueprintIds,
     maxMonthlyCost: monthlyCost,
   };
 }

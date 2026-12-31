@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import Link from "next/link";
 import { DetailPage } from "@/components/entity-detail/DetailPage";
 import { DetailRow, formatDetailDate } from "@/components/entity-detail/DetailRow";
+import { ContentComparison } from "@/components/published-blueprints/ContentComparison";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Button } from "@/components/ui/atoms/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/atoms/card";
@@ -85,7 +86,12 @@ function DecisionDialog({
         onSubmit={() => after(cancelRequest(path, request.id))}
         onClose={onClose}
       >
-        <p className="text-sm text-content">{what} is not carried out. You can send it again.</p>
+        <p className="text-sm text-content">
+          {request.publication
+            ? "The version is not published. The draft stays."
+            : `${what} is not carried out.`}{" "}
+          You can send it again.
+        </p>
       </ActionDialog>
     );
   }
@@ -97,8 +103,9 @@ function DecisionDialog({
       onClose={onClose}
     >
       <p className="text-sm text-content">
-        {what} is carried out at once for {request.requester}. Quota and permissions are checked
-        again.
+        {request.publication
+          ? "The version is offered at once, and cannot be changed later."
+          : `${what} is carried out at once for ${request.requester}. Quota and permissions are checked again.`}
       </p>
     </ActionDialog>
   );
@@ -113,7 +120,7 @@ function RequestCards({
   showTenant: boolean;
   linkVms: boolean;
 }) {
-  const { result, lease } = request;
+  const { result, lease, blueprint, publication } = request;
   const isVm = request.kind.startsWith("VM_") && request.targetId;
   return (
     <div className="grid gap-6 lg:grid-cols-2">
@@ -128,6 +135,22 @@ function RequestCards({
               <DetailRow label="New date" value={formatDetailDate(lease.to)} />
               <DetailRow label="Moved before" value={`${lease.renewals} times`} />
             </>
+          )}
+          {publication && (
+            <>
+              <DetailRow label="Blueprint" value={request.targetName} />
+              <DetailRow label="What is new" value={publication.notes} />
+              <DetailRow
+                label="Offered now"
+                value={publication.newest ? `Version ${publication.newest.version}` : "Nothing yet"}
+              />
+            </>
+          )}
+          {blueprint && (
+            <DetailRow
+              label="Blueprint"
+              value={`${blueprint.name}, version ${blueprint.version}`}
+            />
           )}
           {!lease &&
             request.vms.map((vm) => (
@@ -169,7 +192,7 @@ function RequestCards({
           {request.datacenterName && (
             <DetailRow label="Datacenter" value={request.datacenterName} />
           )}
-          {showTenant && <DetailRow label="Tenant" value={request.tenantName} />}
+          {showTenant && <DetailRow label="Tenant" value={request.tenantName ?? "Platform"} />}
         </CardContent>
       </Card>
       <Card>
@@ -217,6 +240,9 @@ function RequestCards({
               value={<span className="text-error-600">{result.error}</span>}
             />
           )}
+          {result?.blueprintVersion && (
+            <DetailRow label="Result" value={`Published as version ${result.blueprintVersion}`} />
+          )}
           {linkVms && !request.targetId && result && result.vmIds.length > 0 && (
             <DetailRow
               label="Result"
@@ -229,6 +255,20 @@ function RequestCards({
           )}
         </CardContent>
       </Card>
+      {publication?.draft && (
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>
+              {publication.newest
+                ? `Changes against version ${publication.newest.version}`
+                : "What is published"}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ContentComparison before={publication.newest ?? null} after={publication.draft} />
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
@@ -268,7 +308,7 @@ export function ApprovalRequestPage({
                       <Button onClick={() => setDecision("approve")}>Approve</Button>
                     </>
                   )}
-                  {request.own && tenantId && (
+                  {request.own && (tenantId || !request.tenantId) && (
                     <Button variant="secondary" onClick={() => setDecision("cancel")}>
                       Cancel request
                     </Button>

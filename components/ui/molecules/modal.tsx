@@ -80,6 +80,9 @@ export const Modal = forwardRef<HTMLDivElement, ModalProps>(
               />
               <motion.div
                 ref={ref}
+                role="dialog"
+                aria-modal
+                aria-label={title}
                 className={`relative z-10 bg-surface rounded-xl border border-panel shadow-xl ${sizeStyles[size]} w-full max-h-[90vh] overflow-hidden flex flex-col`}
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}

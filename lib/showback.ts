@@ -109,9 +109,11 @@ export function vmEstimate(tenantId: string, vms: VmToPrice[]): EstimateRequest 
 export function blueprintEstimate(
   tenantId: string,
   blueprintId: string,
-  body: { tenantDatacenterGrantId: string; inputs: Record<string, unknown> }
+  body: { version?: number; tenantDatacenterGrantId: string; inputs: Record<string, unknown> }
 ): EstimateRequest {
-  return { path: `/api/v1/tenants/${tenantId}/blueprints/${blueprintId}/cost-estimates`, body };
+  // Only published blueprints have versions.
+  const kind = body.version === undefined ? "blueprints" : "published-blueprints";
+  return { path: `/api/v1/tenants/${tenantId}/${kind}/${blueprintId}/cost-estimates`, body };
 }
 
 export function estimateCost({ path, body }: EstimateRequest): Promise<CostEstimate> {

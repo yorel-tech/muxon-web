@@ -27,6 +27,7 @@ import { vmEstimate } from "@/lib/showback";
 import { useLoaded } from "@/lib/use-loaded";
 import { formatMb } from "@/lib/vm";
 import { describeDisk, describeNic, deviceSlot } from "@/lib/vm-devices";
+import { closedReason } from "@/lib/vm-actions";
 import { useVmTasks } from "@/lib/vm-tasks-context";
 import type { Vm } from "@/types/vm";
 
@@ -386,13 +387,19 @@ export function VmDevicesCard({ vm, tenantId, onStarted }: Props) {
     }
   };
 
+  const closed = {
+    disk: closedReason(vm, "DISKS"),
+    nic: closedReason(vm, "NETWORK_CARDS"),
+  };
+
   const addButton = (label: string, kind: "disk" | "nic") =>
     mayChange && (
       <Button
         variant="secondary"
         size="sm"
         leftIcon={<Plus size={16} aria-hidden />}
-        disabled={isOff}
+        disabled={isOff || Boolean(closed[kind])}
+        title={closed[kind]}
         onClick={() => setDialog(kind)}
       >
         {label}
@@ -422,7 +429,7 @@ export function VmDevicesCard({ vm, tenantId, onStarted }: Props) {
                   mayChange && slot !== 0 && !disk.fixed
                     ? {
                         label: `Remove the ${size} disk`,
-                        disabled: isOff || Boolean(disk.state),
+                        disabled: isOff || Boolean(disk.state || closed.disk),
                         onClick: () =>
                           void remove(
                             "VM_REMOVE_DISK",
@@ -451,7 +458,7 @@ export function VmDevicesCard({ vm, tenantId, onStarted }: Props) {
                   mayChange && nics.length > 1
                     ? {
                         label: `Remove network card ${index + 1}`,
-                        disabled: isOff || Boolean(nic.state),
+                        disabled: isOff || Boolean(nic.state || closed.nic),
                         onClick: () =>
                           void remove(
                             "VM_REMOVE_NIC",
