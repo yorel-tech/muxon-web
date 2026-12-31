@@ -482,7 +482,7 @@ const routes = {
   },
   [`POST ${T}/vms/:vm/restore`]: (p, body) => {
     const vm = find(db.vms, p.vm);
-    if (vm.status !== "STOPPED") throw new Refusal(409, "The VM is not stopped");
+    if (!["STOPPED", "ERROR"].includes(vm.status)) throw new Refusal(409, "The VM is not stopped");
     if (body.vmName !== vm.name) throw new Refusal(422, "This is not the name of the VM");
     return { vmId: vm.id, jobId: backupJob(body.backupId, vm.id, "VM_RESTORE").jobId };
   },

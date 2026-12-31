@@ -270,6 +270,20 @@ test("replacing a VM needs its name, and the VM to be stopped", async ({ page, c
   await expect(replace).toBeDisabled();
 });
 
+test("a broken VM can be replaced without another backup", async ({ page, core }) => {
+  await addDefaultPolicy(core);
+  const vm = await core.create("/vms", { ...VM, name: "web-1", status: "ERROR" });
+  await core.post("/test/backups", { ...SIZE, vmId: vm.id, madeAt: "2026-01-02T10:00:00Z" });
+  await page.goto(`/tenant/vms/${vm.id}`);
+  await restore(page).click();
+  await page.getByLabel("Over this VM").check();
+  await page.getByText("Back up the current state first").click();
+  await page.getByLabel("Type web-1 to confirm").fill("web-1");
+  await page.getByRole("button", { name: "Replace the VM" }).click();
+  await expect(page.getByLabel("Type web-1 to confirm")).toHaveCount(0);
+  expect(await core.lastBody("POST", "/restore")).toMatchObject({ backUpFirst: false });
+});
+
 test("a deleted VM is restored after approval", async ({ page, core }) => {
   await core.post("/api/v1/approval-rules", {
     tenantId: TENANT,

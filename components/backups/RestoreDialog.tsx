@@ -93,7 +93,8 @@ export function RestoreDialog({
   );
   const approval = useApprovalNote(estimate?.approval);
 
-  const isStopped = vm?.status === "STOPPED" && !vm.current_task;
+  // A broken VM can be replaced too: that is what backups are for.
+  const isReplaceable = (vm?.status === "STOPPED" || vm?.status === "ERROR") && !vm.current_task;
   const canSubmit = mode === "NEW" ? Boolean(name.trim() && grantId) : typedName === vmName;
 
   const submit = async () => {
@@ -135,7 +136,7 @@ export function RestoreDialog({
         mode === "OVER" ? "Replace the VM" : approval.isNeeded ? "Request approval" : "Restore"
       }
       danger={mode === "OVER"}
-      submitDisabled={!canSubmit || (mode === "OVER" && !isStopped)}
+      submitDisabled={!canSubmit || (mode === "OVER" && !isReplaceable)}
       size="lg"
       onSubmit={submit}
       onClose={onClose}
@@ -287,7 +288,13 @@ export function RestoreDialog({
             checked={backUpFirst}
             onChange={(event) => setBackUpFirst(event.target.checked)}
           />
-          {!isStopped && (
+          {vm?.status === "ERROR" && (
+            <p className="text-sm text-content-secondary">
+              The VM is replaced only if that backup works. Turn it off if the VM is too broken to
+              be backed up.
+            </p>
+          )}
+          {!isReplaceable && (
             <p role="status" className="text-sm text-warning-700">
               Stop the VM first. Only a stopped VM can be replaced.
             </p>
