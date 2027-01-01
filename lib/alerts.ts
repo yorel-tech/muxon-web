@@ -41,6 +41,7 @@ const TITLES: Record<string, string> = {
   VM_ERROR: "VM is in error",
   JOB_FAILED: "Task failed",
   REDUNDANCY_LOST: "A server or copy is missing",
+  GUARANTEES_NOT_COVERED: "The servers no longer cover the guarantees",
 };
 
 export function alertTitle(alert: PlatformAlert): string {
@@ -50,6 +51,7 @@ export function alertTitle(alert: PlatformAlert): string {
 /** The console page of what the alert is about, where the system portal has one. */
 export function alertLink(alert: PlatformAlert): string | null {
   if (alert.resourceType === "PLATFORM") return "/system/servers";
+  if (alert.resourceType === "DATACENTER") return `/system/datacenters/${alert.resourceId}`;
   return alert.resourceType === "PROVIDER" ? `/system/providers/${alert.resourceId}` : null;
 }
 

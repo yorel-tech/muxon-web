@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/atoms/button";
 import { Input } from "@/components/ui/atoms/input";
 import { ApprovalRulesCard } from "@/components/tenants/ApprovalRulesCard";
 import { BackupRulesCard } from "@/components/tenants/BackupRulesCard";
+import { LimitHint } from "@/components/tenants/LimitHint";
 import { LeaseRulesCard } from "@/components/tenants/LeaseRulesCard";
 import { AddUsersModal } from "@/components/users/AddUsersModal";
 import { TemporaryAccessModal } from "@/components/users/TemporaryAccessModal";
@@ -15,6 +16,17 @@ import { useAuth } from "@/lib/auth-context";
 import { APPROVALS } from "@/lib/approvals";
 import { useCapabilities } from "@/lib/capabilities-context";
 import { BACKUPS } from "@/lib/backups";
+import {
+  describeLimit,
+  describeShare,
+  fetchCapacitySummary,
+  GUARANTEES,
+  saveGrantGuarantee,
+  typedNumber,
+  type CapacitySummary,
+  type GrantGuarantee,
+  type Resource,
+} from "@/lib/capacity";
 import { deviceLimits, deviceTypes, PLACEMENT, type DeviceType } from "@/lib/placement";
 import { LEASE_RULES } from "@/lib/lease";
 import { useProductInfo } from "@/lib/product-info-context";
@@ -77,6 +89,7 @@ interface TenantDatacenterGrant {
   datacenter?: { id: string; name?: string; description?: string };
   access?: boolean;
   limits?: ResourceLimits;
+  guarantee?: GrantGuarantee | null;
   overrideSettings?: DatacenterSettings;
   enabledFeatures?: string[];
   createdAt?: string;
@@ -383,6 +396,8 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
   const [editGrantSettingsModal, setEditGrantSettingsModal] =
     useState<TenantDatacenterGrant | null>(null);
   const [editLimitsForm, setEditLimitsForm] = useState<Record<string, string>>({});
+  /** What the datacenter of the open limits form has. Null when it is not known. */
+  const [dcCapacity, setDcCapacity] = useState<CapacitySummary | null>(null);
   const [editDeviceLimits, setEditDeviceLimits] = useState<Record<string, string>>({});
   const [editDeviceTypes, setEditDeviceTypes] = useState<DeviceType[]>([]);
   const [editSettingsForm, setEditSettingsForm] = useState<{
@@ -690,6 +705,52 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
     };
   };
 
+  useEffect(() => {
+    const datacenterId = editGrantLimitsModal
+      ? getGrantDatacenterId(editGrantLimitsModal)
+      : selectedDatacenterId;
+    setDcCapacity(null);
+    if (!datacenterId) return;
+    let isLatest = true;
+    // The limits can be set without it.
+    fetchCapacitySummary(datacenterId).then(
+      (summary) => isLatest && setDcCapacity(summary),
+      () => undefined
+    );
+    return () => {
+      isLatest = false;
+    };
+  }, [editGrantLimitsModal, selectedDatacenterId]);
+
+  /** A limit for CPUs or for memory in GB, in the unit of the capacity summary. */
+  const inSummaryUnit = (resource: Resource, limit: number | null | undefined) =>
+    limit == null || Number.isNaN(limit) ? null : resource === "memory" ? limit * 1024 : limit;
+
+  const limitHint = (resource: Resource, text: string, previous?: number) =>
+    dcCapacity &&
+    describeLimit(
+      resource,
+      dcCapacity[resource],
+      inSummaryUnit(resource, previous),
+      inSummaryUnit(resource, typedNumber(text))
+    );
+
+  const shareHint = (resource: Resource) => {
+    const held = editGrantLimitsModal?.guarantee;
+    const isMemory = resource === "memory";
+    return describeShare(resource, {
+      limit: inSummaryUnit(
+        resource,
+        typedNumber((isMemory ? editLimitsForm.maxMemoryGb : editLimitsForm.maxCpus) ?? "")
+      ),
+      percent: typedNumber(
+        (isMemory ? editLimitsForm.memoryPercent : editLimitsForm.cpuPercent) ?? ""
+      ),
+      current: (isMemory ? held?.memoryMb : held?.cpus) ?? 0,
+      guaranteeable: dcCapacity?.[resource].guaranteeable,
+    });
+  };
+
   const handleCreateTenantDatacenterGrant = async () => {
     if (!selectedDatacenterId) return;
     setAddDcSubmitting(true);
@@ -772,6 +833,8 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
       maxVms: grant.limits?.maxVms?.toString() ?? "",
       maxVolumes: grant.limits?.maxVolumes?.toString() ?? "",
       maxLoadBalancers: grant.limits?.maxLoadBalancers?.toString() ?? "",
+      cpuPercent: grant.guarantee?.cpuPercent?.toString() ?? "",
+      memoryPercent: grant.guarantee?.memoryPercent?.toString() ?? "",
     });
     setEditGrantError(null);
   };
@@ -843,10 +906,34 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
       if (maxVms != null) limits.maxVms = maxVms;
       if (maxVolumes != null) limits.maxVolumes = maxVolumes;
       if (maxLoadBalancers != null) limits.maxLoadBalancers = maxLoadBalancers;
+      const before = {
+        cpuPercent: g.guarantee?.cpuPercent ?? 0,
+        memoryPercent: g.guarantee?.memoryPercent ?? 0,
+      };
+      const share = hasCapability(GUARANTEES)
+        ? {
+            cpuPercent: typedNumber(editLimitsForm.cpuPercent ?? "") ?? 0,
+            memoryPercent: typedNumber(editLimitsForm.memoryPercent ?? "") ?? 0,
+          }
+        : before;
+      const percents = [share.cpuPercent, share.memoryPercent];
+      if (!percents.every((p) => Number.isInteger(p) && p >= 0 && p <= 100)) {
+        throw new Error("A guaranteed percentage is a whole number from 0 to 100.");
+      }
+      const saveShare = async () => {
+        await saveGrantGuarantee(id, datacenterId, share);
+      };
+      const isChanged =
+        share.cpuPercent !== before.cpuPercent || share.memoryPercent !== before.memoryPercent;
+      // A limit can only go once nothing of it is guaranteed, and has to be there before.
+      const isSmaller =
+        share.cpuPercent <= before.cpuPercent && share.memoryPercent <= before.memoryPercent;
+      if (isChanged && isSmaller) await saveShare();
       await apiPatch(
         `/api/v1/tenants/${id}/datacenters/${datacenterId}`,
         buildGrantPatchPayload(patchableGrant, datacenterId, { limits })
       );
+      if (isChanged && !isSmaller) await saveShare();
       setEditGrantLimitsModal(patchableGrant);
       setEditGrantLimitsModal(null);
       await fetchGrants();
@@ -1617,6 +1704,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                         onChange={(e) => setLimitMaxCpus(e.target.value)}
                         placeholder="No limit"
                       />
+                      <LimitHint hint={limitHint("cpu", limitMaxCpus)} />
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -1628,7 +1716,9 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                         value={limitMaxMemoryGb}
                         onChange={(e) => setLimitMaxMemoryGb(e.target.value)}
                         placeholder="No limit"
+                        aria-label="Max memory (GB)"
                       />
+                      <LimitHint hint={limitHint("memory", limitMaxMemoryGb)} />
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -1836,6 +1926,14 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                     value={editLimitsForm.maxCpus ?? ""}
                     onChange={(e) => setEditLimitsForm((f) => ({ ...f, maxCpus: e.target.value }))}
                     placeholder="No limit"
+                    aria-label="Max vCPUs"
+                  />
+                  <LimitHint
+                    hint={limitHint(
+                      "cpu",
+                      editLimitsForm.maxCpus ?? "",
+                      editGrantLimitsModal.limits?.maxCpus
+                    )}
                   />
                 </div>
                 <div>
@@ -1850,6 +1948,14 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                       setEditLimitsForm((f) => ({ ...f, maxMemoryGb: e.target.value }))
                     }
                     placeholder="No limit"
+                    aria-label="Max memory (GB)"
+                  />
+                  <LimitHint
+                    hint={limitHint(
+                      "memory",
+                      editLimitsForm.maxMemoryGb ?? "",
+                      editGrantLimitsModal.limits?.maxMemoryGb
+                    )}
                   />
                 </div>
                 <div>
@@ -1905,6 +2011,37 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                   />
                 </div>
               </div>
+              {hasCapability(GUARANTEES) && (
+                <fieldset className="mt-4">
+                  <legend className="mb-2 text-sm font-medium text-gray-700">
+                    Guaranteed part of the limits
+                  </legend>
+                  <div className="grid grid-cols-2 gap-3">
+                    {(
+                      [
+                        ["cpu", "cpuPercent", "Guaranteed CPU (%)"],
+                        ["memory", "memoryPercent", "Guaranteed memory (%)"],
+                      ] as const
+                    ).map(([resource, field, label]) => (
+                      <div key={field}>
+                        <Input
+                          label={label}
+                          aria-label={label}
+                          type="number"
+                          min={0}
+                          max={100}
+                          value={editLimitsForm[field] ?? ""}
+                          onChange={(e) =>
+                            setEditLimitsForm((f) => ({ ...f, [field]: e.target.value }))
+                          }
+                          placeholder="0"
+                        />
+                        <LimitHint hint={shareHint(resource)} />
+                      </div>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
               {editDeviceTypes.length > 0 && (
                 <fieldset className="mt-4">
                   <legend className="mb-2 text-sm font-medium text-gray-700">
