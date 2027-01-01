@@ -10,6 +10,20 @@ export interface Link {
 
 export type ProviderStatus = "ACTIVE" | "INACTIVE" | "ERROR" | "CONNECTING" | "DISCONNECTED";
 
+/** Another node of the provider's Proxmox cluster, used when the endpoint does not answer. */
+export interface AdditionalEndpoint {
+  endpoint: string;
+  tlsFingerprint?: string;
+}
+
+/** A node as Proxmox reports it. */
+export interface NodeAddress {
+  node: string;
+  endpoint: string;
+  online: boolean;
+  inUse: boolean;
+}
+
 /** Provider as returned by `/api/v1/providers` and `/api/v1/providers/{id}`. */
 export interface Provider extends Record<string, any> {
   id: string;
@@ -17,6 +31,7 @@ export interface Provider extends Record<string, any> {
   type: string;
   status: ProviderStatus;
   endpoint?: string;
+  additionalEndpoints?: AdditionalEndpoint[];
   description?: string;
   createdAt?: string;
   updatedAt?: string;

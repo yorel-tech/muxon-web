@@ -71,6 +71,7 @@ function reset(options = {}) {
     publishNeedsApproval: false,
     priceLists: [],
     accounts: [],
+    providers: [],
     directory: { configured: false },
     mappings: [],
     approvalRules: [],
@@ -729,6 +730,42 @@ const routes = {
         ]
       )
     ),
+  // A test puts Proxmox clusters here. The nodes with a fingerprint have an unknown certificate.
+  "POST /api/v1/providers": (p, body) =>
+    add(db.providers, { type: "PROXMOX", status: "ACTIVE", additionalEndpoints: [], ...body }),
+  "GET /api/v1/providers/:id": (p) => ({
+    ...find(db.providers, p.id),
+    _links: [{ rel: "update", method: "PATCH", href: "", title: "Update", enabled: !readOnly }],
+  }),
+  "PATCH /api/v1/providers/:id": (p, body) => {
+    const provider = find(db.providers, p.id);
+    for (const { endpoint, tlsFingerprint } of body.additionalEndpoints ?? []) {
+      const node = provider.nodes.find((candidate) => candidate.endpoint === endpoint);
+      if (!node) {
+        throw new Refusal(
+          400,
+          `${endpoint} does not belong to the Proxmox cluster of ${provider.endpoint}`
+        );
+      }
+      if (node.fingerprint && node.fingerprint !== tlsFingerprint) {
+        throw new Refusal(
+          400,
+          `Could not check ${endpoint}: The server's certificate is not trusted (its issuer is unknown). SHA-256 fingerprint: ${node.fingerprint}`
+        );
+      }
+    }
+    return Object.assign(provider, body);
+  },
+  "GET /api/v1/providers/:id/node-addresses": (p) => ({
+    items: find(db.providers, p.id).nodes.map(({ node, endpoint, online, inUse }) => ({
+      node,
+      endpoint,
+      online,
+      inUse,
+    })),
+  }),
+  "GET /api/v1/providers/:id/node-clusters": () => ({ items: [] }),
+  "GET /api/v1/providers/:id/nodes": () => ({ items: [] }),
   "GET /api/v1/tenants": (p, b, q) => paged(db.tenants)(p, b, q),
   "POST /api/v1/tenants": (p, body) => add(db.tenants, body),
   // As Core: a user with more than one tenant has to name the one that is open.

@@ -8,6 +8,7 @@ import { Activity, Server, Cpu, ArrowLeft, Loader2, HardDrive } from "lucide-rea
 import { Card, CardContent, CardHeader } from "@/components/ui/atoms/card";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Button } from "@/components/ui/atoms/button";
+import { ProviderAddresses } from "@/components/ProviderAddresses";
 import { DynamicContextMenu } from "@/components/DynamicContextMenu";
 import { DetailRow, formatDetailDate } from "@/components/entity-detail/DetailRow";
 import { Tabs } from "@/components/ui/molecules/tabs";
@@ -216,42 +217,55 @@ export default function ProviderDetailsPage({ params }: ProviderDetailsPageProps
               label: "Overview",
               icon: <Activity className="h-4 w-4" />,
               content: (
-                <Card bordered>
-                  <CardHeader>
-                    <span className="font-semibold text-gray-900">Overview</span>
-                  </CardHeader>
-                  <CardContent className="pt-2">
-                    <div className="space-y-0">
-                      <DetailRow label="ID" value={provider.id} />
-                      <DetailRow label="Type" value={providerTypeLabel(provider.type)} />
-                      <DetailRow
-                        label="Status"
-                        value={<Badge variant={status.variant}>{status.label}</Badge>}
-                      />
-                      <DetailRow label="Endpoint" value={provider.endpoint} />
-                      <DetailRow label="Clusters" value={clusters?.length} />
-                      <DetailRow label="Nodes" value={nodes?.length} />
-                      <DetailRow
-                        label="Storage classes"
-                        value={listText(provider.capabilities?.supportedStorageClasses)}
-                      />
-                      <DetailRow
-                        label="Network types"
-                        value={listText(provider.capabilities?.supportedNetworkTypes)}
-                      />
-                      <DetailRow
-                        label="CPU types"
-                        value={listText(provider.capabilities?.supportedCpuTypes)}
-                      />
-                      <DetailRow
-                        label="OS types"
-                        value={listText(provider.capabilities?.supportedOsTypes)}
-                      />
-                      <DetailRow label="Created" value={formatDetailDate(provider.createdAt)} />
-                      <DetailRow label="Updated" value={formatDetailDate(provider.updatedAt)} />
-                    </div>
-                  </CardContent>
-                </Card>
+                <>
+                  <Card bordered>
+                    <CardHeader>
+                      <span className="font-semibold text-gray-900">Overview</span>
+                    </CardHeader>
+                    <CardContent className="pt-2">
+                      <div className="space-y-0">
+                        <DetailRow label="ID" value={provider.id} />
+                        <DetailRow label="Type" value={providerTypeLabel(provider.type)} />
+                        <DetailRow
+                          label="Status"
+                          value={<Badge variant={status.variant}>{status.label}</Badge>}
+                        />
+                        <DetailRow label="Endpoint" value={provider.endpoint} />
+                        <DetailRow label="Clusters" value={clusters?.length} />
+                        <DetailRow label="Nodes" value={nodes?.length} />
+                        <DetailRow
+                          label="Storage classes"
+                          value={listText(provider.capabilities?.supportedStorageClasses)}
+                        />
+                        <DetailRow
+                          label="Network types"
+                          value={listText(provider.capabilities?.supportedNetworkTypes)}
+                        />
+                        <DetailRow
+                          label="CPU types"
+                          value={listText(provider.capabilities?.supportedCpuTypes)}
+                        />
+                        <DetailRow
+                          label="OS types"
+                          value={listText(provider.capabilities?.supportedOsTypes)}
+                        />
+                        <DetailRow label="Created" value={formatDetailDate(provider.createdAt)} />
+                        <DetailRow label="Updated" value={formatDetailDate(provider.updatedAt)} />
+                      </div>
+                    </CardContent>
+                  </Card>
+                  {provider.type.toUpperCase() === "PROXMOX" && (
+                    <ProviderAddresses
+                      provider={provider}
+                      canEdit={
+                        provider._links?.some((l) => l.rel === "update" && l.enabled) ?? false
+                      }
+                      onSaved={(saved) =>
+                        setProvider({ ...provider, additionalEndpoints: saved.additionalEndpoints })
+                      }
+                    />
+                  )}
+                </>
               ),
             },
             {
