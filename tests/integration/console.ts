@@ -1,5 +1,6 @@
 import { test as base, expect, type APIRequestContext, type Page } from "@playwright/test";
 import type { EnterpriseLicense } from "@/lib/license";
+import type { SystemInstances } from "@/lib/servers";
 import { API_PORT, OIDC } from "./settings";
 
 export const TENANT = "tenant-1";
@@ -37,6 +38,7 @@ export class Core {
       license?: EnterpriseLicense;
       /** Of the datacenter. There are three otherwise. */
       servers?: number;
+      instances?: SystemInstances;
     } = {}
   ) {
     await this.request.post(`${CORE}/test/reset`, { data: options });

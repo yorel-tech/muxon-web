@@ -20,6 +20,7 @@ import {
   Network,
   Receipt,
   Server,
+  ServerCog,
   Settings,
   Shield,
   SlidersHorizontal,
@@ -153,6 +154,7 @@ const SYSTEM_NAV: NavGroup[] = [
     id: "platform",
     label: "Platform",
     items: [
+      { id: "servers", label: "Servers", icon: ServerCog, href: "/system/servers" },
       { id: "settings", label: "System Settings", icon: Settings, href: "/system/settings" },
       {
         id: "license",
