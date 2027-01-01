@@ -134,7 +134,7 @@ test("a tenant gets a limit for GPUs, and other limits stay", async ({ page, cor
   });
 });
 
-test("a user keeps VMs apart, and a third VM is refused at the group", async ({ page, core }) => {
+test("a user keeps VMs apart, and a fourth VM is refused at the group", async ({ page, core }) => {
   await page.goto("/tenant/placement-groups");
   await page.getByRole("button", { name: "New group" }).click();
   await page.getByLabel("Name", { exact: true }).fill("db");
@@ -145,12 +145,12 @@ test("a user keeps VMs apart, and a third VM is refused at the group", async ({ 
   const created = (await core.lastBody("POST", "/placement-groups")) as object;
   expect(created).toEqual({ name: "db", rule: "APART", strength: "REQUIRED" });
   const second = await addGroup(core, { name: "web" });
-  for (const name of ["web-1", "web-2"]) {
+  for (const name of ["web-1", "web-2", "web-3"]) {
     await core.create("/vms", { ...VM, name, placement_group_id: second.id });
   }
 
   await page.goto("/tenant/vms");
-  await openWizard(page, "web-3");
+  await openWizard(page, "web-4");
   await page.getByLabel("Placement group (optional)").selectOption(second.id);
   await next(page, 6);
   await page.getByRole("button", { name: "Create VM" }).last().click();
@@ -163,7 +163,7 @@ test("a user keeps VMs apart, and a third VM is refused at the group", async ({ 
   await page.getByLabel("Placement group (optional)").selectOption("");
   await next(page, 6);
   await page.getByRole("button", { name: "Create VM" }).last().click();
-  await expect(page.getByRole("link", { name: "web-3" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "web-4" })).toBeVisible();
 });
 
 test("a user creates a VM with a GPU and a CPU type", async ({ page, core }) => {
@@ -214,16 +214,43 @@ test("the page of a VM shows its group and changes it", async ({ page, core }) =
   expect(await core.count("DELETE", `/placement-groups/${group.id}/vms/${vm.id}`)).toBe(1);
 });
 
-test("Core shows none of it", async ({ page, core }) => {
+test("Core has groups, but no policies and no hardware types", async ({ page, core }) => {
   await core.reset();
-  const vm = await core.create("/vms", { ...VM, name: "db-1" });
-  await page.goto(`/tenant/vms/${vm.id}`);
-  await expect(page.getByRole("heading", { name: "Snapshots" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Change group" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Placement groups" })).toHaveCount(0);
+  await page.goto("/tenant/vms");
+  await page.getByRole("link", { name: "Placement groups" }).click();
+  await page.getByRole("button", { name: "New group" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("db");
+  await page.getByRole("button", { name: "Create group" }).click();
+  await expect(page.getByRole("row", { name: /db/ })).toContainText("On different servers");
+  const { id } = await addGroup(core, { name: "web" });
+
+  await page.goto("/tenant/vms");
+  await openWizard(page, "web-1");
+  await page.getByLabel("Placement group (optional)").selectOption(id);
+  await next(page, 2);
+  await expect(page.getByLabel("CPU type")).toHaveCount(0);
+  await next(page, 4);
+  await page.getByRole("button", { name: "Create VM" }).last().click();
+  await page.getByRole("link", { name: "web-1" }).click();
+  await expect(page.getByText("Rule met")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Change group" })).toBeVisible();
+  expect(await core.count("GET", "/hardware-types")).toBe(0);
+
   await page.goto("/system/datacenters/dc-1");
   await expect(page.getByText("Frankfurt").first()).toBeVisible();
   await expect(page.getByText("Placement", { exact: true })).toHaveCount(0);
+});
+
+test("with two servers, groups stay but a new one cannot be created", async ({ page, core }) => {
+  const note = page.getByText("New placement groups need a datacenter with at least three servers");
+  await page.goto("/tenant/placement-groups");
+  await expect(page.getByRole("button", { name: "New group" })).toBeEnabled();
+  await expect(note).toHaveCount(0);
+
+  await core.reset({ servers: 2 });
+  await page.reload();
+  await expect(note).toBeVisible();
+  await expect(page.getByRole("button", { name: "New group" })).toBeDisabled();
 });
 
 test("someone who may only look gets no buttons", async ({ page, core }) => {

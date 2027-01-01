@@ -51,6 +51,8 @@ export interface DatacenterDetail {
     providerType?: string;
     vmClasses?: string[];
     storageClasses?: string[];
+    /** For new VMs that name none. */
+    defaultStorageClass?: string;
     networkDomains?: string[];
     memoryOvercommitAllowed?: boolean;
     /** Memory that each server keeps for itself. Absent for the default. */

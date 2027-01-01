@@ -59,12 +59,14 @@ import {
   fetchPlacementGroups,
   fetchTenantHardware,
   PLACEMENT,
+  PLACEMENT_GROUPS,
   placementRefusal,
   usableDevices,
   type PlacementField,
 } from "@/lib/placement";
 import { useProductInfo } from "@/lib/product-info-context";
 import { vmEstimate } from "@/lib/showback";
+import { fetchDefaultStorageClass } from "@/lib/storage-classes";
 import { useLoaded } from "@/lib/use-loaded";
 import { usePoll } from "@/lib/use-poll";
 import {
@@ -274,6 +276,14 @@ function TenantVmsPageInner() {
 
   /** The request of the last new VM, when it waits for approval. */
   const [held, setHeld] = useState<HeldRequest | null>(null);
+  const datacenterId = createModalOpen
+    ? grants.find((g) => g.id === createForm.tenant_datacenter_grant_id)?.datacenterId
+    : undefined;
+  const loadDefaultClass = useCallback(
+    () => fetchDefaultStorageClass(tenantId!, datacenterId!),
+    [tenantId, datacenterId]
+  );
+  const { data: defaultClass } = useLoaded(tenantId && datacenterId ? loadDefaultClass : null);
   const estimate = useEstimate(
     createModalOpen && wizardStep >= 2 && tenantId
       ? vmEstimate(tenantId, [
@@ -282,7 +292,11 @@ function TenantVmsPageInner() {
             memoryMb: createForm.spec.compute.memorySizeMb,
             disks: createForm.spec.storage.disks.map((disk) => ({
               sizeMb: disk.sizeMb,
-              storageClass: disk.storageClass ?? createForm.spec.storage.vmStorageClass,
+              storageClass:
+                disk.storageClass ??
+                createForm.spec.storage.vmStorageClass ??
+                defaultClass ??
+                undefined,
             })),
             contentItemId: createForm.content_item_id,
           },
@@ -441,9 +455,6 @@ function TenantVmsPageInner() {
     void loadStorageClasses(createForm.tenant_datacenter_grant_id);
   }, [createModalOpen, createForm.tenant_datacenter_grant_id, loadStorageClasses]);
 
-  const datacenterId = createModalOpen
-    ? grants.find((g) => g.id === createForm.tenant_datacenter_grant_id)?.datacenterId
-    : undefined;
   /** Set when the tenant has a guaranteed share in the chosen datacenter. */
   const share = grants.find((g) => g.id === createForm.tenant_datacenter_grant_id)?.guarantee;
   const ownGuarantee = {
@@ -457,7 +468,12 @@ function TenantVmsPageInner() {
   );
   const stacks = useLoaded(tenantId && datacenterId ? loadStacks : null);
 
-  const hasPlacement = hasCapability(PLACEMENT);
+  const noClass = storageClassesLoading
+    ? "Loading storage classes…"
+    : defaultClass
+      ? `Default (${defaultClass})`
+      : "Select storage class";
+
   const loadHardware = useCallback(
     () => fetchTenantHardware(tenantId!, datacenterId!),
     [tenantId, datacenterId]
@@ -465,14 +481,18 @@ function TenantVmsPageInner() {
   // Both are loaded each time the wizard opens, because the limits get used up.
   // If they cannot be loaded, the wizard leaves the fields out.
   const { data: hardware } = useLoaded(
-    createModalOpen && hasPlacement && tenantId && datacenterId ? loadHardware : null
+    createModalOpen && hasCapability(PLACEMENT) && tenantId && datacenterId ? loadHardware : null
   );
   const loadGroups = useCallback(
     () => fetchPlacementGroups(tenantId!, datacenterId!),
     [tenantId, datacenterId]
   );
   const { data: placementGroups } = useLoaded(
-    createModalOpen && hasPlacement && can("placement", "viewGroups") && tenantId && datacenterId
+    createModalOpen &&
+      hasCapability(PLACEMENT_GROUPS) &&
+      can("placement", "viewGroups") &&
+      tenantId &&
+      datacenterId
       ? loadGroups
       : null
   );
@@ -1507,11 +1527,7 @@ function TenantVmsPageInner() {
                         createSubmitting || storageClassesLoading || storageClasses.length === 0
                       }
                     >
-                      <option value="">
-                        {storageClassesLoading
-                          ? "Loading storage classes…"
-                          : "Select storage class"}
-                      </option>
+                      <option value="">{noClass}</option>
                       {storageClasses.map((name) => (
                         <option key={name} value={name}>
                           {name}
@@ -1599,9 +1615,9 @@ function TenantVmsPageInner() {
                             }
                           >
                             <option value="">
-                              {storageClassesLoading
-                                ? "Loading storage classes…"
-                                : "Select storage class"}
+                              {createForm.spec.storage.vmStorageClass && !storageClassesLoading
+                                ? `Same as the VM (${createForm.spec.storage.vmStorageClass})`
+                                : noClass}
                             </option>
                             {storageClasses.map((name) => (
                               <option key={name} value={name}>

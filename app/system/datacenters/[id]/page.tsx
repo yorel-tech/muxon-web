@@ -25,6 +25,7 @@ import { DetailRow, formatDetailDate } from "@/components/entity-detail/DetailRo
 import { Tabs } from "@/components/ui/molecules/tabs";
 import { CapacityMeter } from "@/components/ui/molecules/capacity-meter";
 import { CapacityTab } from "@/components/datacenter/CapacityTab";
+import { DefaultStorageClassField } from "@/components/datacenter/DefaultStorageClassField";
 import { ExistingVmsTab } from "@/components/datacenter/ExistingVmsTab";
 import { PlacementTab } from "@/components/placement/PlacementTab";
 import { HealthBadge, formatNodes } from "@/components/datacenter/HealthBadge";
@@ -33,6 +34,12 @@ import { useCapabilities } from "@/lib/capabilities-context";
 import { PLACEMENT } from "@/lib/placement";
 import { useProductInfo } from "@/lib/product-info-context";
 import type { DatacenterDetail } from "@/types/datacenter";
+
+const splitNames = (text: string) =>
+  text
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
 
 export default function DatacenterDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -55,6 +62,7 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
   const [editDescription, setEditDescription] = useState("");
   const [editVmClasses, setEditVmClasses] = useState("");
   const [editStorageClasses, setEditStorageClasses] = useState("");
+  const [editDefaultStorageClass, setEditDefaultStorageClass] = useState("");
   const [editNetworkDomains, setEditNetworkDomains] = useState("");
   const [editProviderSpecificSettings, setEditProviderSpecificSettings] = useState("");
   const [editMetadata, setEditMetadata] = useState<{ key: string; value: string }[]>([]);
@@ -126,10 +134,7 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean);
-      const storageClasses = editStorageClasses
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const storageClasses = splitNames(editStorageClasses);
       const networkDomains = editNetworkDomains
         .split(",")
         .map((s) => s.trim())
@@ -153,6 +158,7 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
         }),
         vmClasses,
         storageClasses,
+        ...(editDefaultStorageClass ? { defaultStorageClass: editDefaultStorageClass } : {}),
         networkDomains,
         providerSpecificSettings,
       };
@@ -202,6 +208,7 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
     const s = datacenter?.settings ?? {};
     setEditVmClasses(Array.isArray(s.vmClasses) ? s.vmClasses.join(", ") : "");
     setEditStorageClasses(Array.isArray(s.storageClasses) ? s.storageClasses.join(", ") : "");
+    setEditDefaultStorageClass(s.defaultStorageClass ?? "");
     setEditNetworkDomains(Array.isArray(s.networkDomains) ? s.networkDomains.join(", ") : "");
     setEditProviderSpecificSettings(
       s.providerSpecificSettings && Object.keys(s.providerSpecificSettings).length > 0
@@ -394,6 +401,10 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
                         value={
                           settings.storageClasses?.length ? settings.storageClasses.join(", ") : "—"
                         }
+                      />
+                      <DetailRow
+                        label="Default storage class"
+                        value={settings.defaultStorageClass || "None"}
                       />
                       <DetailRow
                         label="Network domains"
@@ -597,6 +608,12 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
                     placeholder="e.g. gold, silver"
                   />
                 </div>
+                <DefaultStorageClassField
+                  value={editDefaultStorageClass}
+                  onChange={setEditDefaultStorageClass}
+                  offered={splitNames(editStorageClasses)}
+                  providerType={settings.providerType}
+                />
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Network domains (comma-separated)

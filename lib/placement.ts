@@ -2,7 +2,10 @@ import { ApiError, apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
 import { fetchAllContentItems, fetchPlatformContentLibraries } from "@/lib/api/content-library";
 import type { Vm } from "@/types/vm";
 
-/** The capability of an edition with placement rules, CPU types and devices. */
+/** The capability to keep VMs on different servers, or on one. */
+export const PLACEMENT_GROUPS = "compute.placement_groups";
+
+/** The capability of an edition with policies, CPU types and devices. */
 export const PLACEMENT = "compute.placement";
 
 export interface Named {

@@ -18,6 +18,8 @@ export interface QuotaGrant {
   limits?: GrantLimits | null;
   /** Only when the tenant has a guaranteed share of the limits. */
   guarantee?: GrantGuarantee | null;
+  /** False in a datacenter with fewer than three servers. */
+  placementGroupsAvailable?: boolean;
 }
 
 export interface DatacenterQuota {
