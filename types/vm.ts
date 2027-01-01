@@ -1,4 +1,5 @@
 import type { VmBackupState } from "@/lib/backups";
+import type { GroupState } from "@/lib/placement";
 
 /** A group of actions that the blueprint of a VM can close. */
 export type VmAction =
@@ -31,6 +32,8 @@ export interface Vm {
   lease?: Lease | null;
   /** How the VM is backed up. Null in an edition without backups. */
   backup?: VmBackupSummary | null;
+  /** Null when the VM is in none. */
+  placement_group?: { id: string; name: string; state?: GroupState | null } | null;
   spec?: VmSpec | null;
   datacenter_name?: string | null;
   /** Where the VM runs. Only returned to system administrators. */
@@ -77,7 +80,14 @@ export interface VmTask {
 
 /** What was asked for when the VM was created. */
 export interface VmSpec {
-  compute?: { cpus?: number; memorySizeMb?: number; nestedVirtualization?: boolean };
+  compute?: {
+    cpus?: number;
+    memorySizeMb?: number;
+    nestedVirtualization?: boolean;
+    cpuType?: string | null;
+  };
+  /** Devices of the server, such as GPUs. */
+  devices?: { type: string; count?: number }[] | null;
   storage?: { disks?: VmDisk[]; vmStorageClass?: string };
   network?: { nics?: VmNic[] };
   os?: { type?: string; distribution?: string; version?: string };

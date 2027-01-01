@@ -30,7 +30,9 @@ export class ApiError extends Error {
     message: string,
     readonly code: string | null = null,
     /** What the API said about the problem, without the HTTP status. */
-    readonly detail: string | null = null
+    readonly detail: string | null = null,
+    /** What the API said about single fields. */
+    readonly details: Record<string, unknown> | null = null
   ) {
     super(message);
     this.name = "ApiError";
@@ -156,12 +158,16 @@ export async function apiRequest<T = any>(
   if (!response.ok) {
     let errorBodyText = "";
     let errorCode: string | null = null;
+    let errorDetails: Record<string, unknown> | null = null;
     const responseContentType = response.headers.get("content-type") || "";
 
     if (responseContentType.includes("application/json")) {
       try {
         const errorJson = await response.json();
         errorCode = typeof errorJson?.code === "string" ? errorJson.code : null;
+        if (errorJson?.details && typeof errorJson.details === "object") {
+          errorDetails = errorJson.details;
+        }
         const apiMessage = typeof errorJson?.message === "string" ? errorJson.message : null;
         errorBodyText = apiMessage ?? JSON.stringify(errorJson);
       } catch {
@@ -205,7 +211,8 @@ export async function apiRequest<T = any>(
       response.status,
       `API request failed: ${response.status} ${response.statusText}${errorBodyText ? ` - ${errorBodyText}` : ""}`,
       errorCode,
-      errorBodyText || null
+      errorBodyText || null,
+      errorDetails
     );
   }
 
