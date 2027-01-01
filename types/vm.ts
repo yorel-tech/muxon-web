@@ -1,3 +1,4 @@
+import type { VmGuarantee } from "@/lib/capacity";
 import type { VmBackupState } from "@/lib/backups";
 import type { GroupState } from "@/lib/placement";
 
@@ -33,6 +34,8 @@ export interface Vm {
   /** How the VM is backed up. Null in an edition without backups. */
   backup?: VmBackupSummary | null;
   /** Null when the VM is in none. */
+  /** Only when its tenant has a guaranteed share of its limits. */
+  guarantee?: VmGuarantee | null;
   placement_group?: { id: string; name: string; state?: GroupState | null } | null;
   /** Whether Muxon may move the VM to another server while it runs. Always false with devices. */
   moveWhileRunning?: boolean | null;

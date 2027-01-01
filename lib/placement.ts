@@ -315,7 +315,7 @@ export const describeDevices = (devices: { type: string; count?: number }[] | nu
   undefined;
 
 /** Where the create-VM form shows a refused placement. */
-export type PlacementField = "group" | "cpuType" | "devices" | "memory" | "storage";
+export type PlacementField = "group" | "cpuType" | "devices" | "memory" | "storage" | "guarantee";
 
 const FIELD_OF: Record<string, PlacementField> = {
   placementGroup: "group",
@@ -323,6 +323,7 @@ const FIELD_OF: Record<string, PlacementField> = {
   cpuType: "cpuType",
   storage: "storage",
   memory: "memory",
+  cpu: "memory",
 };
 
 /**
@@ -332,7 +333,11 @@ const FIELD_OF: Record<string, PlacementField> = {
 export function placementRefusal(
   error: unknown
 ): { field: PlacementField | null; message: string } | null {
-  if (!(error instanceof ApiError) || error.code !== "PLACEMENT_IMPOSSIBLE") return null;
+  if (!(error instanceof ApiError)) return null;
+  if (error.code === "GUARANTEE_EXCEEDED") {
+    return { field: "guarantee", message: error.detail ?? error.message };
+  }
+  if (error.code !== "PLACEMENT_IMPOSSIBLE") return null;
   const key = Object.keys(FIELD_OF).find((name) => name in (error.details ?? {}));
   return { field: key ? FIELD_OF[key] : null, message: error.detail ?? error.message };
 }

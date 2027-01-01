@@ -69,6 +69,13 @@ import { vmEstimate } from "@/lib/showback";
 import { fetchDefaultStorageClass } from "@/lib/storage-classes";
 import { useLoaded } from "@/lib/use-loaded";
 import { usePoll } from "@/lib/use-poll";
+import {
+  describeVmGuarantee,
+  ownGuaranteeProblem,
+  typedNumber,
+  type GrantGuarantee,
+} from "@/lib/capacity";
+import { GuaranteeFields, type GuaranteeText } from "@/components/vm/GuaranteeFields";
 import { profileCpus, vmSizeLabel, type ComputeProfile } from "@/lib/vm";
 import { nicError, nicPayload, type NicForm } from "@/lib/vm-nics";
 import { DO_NOT_MOVE_DEVICES, DO_NOT_MOVE_HELP } from "@/lib/vm-moves";
@@ -87,6 +94,7 @@ interface TenantDatacenterGrant {
   datacenter?: { id: string; name?: string; description?: string };
   access?: boolean;
   overrideSettings?: DatacenterSettings | null;
+  guarantee?: GrantGuarantee | null;
 }
 
 const NODE_COLUMN: Column<Vm> = {
@@ -154,6 +162,8 @@ interface VmCreateForm {
   placementGroupId?: string;
   /** Empty for the default of the size or the datacenter. */
   cpuType?: string;
+  /** What it always gets. Empty fields for the share of the tenant. */
+  guarantee?: GuaranteeText;
   /** How many devices of each type. */
   devices?: Record<string, number>;
   doNotMoveWhileRunning?: boolean;
@@ -176,6 +186,7 @@ const STEP_OF: Record<PlacementField, number> = {
   cpuType: 2,
   devices: 2,
   memory: 2,
+  guarantee: 2,
   storage: 3,
 };
 const NAME_PATTERN = /^[a-zA-Z0-9]([-a-zA-Z0-9]*[a-zA-Z0-9])?$/;
@@ -446,6 +457,12 @@ function TenantVmsPageInner() {
     void loadStorageClasses(createForm.tenant_datacenter_grant_id);
   }, [createModalOpen, createForm.tenant_datacenter_grant_id, loadStorageClasses]);
 
+  /** Set when the tenant has a guaranteed share in the chosen datacenter. */
+  const share = grants.find((g) => g.id === createForm.tenant_datacenter_grant_id)?.guarantee;
+  const ownGuarantee = {
+    cpus: share ? typedNumber(createForm.guarantee?.cpus ?? "") : null,
+    memoryMb: share ? typedNumber(createForm.guarantee?.memoryMb ?? "") : null,
+  };
   const subnetChoices = useSubnetChoices(tenantId, datacenterId);
   const loadStacks = useCallback(
     () => fetchStacks(tenantId!, datacenterId!),
@@ -705,7 +722,7 @@ function TenantVmsPageInner() {
     if (cpus < 1 || cpus > 128) return "CPUs must be between 1 and 128.";
     if (memorySizeMb < 512 || memorySizeMb > 1048576)
       return "Memory must be between 512 MB and 1048576 MB.";
-    return null;
+    return ownGuaranteeProblem(ownGuarantee, { cpus, memoryMb: memorySizeMb });
   }
 
   function validateStorage(): string | null {
@@ -851,7 +868,14 @@ function TenantVmsPageInner() {
         ...(install ? installPayload(install) : {}),
         ...loginCustomization(),
         spec: {
-          compute: { ...createForm.spec.compute, ...(cpuType ? { cpuType } : {}) },
+          compute: {
+            ...createForm.spec.compute,
+            ...(cpuType ? { cpuType } : {}),
+            ...(ownGuarantee.cpus === null ? {} : { guaranteedCpus: ownGuarantee.cpus }),
+            ...(ownGuarantee.memoryMb === null
+              ? {}
+              : { guaranteedMemoryMb: ownGuarantee.memoryMb }),
+          },
           ...(devices.length > 0 ? { devices } : {}),
           storage: createForm.spec.storage,
           network: createForm.spec.network?.nics?.length
@@ -1423,6 +1447,22 @@ function TenantVmsPageInner() {
                     CPUs: 1–128. Memory: 512 MB–1 TB.
                   </p>
                   <FieldProblem text={refusal.memory} />
+                  {share && (
+                    <GuaranteeFields
+                      share={share}
+                      size={{
+                        cpus: createForm.spec.compute.cpus,
+                        memoryMb: createForm.spec.compute.memorySizeMb,
+                      }}
+                      value={createForm.guarantee}
+                      onChange={(guarantee) => {
+                        setRefusal({});
+                        setCreateForm((f) => ({ ...f, guarantee }));
+                      }}
+                      disabled={createSubmitting}
+                    />
+                  )}
+                  <FieldProblem text={refusal.guarantee} />
                   <HardwareFields
                     hardware={hardware}
                     cpuType={cpuType}
@@ -1868,6 +1908,26 @@ function TenantVmsPageInner() {
                     {createForm.spec.compute.nestedVirtualization && ", nested virtualization"}
                     {cpuType && `, CPU type ${cpuType}`}
                   </p>
+                  {share && (
+                    <p>
+                      <span className="font-medium text-gray-700 dark:text-gray-300">
+                        Guaranteed:
+                      </span>{" "}
+                      {describeVmGuarantee(
+                        "cpu",
+                        ownGuarantee.cpus ??
+                          (createForm.spec.compute.cpus * share.cpuPercent) / 100,
+                        ownGuarantee.cpus !== null
+                      )}
+                      {"; "}
+                      {describeVmGuarantee(
+                        "memory",
+                        ownGuarantee.memoryMb ??
+                          (createForm.spec.compute.memorySizeMb * share.memoryPercent) / 100,
+                        ownGuarantee.memoryMb !== null
+                      )}
+                    </p>
+                  )}
                   {devices.length > 0 && (
                     <p>
                       <span className="font-medium text-gray-700 dark:text-gray-300">Devices:</span>{" "}

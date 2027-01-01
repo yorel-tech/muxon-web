@@ -29,6 +29,9 @@ const SHOWBACK_ALLOWED = {
   ],
 };
 
+/** What the two servers of the datacenter have: 64 CPUs and 256 GB, of which VMs can have 240. */
+const SERVERS = { count: 2, cpus: 64, memoryMb: 256 * 1024, usableMemoryMb: 240 * 1024 };
+
 let db;
 let requests;
 let readOnly;
@@ -104,6 +107,9 @@ function reset(options = {}) {
       cpuModels: ["host", "x86-64-v2-AES", "x86-64-v3", "EPYC"],
       devices: [{ source: "l40s", description: "NVIDIA L40S", count: 2 }],
     },
+    /** How much the datacenter may give out. */
+    policy: { memoryRatio: null, cpuRatio: null, spareServers: 0 },
+    settings: {},
     /** The most vCPUs that a VM can have within the quota. */
     quotaCpus: Infinity,
   };
@@ -450,11 +456,11 @@ const backupOf = (policyId) =>
 
 const CLASSES = ["standard", "fast"].map((name) => ({ name, capabilities: {} }));
 const datacenterView = (id) => {
-  const { settings, ...datacenter } = find(db.datacenters, id);
   return {
-    ...datacenter,
-    settings: { providerType: "PROXMOX", ...settings },
+    ...find(db.datacenters, id),
+    settings: datacenterSettings(),
     _links: [
+      { rel: "edit", method: "PUT", href: "", title: "Edit", enabled: !readOnly },
       {
         rel: "replaceSettings",
         href: `/api/v1/datacenters/${id}/settings`,
@@ -467,7 +473,6 @@ const datacenterView = (id) => {
 const named = (list, ids = []) => ids.map((id) => ({ id, name: find(list, id).name }));
 const noPlace = (message, details) => new Refusal(422, message, "PLACEMENT_IMPOSSIBLE", details);
 const hasServersForGroups = () => db.hardware.nodes.length >= 3;
-const grantView = (grant) => ({ ...grant, placementGroupsAvailable: hasServersForGroups() });
 /** Each server can hold one VM of a group that keeps its VMs apart. */
 const placementGroup = (group) => {
   const vms = db.vms.filter((vm) => vm.placement_group?.id === group.id);
@@ -486,6 +491,7 @@ const groupOf = (groupId) => {
 };
 const vmWithGroup = (vm) => ({
   ...withMoves(vmWithLease(vm)),
+  ...vmGuarantee(vm),
   ...(vm.placement_group
     ? {
         placement_group: {
@@ -494,6 +500,91 @@ const vmWithGroup = (vm) => ({
         },
       }
     : {}),
+});
+const sum = (values) => values.reduce((total, value) => total + value, 0);
+/** As in Core: a VM has its own guarantee, or the share of its tenant. */
+const vmGuarantee = (vm) => {
+  const share = db.grants[0].share;
+  const compute = vm.spec?.compute;
+  if (!share || !compute) return {};
+  const { cpus, memorySizeMb, guaranteedCpus, guaranteedMemoryMb } = compute;
+  return {
+    guarantee: {
+      cpus: guaranteedCpus ?? (cpus * share.cpuPercent) / 100,
+      memoryMb: guaranteedMemoryMb ?? (memorySizeMb * share.memoryPercent) / 100,
+      ownCpus: guaranteedCpus != null,
+      ownMemory: guaranteedMemoryMb != null,
+    },
+  };
+};
+const guaranteeOf = ({ share, limits = {} }) => {
+  if (!share) return undefined;
+  const used = db.vms.map((vm) => vmGuarantee(vm).guarantee).filter(Boolean);
+  return {
+    ...share,
+    cpus: ((limits.maxCpus ?? 0) * share.cpuPercent) / 100,
+    memoryMb: ((limits.maxMemoryGb ?? 0) * 1024 * share.memoryPercent) / 100,
+    usedCpus: sum(used.map(({ cpus }) => cpus)),
+    usedMemoryMb: sum(used.map(({ memoryMb }) => memoryMb)),
+  };
+};
+const grantView = ({ share, ...grant }) => ({
+  ...grant,
+  placementGroupsAvailable: hasServersForGroups(),
+  ...(share ? { guarantee: guaranteeOf({ share, ...grant }) } : {}),
+});
+/** Refuses a guarantee of a VM above what is left for the tenant. */
+const checkGuarantee = () => {
+  const held = guaranteeOf(db.grants[0]);
+  if (!held || held.usedMemoryMb <= held.memoryMb) return;
+  throw new Refusal(
+    422,
+    "The tenant has less guaranteed memory left than this VM would get.",
+    "GUARANTEE_EXCEEDED"
+  );
+};
+const amounts = (installed, usable, given, limit, held, used, ratio) => ({
+  installed,
+  usable,
+  given,
+  limits: limit ?? 0,
+  tenantsWithoutLimit: limit == null ? 1 : 0,
+  limitsExceedHardware: (limit ?? 0) > usable,
+  ...(ratio == null ? {} : { ratio }),
+  ...(license ? { guaranteed: held, guaranteedToVms: used, guaranteeable: usable - held } : {}),
+});
+const capacitySummary = () => {
+  const { limits = {} } = db.grants[0];
+  const held = guaranteeOf(db.grants[0]);
+  const given = (field) => sum(db.vms.map((vm) => vm.spec?.compute?.[field] ?? 0));
+  const { count, cpus, memoryMb, usableMemoryMb } = SERVERS;
+  return {
+    serverCount: count,
+    spareServers: db.policy.spareServers,
+    memory: amounts(
+      memoryMb,
+      usableMemoryMb,
+      given("memorySizeMb"),
+      limits.maxMemoryGb == null ? null : limits.maxMemoryGb * 1024,
+      held?.memoryMb ?? 0,
+      held?.usedMemoryMb ?? 0,
+      db.policy.memoryRatio
+    ),
+    cpu: amounts(
+      cpus,
+      cpus,
+      given("cpus"),
+      limits.maxCpus,
+      held?.cpus ?? 0,
+      held?.usedCpus ?? 0,
+      db.policy.cpuRatio
+    ),
+  };
+};
+const datacenterSettings = () => ({
+  providerType: "PROXMOX",
+  ...db.settings,
+  memoryOvercommitAllowed: db.policy.memoryRatio !== 1,
 });
 const devicesInUse = (type) =>
   db.vms
@@ -512,6 +603,12 @@ const checkPlacement = ({ placement_group_id: groupId, spec }) => {
       const message = "No server is free of the other VMs in the placement group.";
       throw noPlace(message, { placementGroup: message });
     }
+  }
+  const memoryMb = spec?.compute?.memorySizeMb ?? 0;
+  const given = capacitySummary().memory.given;
+  if (db.policy.memoryRatio === 1 && given + memoryMb > SERVERS.usableMemoryMb) {
+    const message = `The datacenter has no room for a VM with ${memoryMb / 1024} GB of memory.`;
+    throw noPlace(message, { memory: message });
   }
   for (const { type, count = 1 } of spec?.devices ?? []) {
     if (devicesInUse(type) + count > db.hardware.devices[0].count) {
@@ -784,6 +881,7 @@ const routes = {
           "governance.blueprints",
           "data.backup",
           "compute.placement",
+          "compute.guarantees",
           "compute.placement_groups",
         ]
       : ["compute.placement_groups"],
@@ -1145,6 +1243,12 @@ const routes = {
           ? { backup: backupOf(body.backup_policy_id ?? db.backupRules.defaultPolicyId) }
           : {}),
       });
+      try {
+        checkGuarantee();
+      } catch (refusal) {
+        remove(db.vms, vm.id);
+        throw refusal;
+      }
       return { ...vm, job: { id: randomUUID() } };
     };
     if (!body.spec) return create();
@@ -1268,19 +1372,23 @@ const routes = {
   [`DELETE ${T}/vms/:vm/nics/:slot`]: (p) => removeDevice(p.vm, "network", "nics", p.slot),
 
   [`GET ${S}`]: (p) => datacenterView(p.dc),
-  [`PUT ${S}/settings`]: (p, body) => {
+  [`PUT ${S}/settings`]: (p, { memoryOvercommitAllowed: allowed, ...body }) => {
     const name = body.defaultStorageClass;
     if (name && !CLASSES.some((storageClass) => storageClass.name === name)) {
       throw new Refusal(422, `The default storage class "${name}" does not exist`);
     }
-    if (name && body.storageClasses.length > 0 && !body.storageClasses.includes(name)) {
+    if (name && body.storageClasses?.length > 0 && !body.storageClasses.includes(name)) {
       throw new Refusal(
         422,
         `The default storage class "${name}" is not one of the storage classes of the datacenter`
       );
     }
-    find(db.datacenters, p.dc).settings = body;
-    return body;
+    // Like Core, which keeps the memory of the servers when it is left out.
+    db.settings = { hostMemoryMb: db.settings.hostMemoryMb, ...body };
+    if (allowed !== undefined && allowed !== (db.policy.memoryRatio !== 1)) {
+      db.policy.memoryRatio = allowed ? null : 1;
+    }
+    return datacenterSettings();
   },
   "GET /api/v1/storage-classes": () => ({ items: CLASSES }),
   "GET /api/v1/storage-classes/:name/provider-storage": (p) => ({
@@ -1298,6 +1406,34 @@ const routes = {
     grant: grantView(db.grants.find((grant) => grant.datacenterId === p.dc)),
     effectiveSettings: datacenterView(p.dc).settings,
   }),
+  [`GET ${S}/capacity-summary`]: () => capacitySummary(),
+  [`GET ${S}/capacity-policy`]: () => db.policy,
+  [`PUT ${S}/capacity-policy`]: (p, body) => Object.assign(db.policy, body),
+  [`PUT ${D}/guarantee`]: (p, share) => {
+    const [grant] = db.grants;
+    const before = grant.share;
+    if (share.memoryPercent > 0 && db.policy.memoryRatio === null) {
+      throw new Refusal(422, "Guaranteed memory needs a memory ratio in this datacenter.");
+    }
+    grant.share = share;
+    if (capacitySummary().memory.guaranteeable < 0) {
+      grant.share = before;
+      throw new Refusal(422, "The servers cannot guarantee this much.", "CAPACITY_EXCEEDED");
+    }
+    return guaranteeOf(grant);
+  },
+  [`PUT ${T}/vms/:vm/guarantee`]: (p, { cpus, memoryMb }) => {
+    const { compute } = find(db.vms, p.vm).spec;
+    const before = { ...compute };
+    Object.assign(compute, { guaranteedCpus: cpus, guaranteedMemoryMb: memoryMb });
+    try {
+      checkGuarantee();
+    } catch (refusal) {
+      Object.assign(compute, { guaranteedMemoryMb: undefined }, before);
+      throw refusal;
+    }
+    return vmGuarantee(find(db.vms, p.vm)).guarantee;
+  },
   // A test puts VMs here that are on Proxmox and not in Muxon.
   [`POST ${S}/unmanaged-vms`]: (p, body) => add(db.unmanagedVms, body),
   [`GET ${S}/unmanaged-vms`]: () => ({ items: db.unmanagedVms }),
@@ -1325,7 +1461,7 @@ const routes = {
       (item) => item.datacenterId === p.dc && (item.tenantId ?? p.tenant) === p.tenant
     );
     if (!grant) throw new Refusal(404, "Not found");
-    return grant;
+    return grantView(grant);
   },
 
   [`GET ${S}/fabric-networks`]: () => db.fabricNetworks,

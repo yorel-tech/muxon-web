@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/atoms/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/atoms/card";
 import { Dropdown } from "@/components/ui/molecules/dropdown";
 import { LoadError } from "@/components/ui/molecules/load-error";
+import { GuaranteeCard } from "@/components/vm/GuaranteeCard";
 import { PlacementCard } from "@/components/vm/PlacementCard";
 import { BackupsCard } from "@/components/vm/BackupsCard";
 import { CurrentTaskCard } from "@/components/vm/CurrentTaskCard";
@@ -278,6 +279,15 @@ export default function VmDetailPage({ params }: { params: Promise<{ vmId: strin
 
         {!isMissing && vm.data && tenantId && showsPlacement && (
           <PlacementCard vm={vm.data} tenantId={tenantId} onChanged={load} />
+        )}
+
+        {!isMissing && vm.data?.guarantee && tenantId && (
+          <GuaranteeCard
+            vm={vm.data}
+            guarantee={vm.data.guarantee}
+            tenantId={tenantId}
+            onChanged={load}
+          />
         )}
 
         {!isMissing && vm.data && tenantId && (

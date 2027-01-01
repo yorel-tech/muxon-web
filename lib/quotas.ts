@@ -1,3 +1,5 @@
+import type { GrantGuarantee } from "@/lib/capacity";
+
 /** The limits of a datacenter grant that Core enforces. */
 export interface GrantLimits {
   maxVms?: number | null;
@@ -14,6 +16,8 @@ export interface QuotaGrant {
   datacenter?: { id: string; name?: string };
   access?: boolean;
   limits?: GrantLimits | null;
+  /** Only when the tenant has a guaranteed share of the limits. */
+  guarantee?: GrantGuarantee | null;
   /** False in a datacenter with fewer than three servers. */
   placementGroupsAvailable?: boolean;
 }

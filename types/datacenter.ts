@@ -54,6 +54,9 @@ export interface DatacenterDetail {
     /** For new VMs that name none. */
     defaultStorageClass?: string;
     networkDomains?: string[];
+    memoryOvercommitAllowed?: boolean;
+    /** Memory that each server keeps for itself. Absent for the default. */
+    hostMemoryMb?: number;
     providerSpecificSettings?: Record<string, unknown>;
   };
   metadata?: Record<string, string>;

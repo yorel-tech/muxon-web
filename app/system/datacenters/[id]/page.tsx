@@ -16,6 +16,7 @@ import {
   Settings,
   Split,
   FileText,
+  Gauge,
   Server,
   X,
 } from "lucide-react";
@@ -24,6 +25,7 @@ import { findLink, normalizeEntityLinks } from "@/lib/hateoas";
 import { DetailRow, formatDetailDate } from "@/components/entity-detail/DetailRow";
 import { Tabs } from "@/components/ui/molecules/tabs";
 import { CapacityMeter } from "@/components/ui/molecules/capacity-meter";
+import { CapacityTab } from "@/components/datacenter/CapacityTab";
 import { DefaultStorageClassField } from "@/components/datacenter/DefaultStorageClassField";
 import { ExistingVmsTab } from "@/components/datacenter/ExistingVmsTab";
 import { MovesTab } from "@/components/datacenter/MovesTab";
@@ -426,6 +428,18 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
                     </div>
                   </CardContent>
                 </Card>
+              ),
+            },
+            {
+              id: "capacity",
+              label: "Capacity",
+              icon: <Gauge className="h-4 w-4" />,
+              content: activeTab === "capacity" && (
+                <CapacityTab
+                  datacenter={datacenter}
+                  canEdit={canEditSettings}
+                  onChanged={refetch}
+                />
               ),
             },
             ...(showsPlacement
