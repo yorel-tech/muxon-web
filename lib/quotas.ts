@@ -14,6 +14,8 @@ export interface QuotaGrant {
   datacenter?: { id: string; name?: string };
   access?: boolean;
   limits?: GrantLimits | null;
+  /** False in a datacenter with fewer than three servers. */
+  placementGroupsAvailable?: boolean;
 }
 
 export interface DatacenterQuota {

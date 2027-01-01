@@ -36,6 +36,8 @@ export class Core {
       readOnly?: boolean;
       denied?: string[];
       license?: EnterpriseLicense;
+      /** Of the datacenter. There are three otherwise. */
+      servers?: number;
       instances?: SystemInstances;
     } = {}
   ) {

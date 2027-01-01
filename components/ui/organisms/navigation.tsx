@@ -35,7 +35,7 @@ import {
 import { APPROVALS } from "@/lib/approvals";
 import { BACKUPS } from "@/lib/backups";
 import { useCapabilities } from "@/lib/capabilities-context";
-import { PLACEMENT } from "@/lib/placement";
+import { PLACEMENT_GROUPS } from "@/lib/placement";
 import { useProductInfo } from "@/lib/product-info-context";
 import { PUBLISHED_BLUEPRINTS } from "@/lib/published-blueprints";
 import { SHOWBACK_CAPABILITY } from "@/lib/showback";
@@ -220,7 +220,7 @@ const TENANT_NAV: NavGroup[] = [
         icon: Split,
         href: "/tenant/placement-groups",
         requires: {
-          capability: PLACEMENT,
+          capability: PLACEMENT_GROUPS,
           permission: { bucket: "placement", flag: "viewGroups" },
         },
       },

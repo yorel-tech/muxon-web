@@ -144,6 +144,10 @@ export function DatacenterDrawer({ id, onClose }: { id: string; onClose: () => v
               value={<TagList values={settings?.storageClasses} />}
             />
             <DetailRow
+              label="Default storage class"
+              value={settings?.defaultStorageClass || "None"}
+            />
+            <DetailRow
               label="Network domains"
               value={<TagList values={settings?.networkDomains} />}
             />

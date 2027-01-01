@@ -9,6 +9,7 @@ const ALLOWED = {
   network: ["view", "create", "update", "delete", "editContents", "manageSubnetAccess"],
   stack: ["view", "create", "update", "delete"],
   vm: ["view", "create", "start", "stop", "delete", "attachIso", "resize", "snapshot"],
+  placement: ["viewGroups", "manageGroups"],
 };
 
 /** What Enterprise adds for showback. */
@@ -96,7 +97,8 @@ function reset(options = {}) {
       nodes: [
         { id: "node-1", name: "pve-1", cpuVendor: "Intel", cpuFlags: ["avx2"] },
         { id: "node-2", name: "pve-2", cpuVendor: "Intel", cpuFlags: [] },
-      ],
+        { id: "node-3", name: "pve-3", cpuVendor: "Intel", cpuFlags: [] },
+      ].slice(0, options.servers ?? 3),
       cpuModels: ["host", "x86-64-v2-AES", "x86-64-v3", "EPYC"],
       devices: [{ source: "l40s", description: "NVIDIA L40S", count: 2 }],
     },
@@ -396,8 +398,26 @@ const backupOf = (policyId) =>
       }
     : { status: "NONE" };
 
+const CLASSES = ["standard", "fast"].map((name) => ({ name, capabilities: {} }));
+const datacenterView = (id) => {
+  const { settings, ...datacenter } = find(db.datacenters, id);
+  return {
+    ...datacenter,
+    settings: { providerType: "PROXMOX", ...settings },
+    _links: [
+      {
+        rel: "replaceSettings",
+        href: `/api/v1/datacenters/${id}/settings`,
+        method: "PUT",
+        enabled: true,
+      },
+    ],
+  };
+};
 const named = (list, ids = []) => ids.map((id) => ({ id, name: find(list, id).name }));
 const noPlace = (message, details) => new Refusal(422, message, "PLACEMENT_IMPOSSIBLE", details);
+const hasServersForGroups = () => db.hardware.nodes.length >= 3;
+const grantView = (grant) => ({ ...grant, placementGroupsAvailable: hasServersForGroups() });
 /** Each server can hold one VM of a group that keeps its VMs apart. */
 const placementGroup = (group) => {
   const vms = db.vms.filter((vm) => vm.placement_group?.id === group.id);
@@ -551,6 +571,16 @@ const routes = {
   // Before the policies, because an ID could be "preview".
   [`POST ${S}/placement-policies/preview`]: (p, body) => counts(body),
   ...objectRoutes(`${D}/placement-groups`, () => db.placementGroups, placementGroup),
+  [`POST ${D}/placement-groups`]: (p, body) => {
+    if (!hasServersForGroups()) {
+      throw new Refusal(
+        422,
+        "Placement groups need a datacenter with at least three servers",
+        "PLACEMENT_GROUP_NEEDS_THREE_NODES"
+      );
+    }
+    return placementGroup(add(db.placementGroups, body));
+  },
   ...objectRoutes(
     `${S}/host-groups`,
     () => db.hostGroups,
@@ -704,8 +734,9 @@ const routes = {
           "governance.blueprints",
           "data.backup",
           "compute.placement",
+          "compute.placement_groups",
         ]
-      : [],
+      : ["compute.placement_groups"],
   }),
   "GET /api/v1/system/instances": () => {
     if (!instances) throw new Refusal(503, "The database does not answer");
@@ -897,7 +928,7 @@ const routes = {
   },
 
   "GET /api/v1/datacenters": (p, b, q) => paged(db.datacenters)(p, b, q),
-  [`GET ${T}/datacenters`]: (p, b, q) => paged(db.grants)(p, b, q),
+  [`GET ${T}/datacenters`]: (p, b, q) => paged(db.grants.map(grantView))(p, b, q),
   [`POST ${T}/datacenters`]: (p, body) => add(db.grants, body),
 
   [`GET ${T}/vpcs`]: (p, b, q) => paged(db.vpcs)(p, b, q),
@@ -1152,9 +1183,36 @@ const routes = {
   [`POST ${T}/vms/:vm/nics`]: (p, body) => addDevice(p.vm, "network", "nics", body),
   [`DELETE ${T}/vms/:vm/nics/:slot`]: (p) => removeDevice(p.vm, "network", "nics", p.slot),
 
-  [`GET ${S}`]: (p) => ({
-    ...find(db.datacenters, p.dc),
-    settings: { providerType: "PROXMOX" },
+  [`GET ${S}`]: (p) => datacenterView(p.dc),
+  [`PUT ${S}/settings`]: (p, body) => {
+    const name = body.defaultStorageClass;
+    if (name && !CLASSES.some((storageClass) => storageClass.name === name)) {
+      throw new Refusal(422, `The default storage class "${name}" does not exist`);
+    }
+    if (name && body.storageClasses.length > 0 && !body.storageClasses.includes(name)) {
+      throw new Refusal(
+        422,
+        `The default storage class "${name}" is not one of the storage classes of the datacenter`
+      );
+    }
+    find(db.datacenters, p.dc).settings = body;
+    return body;
+  },
+  "GET /api/v1/storage-classes": () => ({ items: CLASSES }),
+  "GET /api/v1/storage-classes/:name/provider-storage": (p) => ({
+    items: [
+      {
+        id: `storage-${p.name}`,
+        name: p.name === "fast" ? "local-lvm" : "ceph",
+        providerType: "PROXMOX",
+        capabilities: { shared: p.name !== "fast" },
+      },
+    ],
+  }),
+  [`GET ${T}/datacenters/:dc/effective`]: (p) => ({
+    datacenter: datacenterView(p.dc),
+    grant: grantView(db.grants.find((grant) => grant.datacenterId === p.dc)),
+    effectiveSettings: datacenterView(p.dc).settings,
   }),
   // A test puts VMs here that are on Proxmox and not in Muxon.
   [`POST ${S}/unmanaged-vms`]: (p, body) => add(db.unmanagedVms, body),
