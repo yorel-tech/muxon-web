@@ -12,6 +12,7 @@ import { LoadError } from "@/components/ui/molecules/load-error";
 import { PlacementCard } from "@/components/vm/PlacementCard";
 import { BackupsCard } from "@/components/vm/BackupsCard";
 import { CurrentTaskCard } from "@/components/vm/CurrentTaskCard";
+import { MoveCard } from "@/components/vm/MoveCard";
 import { ExpiryNotice } from "@/components/vm/ExpiryNotice";
 import { SnapshotsCard } from "@/components/vm/SnapshotsCard";
 import { useVmActions } from "@/components/vm/useVmActions";
@@ -262,6 +263,8 @@ export default function VmDetailPage({ params }: { params: Promise<{ vmId: strin
               vm={vm.data}
               devices={<VmDevicesCard vm={vm.data} tenantId={tenantId} onStarted={load} />}
             />
+
+            {tenantId && <MoveCard vm={vm.data} tenantId={tenantId} onChanged={load} />}
 
             {tenantId && <VmMetricsCard key={vm.data.id} tenantId={tenantId} vmId={vm.data.id} />}
           </>

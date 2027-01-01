@@ -9,7 +9,7 @@ const ALLOWED = {
   network: ["view", "create", "update", "delete", "editContents", "manageSubnetAccess"],
   stack: ["view", "create", "update", "delete"],
   vm: ["view", "create", "start", "stop", "delete", "attachIso", "resize", "snapshot"],
-  placement: ["viewGroups", "manageGroups"],
+  placement: ["viewGroups", "manageGroups", "moveVms"],
 };
 
 /** What Enterprise adds for showback. */
@@ -25,6 +25,7 @@ const SHOWBACK_ALLOWED = {
     "managePolicies",
     "viewHardware",
     "manageHardware",
+    "moveVms",
   ],
 };
 
@@ -88,6 +89,7 @@ function reset(options = {}) {
     deletedVms: [],
     templates: [{ id: "tpl-1", name: "Windows 2025", contentType: "vm_template" }],
     placementGroups: [],
+    moves: [],
     hostGroups: [],
     placementPolicies: [],
     cpuTypes: [],
@@ -198,9 +200,57 @@ const readJob = (id) => {
   const job = find(db.jobs, id);
   if (job.nextStatus && job.status === "RUNNING") {
     job.status = "COMPLETED";
-    Object.assign(find(db.vms, job.entityId), { status: job.nextStatus, current_task: null });
+    const vm = Object.assign(find(db.vms, job.entityId), {
+      status: job.nextStatus,
+      current_task: null,
+    });
+    const move = openMove(vm.id);
+    if (move?.jobId === job.id || (move?.state === "WAITING" && vm.status === "STOPPED")) {
+      Object.assign(move, { state: "DONE", endedAt: new Date().toISOString() });
+      vm.nodeId = move.toNode.id;
+    }
   }
   return job;
+};
+
+const openMove = (vmId) =>
+  db.moves.find((move) => move.vmId === vmId && ["WAITING", "RUNNING"].includes(move.state));
+const nodeOf = (vm) => vm.nodeId ?? "node-1";
+const hasDevices = (vm) => Boolean(vm.spec?.devices?.length);
+/** What the API says about moves of a VM. */
+const withMoves = (vm) => ({
+  ...vm,
+  moveWhileRunning: !hasDevices(vm) && vm.moveWhileRunning !== false,
+  moveWaiting: openMove(vm.id)?.state === "WAITING",
+});
+const moveTargets = (vm) => {
+  const group = vm.placement_group && find(db.placementGroups, vm.placement_group.id);
+  const taken = db.vms.filter(
+    (other) => group && other.id !== vm.id && other.placement_group?.id === group.id
+  );
+  const marked = vm.status === "ACTIVE" && !withMoves(vm).moveWhileRunning;
+  const targets = db.hardware.nodes
+    .filter(({ id }) => id !== nodeOf(vm))
+    .map(({ id, name }) => {
+      const broken = taken.some((other) => nodeOf(other) === id)
+        ? [`The placement group "${group.name}" keeps its VMs on different servers.`]
+        : [];
+      const isRequired = group?.strength === "REQUIRED";
+      return {
+        node: { id, name },
+        reasons: isRequired ? broken : [],
+        brokenPreferences: isRequired ? [] : broken,
+      };
+    });
+  const fits = targets.filter(({ reasons }) => reasons.length === 0);
+  return {
+    state: marked ? "WHEN_STOPPED" : "NOW",
+    reasons: marked ? ["The VM must not be moved while it runs."] : [],
+    localDiskBytes: storageOf(vm.spec?.storage?.disks) * 1024 * 1024,
+    currentNode: named(db.hardware.nodes, [nodeOf(vm)])[0],
+    recommendedNodeId: fits[0]?.node.id ?? null,
+    targets,
+  };
 };
 
 const storageOf = (disks) => (disks ?? []).reduce((sum, disk) => sum + disk.sizeMb, 0);
@@ -435,7 +485,7 @@ const groupOf = (groupId) => {
   return { placement_group: { id, name } };
 };
 const vmWithGroup = (vm) => ({
-  ...vmWithLease(vm),
+  ...withMoves(vmWithLease(vm)),
   ...(vm.placement_group
     ? {
         placement_group: {
@@ -1120,6 +1170,40 @@ const routes = {
   [`GET ${T}/datacenters/:dc/storage-classes`]: () => ["standard", "fast"],
 
   [`GET ${T}/vms/:vm`]: (p) => vmWithGroup(find(db.vms, p.vm)),
+  [`PATCH ${T}/vms/:vm`]: (p, body) => {
+    const vm = find(db.vms, p.vm);
+    if (body.moveWhileRunning && hasDevices(vm)) {
+      throw new Refusal(409, "A VM with devices cannot be moved while it runs");
+    }
+    return withMoves(Object.assign(vm, body));
+  },
+  [`GET ${S}/vms/:vm/move-targets`]: (p) => moveTargets(find(db.vms, p.vm)),
+  [`GET ${S}/vm-moves`]: () => ({ items: db.moves.toReversed() }),
+  [`POST ${S}/vm-moves`]: (p, { vmId, targetNodeId, when }) => {
+    const vm = find(db.vms, vmId);
+    if (openMove(vmId)) throw new Refusal(409, "The VM is being moved already.");
+    if (when === "NOW" && moveTargets(vm).state !== "NOW") {
+      throw new Refusal(409, "The VM must not be moved while it runs.");
+    }
+    const job = when === "NOW" ? powerJob(vmId, "VM_MIGRATE", vm.status) : null;
+    return add(db.moves, {
+      vmId,
+      vmName: vm.name,
+      tenantName: "Example",
+      fromNode: named(db.hardware.nodes, [nodeOf(vm)])[0],
+      toNode: named(db.hardware.nodes, [targetNodeId])[0],
+      state: job ? "RUNNING" : "WAITING",
+      cancelRequested: false,
+      progressPercentage: job ? 40 : null,
+      requestedBy: "Test User",
+      jobId: job?.operation_id ?? null,
+    });
+  },
+  [`POST ${S}/vm-moves/:move/cancel`]: (p) => {
+    const move = find(db.moves, p.move);
+    if (move.state === "RUNNING") find(db.vms, move.vmId).current_task = null;
+    return Object.assign(move, { state: "CANCELLED", endedAt: new Date().toISOString() });
+  },
   [`PUT ${T}/vms/:vm/lease`]: (p, body) => {
     const vm = find(db.vms, p.vm);
     const renewals = vm.renewals ?? 0;

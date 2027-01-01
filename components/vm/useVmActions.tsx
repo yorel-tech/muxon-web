@@ -5,6 +5,7 @@ import type { DropdownOption } from "@/components/ui/molecules/dropdown";
 import { VmConsoleModal } from "@/components/ui/organisms/vm-console-modal";
 import { AttachIsoModal } from "@/components/vm/AttachIsoModal";
 import { ExpiryModal } from "@/components/vm/ExpiryModal";
+import { MoveVmDialog } from "@/components/vm/MoveVmDialog";
 import { vmPath } from "@/lib/lease";
 import { PublishTemplateModal } from "@/components/vm/PublishTemplateModal";
 import { ResizeVmModal } from "@/components/vm/ResizeVmModal";
@@ -14,6 +15,7 @@ import { detachInstallIso, runVmPowerAction } from "@/lib/api/vm";
 import { useCapabilities } from "@/lib/capabilities-context";
 import { POWER_JOB_TYPES, powerActions, type VmPowerAction } from "@/lib/vm-power";
 import { closedReason } from "@/lib/vm-actions";
+import { isMoving } from "@/lib/vm-moves";
 import { useVmTasks } from "@/lib/vm-tasks-context";
 import type { Vm, VmAction } from "@/types/vm";
 
@@ -31,7 +33,10 @@ const unlessClosed = (vm: Vm, action: VmAction, option: DropdownOption): Dropdow
 };
 
 interface VmActions {
-  /** Start, stop, restart and delete, as far as they fit the VM now. Off while it is busy. */
+  /**
+   * Start, stop, restart and delete, as far as they fit the VM now. Off while it is busy, but not
+   * while it moves to another server.
+   */
   powerOptionsFor: (vm: Vm) => DropdownOption[];
   /** The other actions the user may take on the VM now. Those that change it are off while it is busy. */
   optionsFor: (vm: Vm) => DropdownOption[];
@@ -52,6 +57,7 @@ export function useVmActions(
   const [consoleVm, setConsoleVm] = useState<Vm | null>(null);
   const [resizeVmTarget, setResizeVmTarget] = useState<Vm | null>(null);
   const [snapshotVm, setSnapshotVm] = useState<Vm | null>(null);
+  const [movingVm, setMovingVm] = useState<Vm | null>(null);
 
   const [powerDialog, setPowerDialog] = useState<{ vm: Vm; action: ConfirmedPowerAction } | null>(
     null
@@ -86,7 +92,7 @@ export function useVmActions(
       const option: DropdownOption = {
         label: POWER_LABELS[action],
         variant: action === "delete" ? "danger" : "default",
-        disabled: Boolean(vm.current_task) || startingId === vm.id,
+        disabled: (Boolean(vm.current_task) && !isMoving(vm)) || startingId === vm.id,
         onClick: () => (action === "start" ? void start(vm) : setPowerDialog({ vm, action })),
       };
       return action === "delete" ? unlessClosed(vm, "DELETE", option) : option;
@@ -126,6 +132,13 @@ export function useVmActions(
     }
     if (isSettled && can("vm", "snapshot")) {
       add("SNAPSHOTS", "Take snapshot", () => setSnapshotVm(vm));
+    }
+    if (isSettled && can("placement", "moveVms")) {
+      options.push({
+        label: "Move to another server",
+        disabled: isBusy,
+        onClick: () => setMovingVm(vm),
+      });
     }
     if (can("vm", "attachIso")) {
       add("ISO", "Attach ISO", () => setAttachIsoVm(vm));
@@ -179,6 +192,14 @@ export function useVmActions(
           tenantId={tenantId}
           onClose={() => setSnapshotVm(null)}
           onSuccess={(jobId) => followJob(snapshotVm, "VM_SNAPSHOT", jobId)}
+        />
+      )}
+      {movingVm && (
+        <MoveVmDialog
+          vm={movingVm}
+          tenantId={tenantId}
+          onClose={() => setMovingVm(null)}
+          onMoving={({ jobId }) => (jobId ? followJob(movingVm, "VM_MIGRATE", jobId) : onStarted())}
         />
       )}
       {publishVm && (

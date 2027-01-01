@@ -71,6 +71,7 @@ import { useLoaded } from "@/lib/use-loaded";
 import { usePoll } from "@/lib/use-poll";
 import { profileCpus, vmSizeLabel, type ComputeProfile } from "@/lib/vm";
 import { nicError, nicPayload, type NicForm } from "@/lib/vm-nics";
+import { DO_NOT_MOVE_DEVICES, DO_NOT_MOVE_HELP } from "@/lib/vm-moves";
 import { useOnVmTaskEnd, useVmTasks } from "@/lib/vm-tasks-context";
 import type { Vm } from "@/types/vm";
 
@@ -155,6 +156,7 @@ interface VmCreateForm {
   cpuType?: string;
   /** How many devices of each type. */
   devices?: Record<string, number>;
+  doNotMoveWhileRunning?: boolean;
   /** First-boot user for Linux images with cloud-init. */
   login?: { username: string; password: string; sshKey: string };
 }
@@ -841,6 +843,10 @@ function TenantVmsPageInner() {
         ...(createForm.expires ? { expires_at: new Date(createForm.expires).toISOString() } : {}),
         ...(backupPolicyId ? { backup_policy_id: backupPolicyId } : {}),
         ...(placementGroup ? { placement_group_id: placementGroup.id } : {}),
+        // Core sets it for a VM with devices.
+        ...(createForm.doNotMoveWhileRunning && devices.length === 0
+          ? { moveWhileRunning: false }
+          : {}),
         ...(approval.note ? { approval_note: approval.note } : {}),
         ...(install ? installPayload(install) : {}),
         ...loginCustomization(),
@@ -1457,6 +1463,24 @@ function TenantVmsPageInner() {
                       </span>
                     </span>
                   </label>
+                  <label className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={devices.length > 0 || (createForm.doNotMoveWhileRunning ?? false)}
+                      onChange={(e) => {
+                        const doNotMoveWhileRunning = e.target.checked;
+                        setCreateForm((f) => ({ ...f, doNotMoveWhileRunning }));
+                      }}
+                      disabled={createSubmitting || devices.length > 0}
+                    />
+                    <span>
+                      <span className="font-medium">Do not move while running</span>
+                      <span className="block text-xs text-gray-500 dark:text-gray-400">
+                        {devices.length > 0 ? DO_NOT_MOVE_DEVICES : DO_NOT_MOVE_HELP}
+                      </span>
+                    </span>
+                  </label>
                 </div>
               )}
 
@@ -1848,6 +1872,14 @@ function TenantVmsPageInner() {
                     <p>
                       <span className="font-medium text-gray-700 dark:text-gray-300">Devices:</span>{" "}
                       {describeDevices(devices)}
+                    </p>
+                  )}
+                  {createForm.doNotMoveWhileRunning && devices.length === 0 && (
+                    <p>
+                      <span className="font-medium text-gray-700 dark:text-gray-300">
+                        While running:
+                      </span>{" "}
+                      Does not move to another server
                     </p>
                   )}
                   {placementGroup && (

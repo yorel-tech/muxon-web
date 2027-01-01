@@ -34,6 +34,10 @@ export interface Vm {
   backup?: VmBackupSummary | null;
   /** Null when the VM is in none. */
   placement_group?: { id: string; name: string; state?: GroupState | null } | null;
+  /** Whether Muxon may move the VM to another server while it runs. Always false with devices. */
+  moveWhileRunning?: boolean | null;
+  /** Whether the VM moves to another server when it is next stopped. */
+  moveWaiting?: boolean | null;
   spec?: VmSpec | null;
   datacenter_name?: string | null;
   /** Where the VM runs. Only returned to system administrators. */
