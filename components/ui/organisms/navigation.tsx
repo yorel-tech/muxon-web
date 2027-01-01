@@ -2,6 +2,8 @@ import {
   BadgeCheck,
   Bell,
   BookOpen,
+  ArchiveRestore,
+  DatabaseBackup,
   BookTemplate,
   Building2,
   ClipboardCheck,
@@ -21,6 +23,7 @@ import {
   Settings,
   Shield,
   SlidersHorizontal,
+  Split,
   Tags,
   Users,
   BookCheck,
@@ -29,7 +32,9 @@ import {
   LogIn,
 } from "lucide-react";
 import { APPROVALS } from "@/lib/approvals";
+import { BACKUPS } from "@/lib/backups";
 import { useCapabilities } from "@/lib/capabilities-context";
+import { PLACEMENT } from "@/lib/placement";
 import { useProductInfo } from "@/lib/product-info-context";
 import { PUBLISHED_BLUEPRINTS } from "@/lib/published-blueprints";
 import { SHOWBACK_CAPABILITY } from "@/lib/showback";
@@ -77,6 +82,16 @@ const SYSTEM_NAV: NavGroup[] = [
       { id: "providers", label: "Providers", icon: Cloud, href: "/system/providers" },
       { id: "datacenters", label: "Datacenters", icon: Server, href: "/system/datacenters" },
       { id: "storage", label: "Storage", icon: HardDrive, href: "/system/storage-classes" },
+      {
+        id: "backups",
+        label: "Backups",
+        icon: DatabaseBackup,
+        href: "/system/backups",
+        requires: {
+          capability: BACKUPS,
+          permission: { bucket: "backup", flag: "managePolicies" },
+        },
+      },
       { id: "networking", label: "Networking", icon: Network, href: "/system/networking" },
       {
         id: "content-libraries",
@@ -189,7 +204,24 @@ const TENANT_NAV: NavGroup[] = [
     items: [
       { id: "datacenters", label: "Datacenters", icon: Server, href: "/tenant/datacenters" },
       { id: "vms", label: "VMs", icon: Monitor, href: "/tenant/vms" },
+      {
+        id: "deleted-vms",
+        label: "Deleted VMs",
+        icon: ArchiveRestore,
+        href: "/tenant/deleted-vms",
+        requires: { capability: BACKUPS, permission: { bucket: "backup", flag: "view" } },
+      },
       { id: "stacks", label: "Stacks", icon: Layers, href: "/tenant/stacks" },
+      {
+        id: "placement-groups",
+        label: "Placement groups",
+        icon: Split,
+        href: "/tenant/placement-groups",
+        requires: {
+          capability: PLACEMENT,
+          permission: { bucket: "placement", flag: "viewGroups" },
+        },
+      },
       { id: "blueprints", label: "Blueprints", icon: LayoutTemplate, href: "/tenant/blueprints" },
       {
         id: "published-blueprints",

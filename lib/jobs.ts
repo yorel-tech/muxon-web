@@ -36,6 +36,8 @@ const JOB_NAMES: Record<string, string> = {
   VM_RESTART: "Restart VM",
   VM_SUSPEND: "Suspend VM",
   VM_RESUME: "Resume VM",
+  VM_BACKUP_DELETE: "Delete VM backup",
+  VM_RESTORE: "Restore VM",
   VM_SNAPSHOT: "Take VM snapshot",
   VM_SNAPSHOT_DELETE: "Delete VM snapshot",
   VM_SNAPSHOT_REVERT: "Revert VM to snapshot",

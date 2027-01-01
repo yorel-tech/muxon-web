@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/atoms/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/atoms/card";
 import { Dropdown } from "@/components/ui/molecules/dropdown";
 import { LoadError } from "@/components/ui/molecules/load-error";
+import { PlacementCard } from "@/components/vm/PlacementCard";
+import { BackupsCard } from "@/components/vm/BackupsCard";
 import { CurrentTaskCard } from "@/components/vm/CurrentTaskCard";
 import { ExpiryNotice } from "@/components/vm/ExpiryNotice";
 import { SnapshotsCard } from "@/components/vm/SnapshotsCard";
@@ -17,6 +19,10 @@ import { VmDevicesCard } from "@/components/vm/VmDevicesCard";
 import { VmMetricsCard } from "@/components/vm/VmMetricsCard";
 import { VmStatusBadge } from "@/components/vm/VmStatusBadge";
 import { ApiError } from "@/lib/api";
+import { BACKUPS } from "@/lib/backups";
+import { useCapabilities } from "@/lib/capabilities-context";
+import { describeDevices, PLACEMENT } from "@/lib/placement";
+import { useProductInfo } from "@/lib/product-info-context";
 import { fetchVm, fetchVmJobs, fetchVmSnapshots } from "@/lib/api/vm";
 import { describeClosed } from "@/lib/vm-actions";
 import type { Job } from "@/lib/jobs";
@@ -107,6 +113,10 @@ function VmDetails({ vm, devices }: { vm: Vm; devices: ReactNode }) {
           label="Nested virtualization"
           value={compute ? (compute.nestedVirtualization ? "On" : "Off") : undefined}
         />
+        {compute?.cpuType && <DetailRow label="CPU type" value={compute.cpuType} />}
+        {Boolean(vm.spec?.devices?.length) && (
+          <DetailRow label="Devices" value={describeDevices(vm.spec?.devices)} />
+        )}
       </DetailCard>
 
       {devices}
@@ -180,6 +190,10 @@ export default function VmDetailPage({ params }: { params: Promise<{ vmId: strin
   useOnVmTaskEnd(load);
   const { powerOptionsFor, optionsFor, dialogs } = useVmActions(tenantId, load);
 
+  const { hasCapability } = useProductInfo();
+  const { can } = useCapabilities();
+  const showsBackups = hasCapability(BACKUPS) && can("backup", "view");
+  const showsPlacement = hasCapability(PLACEMENT) && can("placement", "viewGroups");
   const isMissing = vm.error instanceof ApiError && vm.error.status === 404;
   const powerOptions = vm.data ? powerOptionsFor(vm.data) : [];
   const actions = vm.data ? optionsFor(vm.data) : [];
@@ -259,6 +273,10 @@ export default function VmDetailPage({ params }: { params: Promise<{ vmId: strin
           </div>
         )}
 
+        {!isMissing && vm.data && tenantId && showsPlacement && (
+          <PlacementCard vm={vm.data} tenantId={tenantId} onChanged={load} />
+        )}
+
         {!isMissing && vm.data && tenantId && (
           <SnapshotsCard
             vm={vm.data}
@@ -268,6 +286,10 @@ export default function VmDetailPage({ params }: { params: Promise<{ vmId: strin
             onRetry={load}
             onStarted={load}
           />
+        )}
+
+        {!isMissing && vm.data && tenantId && showsBackups && (
+          <BackupsCard key={vm.data.id} vm={vm.data} tenantId={tenantId} onStarted={load} />
         )}
 
         {!isMissing && vm.data && (

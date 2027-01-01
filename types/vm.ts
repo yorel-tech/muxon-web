@@ -1,6 +1,20 @@
+import type { VmBackupState } from "@/lib/backups";
+import type { GroupState } from "@/lib/placement";
+
 /** A group of actions that the blueprint of a VM can close. */
 export type VmAction =
   "RESIZE" | "DISKS" | "NETWORK_CARDS" | "SNAPSHOTS" | "ISO" | "PUBLISH_TEMPLATE" | "DELETE";
+
+/** How a VM is backed up. */
+export interface VmBackupSummary {
+  status: VmBackupState;
+  policy_id?: string | null;
+  policy_name?: string | null;
+  /** Why a VM with a policy is not backed up. */
+  reason?: string | null;
+  last_backup_at?: string | null;
+  next_backup_at?: string | null;
+}
 
 /** VM as returned by `/api/v1/tenants/{tenantId}/vms`. Names follow the API. */
 export interface Vm {
@@ -16,6 +30,10 @@ export interface Vm {
   restricted_actions?: VmAction[] | null;
   /** When the VM expires. Null when it does not. */
   lease?: Lease | null;
+  /** How the VM is backed up. Null in an edition without backups. */
+  backup?: VmBackupSummary | null;
+  /** Null when the VM is in none. */
+  placement_group?: { id: string; name: string; state?: GroupState | null } | null;
   spec?: VmSpec | null;
   datacenter_name?: string | null;
   /** Where the VM runs. Only returned to system administrators. */
@@ -62,7 +80,14 @@ export interface VmTask {
 
 /** What was asked for when the VM was created. */
 export interface VmSpec {
-  compute?: { cpus?: number; memorySizeMb?: number; nestedVirtualization?: boolean };
+  compute?: {
+    cpus?: number;
+    memorySizeMb?: number;
+    nestedVirtualization?: boolean;
+    cpuType?: string | null;
+  };
+  /** Devices of the server, such as GPUs. */
+  devices?: { type: string; count?: number }[] | null;
   storage?: { disks?: VmDisk[]; vmStorageClass?: string };
   network?: { nics?: VmNic[] };
   os?: { type?: string; distribution?: string; version?: string };

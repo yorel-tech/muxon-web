@@ -52,6 +52,14 @@ export class Core {
     expect(response.ok()).toBe(true);
   }
 
+  /** Changes the access of the tenant to the datacenter. */
+  async patchGrant(data: object): Promise<void> {
+    const response = await this.request.patch(`${CORE}/api/v1/tenants/${TENANT}/datacenters/dc-1`, {
+      data,
+    });
+    expect(response.ok()).toBe(true);
+  }
+
   /** The body of the last request of this kind that Core got. */
   async lastBody(method: string, pathEnd: string): Promise<unknown> {
     return (await this.requests(method, pathEnd)).at(-1)?.body;

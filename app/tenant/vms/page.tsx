@@ -31,6 +31,7 @@ import {
   type InstallChoice,
 } from "@/components/vm/InstallFromIsoFields";
 import { ExpiryField, useLeaseRules } from "@/components/vm/ExpiryField";
+import { FieldProblem, HardwareFields } from "@/components/vm/HardwareFields";
 import { NicFields, useSubnetChoices } from "@/components/vm/NicFields";
 import { useVmActions } from "@/components/vm/useVmActions";
 import { VmStatusBadge } from "@/components/vm/VmStatusBadge";
@@ -39,11 +40,30 @@ import { fetchVms } from "@/lib/api/vm";
 import { useCapabilities } from "@/lib/capabilities-context";
 import { ApprovalNotice, useApprovalNote } from "@/components/approvals/ApprovalNotice";
 import { HeldDialog } from "@/components/approvals/HeldDialog";
+import { BackupStatusBadge } from "@/components/backups/BackupStatusBadge";
 import { MonthlyEstimate } from "@/components/showback/MonthlyEstimate";
 import { useEstimate } from "@/components/showback/useEstimate";
 import type { HeldRequest } from "@/lib/approvals";
+import {
+  BACKUP_STATE,
+  BACKUPS,
+  describeSchedule,
+  fetchBackupOptions,
+  policiesFor,
+} from "@/lib/backups";
 import { daysWithoutDate, newExpiryHint } from "@/lib/lease";
 import { describeError } from "@/lib/networking";
+import {
+  describeDevices,
+  describeGroupRule,
+  fetchPlacementGroups,
+  fetchTenantHardware,
+  PLACEMENT,
+  placementRefusal,
+  usableDevices,
+  type PlacementField,
+} from "@/lib/placement";
+import { useProductInfo } from "@/lib/product-info-context";
 import { vmEstimate } from "@/lib/showback";
 import { useLoaded } from "@/lib/use-loaded";
 import { usePoll } from "@/lib/use-poll";
@@ -71,6 +91,19 @@ const NODE_COLUMN: Column<Vm> = {
   header: "Node",
   cell: (row) => <span className="text-sm">{row.node_name || "—"}</span>,
   sortable: true,
+};
+
+const BACKUP_COLUMN: Column<Vm> = {
+  key: "backup",
+  header: "Backups",
+  cell: ({ backup }) =>
+    backup ? (
+      <BackupStatusBadge status={backup.status} lastBackupAt={backup.last_backup_at} />
+    ) : (
+      "—"
+    ),
+  sortable: true,
+  sortValue: ({ backup }) => (backup ? BACKUP_STATE[backup.status].label : ""),
 };
 
 /** Form types aligned with OpenAPI vms.yaml (ComputeSpec, StorageSpec, NetworkSpec, OsSpec) */
@@ -113,6 +146,13 @@ interface VmCreateForm {
   iso_content_item_ids?: string[];
   /** Value of a `datetime-local` input; empty for no date. */
   expires?: string;
+  /** Unset for the default of the tenant. */
+  backupPolicyId?: string;
+  placementGroupId?: string;
+  /** Empty for the default of the size or the datacenter. */
+  cpuType?: string;
+  /** How many devices of each type. */
+  devices?: Record<string, number>;
   /** First-boot user for Linux images with cloud-init. */
   login?: { username: string; password: string; sshKey: string };
 }
@@ -126,6 +166,14 @@ const WIZARD_STEPS = [
   "OS",
   "Review",
 ] as const;
+/** The step that has the field which caused a refused placement. */
+const STEP_OF: Record<PlacementField, number> = {
+  group: 0,
+  cpuType: 2,
+  devices: 2,
+  memory: 2,
+  storage: 3,
+};
 const NAME_PATTERN = /^[a-zA-Z0-9]([-a-zA-Z0-9]*[a-zA-Z0-9])?$/;
 
 function defaultVmSpec(): VmSpec {
@@ -197,6 +245,7 @@ function TenantVmsPageInner() {
   const [createForm, setCreateForm] = useState<VmCreateForm>(() => defaultCreateForm(""));
   const [createSubmitting, setCreateSubmitting] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<Partial<Record<PlacementField, string>>>({});
   const [useFromTemplate, setUseFromTemplate] = useState(false);
   const [templateLibraryId, setTemplateLibraryId] = useState("");
   const [templateItems, setTemplateItems] = useState<ContentItemRow[]>([]);
@@ -267,6 +316,19 @@ function TenantVmsPageInner() {
   const { powerOptionsFor, optionsFor, dialogs } = useVmActions(tenantId, loadVms);
   const leaseRules = useLeaseRules(tenantId);
   const defaultLeaseDays = daysWithoutDate(leaseRules);
+  const { hasCapability } = useProductInfo();
+  const showsBackups = hasCapability(BACKUPS) && can("backup", "view");
+  const loadBackupOptions = useCallback(() => fetchBackupOptions(tenantId!), [tenantId]);
+  const backupOptions = useLoaded(
+    showsBackups && createModalOpen && tenantId ? loadBackupOptions : null
+  );
+  const { policies: backupPolicies, defaultId: defaultBackupPolicyId } = policiesFor(
+    backupOptions.data,
+    createForm.tenant_datacenter_grant_id
+  );
+  // One that does not work in the chosen datacenter does not count.
+  const backupPolicyId =
+    backupPolicies.find(({ id }) => id === createForm.backupPolicyId)?.id ?? defaultBackupPolicyId;
 
   const loadGrants = useCallback(async () => {
     if (!tenantId) {
@@ -377,6 +439,33 @@ function TenantVmsPageInner() {
     [tenantId, datacenterId]
   );
   const stacks = useLoaded(tenantId && datacenterId ? loadStacks : null);
+
+  const hasPlacement = hasCapability(PLACEMENT);
+  const loadHardware = useCallback(
+    () => fetchTenantHardware(tenantId!, datacenterId!),
+    [tenantId, datacenterId]
+  );
+  // Both are loaded each time the wizard opens, because the limits get used up.
+  // If they cannot be loaded, the wizard leaves the fields out.
+  const { data: hardware } = useLoaded(
+    createModalOpen && hasPlacement && tenantId && datacenterId ? loadHardware : null
+  );
+  const loadGroups = useCallback(
+    () => fetchPlacementGroups(tenantId!, datacenterId!),
+    [tenantId, datacenterId]
+  );
+  const { data: placementGroups } = useLoaded(
+    createModalOpen && hasPlacement && can("placement", "viewGroups") && tenantId && datacenterId
+      ? loadGroups
+      : null
+  );
+  // What the chosen datacenter does not have does not count.
+  const placementGroup = placementGroups?.find(({ id }) => id === createForm.placementGroupId);
+  const cpuType = hardware?.cpuTypes.find(({ name }) => name === createForm.cpuType)?.name ?? "";
+  const devices = usableDevices(hardware).flatMap(({ name }) => {
+    const count = createForm.devices?.[name] ?? 0;
+    return count > 0 ? [{ type: name, count }] : [];
+  });
 
   // Presets are optional: if they cannot be loaded, the wizard still offers a custom size.
   useEffect(() => {
@@ -529,6 +618,7 @@ function TenantVmsPageInner() {
     setCreateModalOpen(true);
     setWizardStep(0);
     setCreateError(null);
+    setRefusal({});
     const base = defaultCreateForm(grants[0]?.id ?? "");
     setUseFromTemplate(false);
     setTemplateLibraryId("");
@@ -709,6 +799,7 @@ function TenantVmsPageInner() {
       return;
     }
     setCreateError(null);
+    setRefusal({});
     if (!tenantId) {
       setCreateError("Tenant is not resolved yet.");
       return;
@@ -728,11 +819,14 @@ function TenantVmsPageInner() {
           ? { iso_content_item_ids: createForm.iso_content_item_ids }
           : {}),
         ...(createForm.expires ? { expires_at: new Date(createForm.expires).toISOString() } : {}),
+        ...(backupPolicyId ? { backup_policy_id: backupPolicyId } : {}),
+        ...(placementGroup ? { placement_group_id: placementGroup.id } : {}),
         ...(approval.note ? { approval_note: approval.note } : {}),
         ...(install ? installPayload(install) : {}),
         ...loginCustomization(),
         spec: {
-          compute: createForm.spec.compute,
+          compute: { ...createForm.spec.compute, ...(cpuType ? { cpuType } : {}) },
+          ...(devices.length > 0 ? { devices } : {}),
           storage: createForm.spec.storage,
           network: createForm.spec.network?.nics?.length
             ? {
@@ -767,7 +861,15 @@ function TenantVmsPageInner() {
       setCreateForm(defaultCreateForm(grants[0]?.id ?? ""));
       await loadVms();
     } catch (e) {
-      setCreateError(e instanceof Error ? e.message : "Failed to create VM.");
+      const refused = placementRefusal(e);
+      if (refused?.field) {
+        setRefusal({ [refused.field]: refused.message });
+        setWizardStep(STEP_OF[refused.field]);
+      } else {
+        setCreateError(
+          refused?.message ?? (e instanceof Error ? e.message : "Failed to create VM.")
+        );
+      }
     } finally {
       setCreateSubmitting(false);
     }
@@ -849,6 +951,7 @@ function TenantVmsPageInner() {
       sortable: true,
     },
     ...(showsNodes ? [NODE_COLUMN] : []),
+    ...(showsBackups ? [BACKUP_COLUMN] : []),
     {
       key: "ip_addresses",
       header: "IP address",
@@ -965,6 +1068,27 @@ function TenantVmsPageInner() {
                       disabled={createSubmitting}
                     />
                   )}
+                  {(placementGroups?.length ?? 0) > 0 && (
+                    <div>
+                      <SelectField
+                        label="Placement group (optional)"
+                        value={placementGroup?.id ?? ""}
+                        onChange={(id) => {
+                          setRefusal({});
+                          setCreateForm((f) => ({ ...f, placementGroupId: id || undefined }));
+                        }}
+                        options={[
+                          { value: "", label: "No group" },
+                          ...placementGroups!.map(({ id, name, rule, strength }) => ({
+                            value: id,
+                            label: `${name} (${describeGroupRule(rule, strength).toLowerCase()})`,
+                          })),
+                        ]}
+                        disabled={createSubmitting}
+                      />
+                      <FieldProblem text={refusal.group} />
+                    </div>
+                  )}
                   <p className="text-xs text-gray-500 dark:text-gray-400">
                     Name: letters, numbers, hyphens only; 1–63 characters.
                   </p>
@@ -976,6 +1100,23 @@ function TenantVmsPageInner() {
                     hint={newExpiryHint("VM", leaseRules)}
                     disabled={createSubmitting}
                   />
+                  {backupPolicies.length > 0 && (
+                    <SelectField
+                      label="Backup policy"
+                      value={backupPolicyId}
+                      onChange={(id) =>
+                        setCreateForm((f) => ({ ...f, backupPolicyId: id || undefined }))
+                      }
+                      options={[
+                        ...(defaultBackupPolicyId ? [] : [{ value: "", label: "No backups" }]),
+                        ...backupPolicies.map(({ id, name, schedule }) => ({
+                          value: id,
+                          label: `${name} (${describeSchedule(schedule)})`,
+                        })),
+                      ]}
+                      disabled={createSubmitting}
+                    />
+                  )}
                 </div>
               )}
 
@@ -1255,6 +1396,22 @@ function TenantVmsPageInner() {
                   <p className="text-xs text-gray-500 dark:text-gray-400">
                     CPUs: 1–128. Memory: 512 MB–1 TB.
                   </p>
+                  <FieldProblem text={refusal.memory} />
+                  <HardwareFields
+                    hardware={hardware}
+                    cpuType={cpuType}
+                    onCpuTypeChange={(value) => {
+                      setRefusal({});
+                      setCreateForm((f) => ({ ...f, cpuType: value || undefined }));
+                    }}
+                    devices={createForm.devices ?? {}}
+                    onDevicesChange={(value) => {
+                      setRefusal({});
+                      setCreateForm((f) => ({ ...f, devices: value }));
+                    }}
+                    errors={refusal}
+                    disabled={createSubmitting}
+                  />
                   <label className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
                     <input
                       type="checkbox"
@@ -1286,6 +1443,7 @@ function TenantVmsPageInner() {
               {/* Step 3: Storage */}
               {wizardStep === 3 && (
                 <div className="space-y-4">
+                  <FieldProblem text={refusal.storage} />
                   <div>
                     <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
                       VM storage class (optional)
@@ -1636,6 +1794,12 @@ function TenantVmsPageInner() {
                         ? `After ${defaultLeaseDays} days`
                         : "Never"}
                   </p>
+                  {showsBackups && (
+                    <p>
+                      <span className="font-medium text-gray-700 dark:text-gray-300">Backups:</span>{" "}
+                      {backupPolicies.find(({ id }) => id === backupPolicyId)?.name ?? "None"}
+                    </p>
+                  )}
                   <p>
                     <span className="font-medium text-gray-700 dark:text-gray-300">Template:</span>{" "}
                     {createForm.content_item_id ? createForm.content_item_id : "—"}
@@ -1662,7 +1826,22 @@ function TenantVmsPageInner() {
                     {createForm.spec.compute.cpus} CPUs, {createForm.spec.compute.memorySizeMb} MB
                     RAM
                     {createForm.spec.compute.nestedVirtualization && ", nested virtualization"}
+                    {cpuType && `, CPU type ${cpuType}`}
                   </p>
+                  {devices.length > 0 && (
+                    <p>
+                      <span className="font-medium text-gray-700 dark:text-gray-300">Devices:</span>{" "}
+                      {describeDevices(devices)}
+                    </p>
+                  )}
+                  {placementGroup && (
+                    <p>
+                      <span className="font-medium text-gray-700 dark:text-gray-300">
+                        Placement group:
+                      </span>{" "}
+                      {placementGroup.name}
+                    </p>
+                  )}
                   <p>
                     <span className="font-medium text-gray-700 dark:text-gray-300">Storage:</span>{" "}
                     {createForm.spec.storage.disks.length} disk(s) —{" "}

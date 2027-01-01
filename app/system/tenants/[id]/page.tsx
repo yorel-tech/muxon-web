@@ -7,12 +7,15 @@ import { Card, CardContent, CardHeader } from "@/components/ui/atoms/card";
 import { Button } from "@/components/ui/atoms/button";
 import { Input } from "@/components/ui/atoms/input";
 import { ApprovalRulesCard } from "@/components/tenants/ApprovalRulesCard";
+import { BackupRulesCard } from "@/components/tenants/BackupRulesCard";
 import { LeaseRulesCard } from "@/components/tenants/LeaseRulesCard";
 import { AddUsersModal } from "@/components/users/AddUsersModal";
 import { TemporaryAccessModal } from "@/components/users/TemporaryAccessModal";
 import { useAuth } from "@/lib/auth-context";
 import { APPROVALS } from "@/lib/approvals";
 import { useCapabilities } from "@/lib/capabilities-context";
+import { BACKUPS } from "@/lib/backups";
+import { deviceLimits, deviceTypes, PLACEMENT, type DeviceType } from "@/lib/placement";
 import { LEASE_RULES } from "@/lib/lease";
 import { useProductInfo } from "@/lib/product-info-context";
 import { Select } from "@/components/ui/atoms/select";
@@ -26,6 +29,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft,
   CalendarClock,
+  DatabaseBackup,
   ClipboardCheck,
   Loader2,
   Pencil,
@@ -130,12 +134,15 @@ interface ResourceLimits {
   maxVms?: number;
   maxVolumes?: number;
   maxLoadBalancers?: number;
+  storageClassLimitsGb?: Record<string, number>;
+  /** How many devices of each type. A type that is left out gives none. */
+  devices?: Record<string, number>;
 }
 
 /** Sum of a limit over all grants, or null when any grant leaves it unlimited. */
 function totalGrantLimit(
   grants: TenantDatacenterGrant[] | undefined,
-  key: keyof ResourceLimits
+  key: Exclude<keyof ResourceLimits, "storageClassLimitsGb" | "devices">
 ): number | null {
   if (!grants?.length) return null;
   let total = 0;
@@ -376,6 +383,8 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
   const [editGrantSettingsModal, setEditGrantSettingsModal] =
     useState<TenantDatacenterGrant | null>(null);
   const [editLimitsForm, setEditLimitsForm] = useState<Record<string, string>>({});
+  const [editDeviceLimits, setEditDeviceLimits] = useState<Record<string, string>>({});
+  const [editDeviceTypes, setEditDeviceTypes] = useState<DeviceType[]>([]);
   const [editSettingsForm, setEditSettingsForm] = useState<{
     vmClassesStr: string;
     networkDomainsStr: string;
@@ -741,6 +750,20 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
     } finally {
       setEditGrantSubmitting(false);
     }
+    let types: DeviceType[] = [];
+    if (hasCapability(PLACEMENT) && can("placement", "viewHardware")) {
+      try {
+        types = await deviceTypes.list(datacenterId);
+      } catch {
+        // The other limits can be changed without them.
+      }
+    }
+    setEditDeviceTypes(types);
+    setEditDeviceLimits(
+      Object.fromEntries(
+        Object.entries(grant.limits?.devices ?? {}).map(([type, count]) => [type, String(count)])
+      )
+    );
     setEditGrantLimitsModal(grant);
     setEditLimitsForm({
       maxCpus: grant.limits?.maxCpus?.toString() ?? "",
@@ -801,7 +824,13 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
     setEditGrantError(null);
     try {
       const patchableGrant = await ensurePatchableGrant(g, datacenterId);
-      const limits: ResourceLimits = {};
+      const { storageClassLimitsGb } = g.limits ?? {};
+      const devices = deviceLimits(editDeviceLimits);
+      const limits: ResourceLimits = {
+        // Saving replaces all limits, so keep those that this form does not show.
+        ...(storageClassLimitsGb ? { storageClassLimitsGb } : {}),
+        ...(Object.keys(devices).length > 0 ? { devices } : {}),
+      };
       const maxCpus = parseOptionalInt(editLimitsForm.maxCpus ?? "");
       const maxMemoryGb = parseOptionalInt(editLimitsForm.maxMemoryGb ?? "");
       const maxStorageGb = parseOptionalInt(editLimitsForm.maxStorageGb ?? "");
@@ -1326,6 +1355,16 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                     label: "Leases",
                     icon: <CalendarClock className="h-4 w-4" />,
                     content: <LeaseRulesCard tenantId={id} />,
+                  },
+                ]
+              : []),
+            ...(hasCapability(BACKUPS) && can("backup", "managePolicies")
+              ? [
+                  {
+                    id: "backups",
+                    label: "Backups",
+                    icon: <DatabaseBackup className="h-4 w-4" />,
+                    content: <BackupRulesCard tenantId={id} />,
                   },
                 ]
               : []),
@@ -1866,6 +1905,29 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                   />
                 </div>
               </div>
+              {editDeviceTypes.length > 0 && (
+                <fieldset className="mt-4">
+                  <legend className="mb-2 text-sm font-medium text-gray-700">
+                    Devices that its VMs can have
+                  </legend>
+                  <div className="grid grid-cols-2 gap-3">
+                    {editDeviceTypes.map(({ name }) => (
+                      <Input
+                        key={name}
+                        label={name}
+                        aria-label={`Devices of the type ${name}`}
+                        type="number"
+                        min={0}
+                        value={editDeviceLimits[name] ?? ""}
+                        onChange={(e) =>
+                          setEditDeviceLimits((all) => ({ ...all, [name]: e.target.value }))
+                        }
+                        placeholder="None"
+                      />
+                    ))}
+                  </div>
+                </fieldset>
+              )}
               <div className="flex justify-end gap-2 mt-6">
                 <Button variant="secondary" onClick={() => setEditGrantLimitsModal(null)}>
                   Cancel
