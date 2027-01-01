@@ -5,6 +5,7 @@ export const VM_ACTIONS: { value: VmAction; label: string }[] = [
   { value: "RESIZE", label: "Resize" },
   { value: "DISKS", label: "Add and remove disks" },
   { value: "NETWORK_CARDS", label: "Add and remove network cards" },
+  { value: "DEVICES", label: "Add and remove USB and PCI devices" },
   { value: "SNAPSHOTS", label: "Take, revert to and delete snapshots" },
   { value: "ISO", label: "Attach and eject ISOs" },
   { value: "PUBLISH_TEMPLATE", label: "Publish as a template" },

@@ -58,7 +58,7 @@ import {
   describeGroupRule,
   fetchPlacementGroups,
   fetchTenantHardware,
-  PLACEMENT,
+  DEVICE_TYPES,
   PLACEMENT_GROUPS,
   placementRefusal,
   usableDevices,
@@ -481,7 +481,7 @@ function TenantVmsPageInner() {
   // Both are loaded each time the wizard opens, because the limits get used up.
   // If they cannot be loaded, the wizard leaves the fields out.
   const { data: hardware } = useLoaded(
-    createModalOpen && hasCapability(PLACEMENT) && tenantId && datacenterId ? loadHardware : null
+    createModalOpen && hasCapability(DEVICE_TYPES) && tenantId && datacenterId ? loadHardware : null
   );
   const loadGroups = useCallback(
     () => fetchPlacementGroups(tenantId!, datacenterId!),

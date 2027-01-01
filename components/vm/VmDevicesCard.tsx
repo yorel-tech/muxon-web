@@ -12,9 +12,11 @@ import { Input } from "@/components/ui/atoms/input";
 import { Select } from "@/components/ui/atoms/select";
 import { Modal } from "@/components/ui/molecules/modal";
 import {
+  addVmDevice,
   addVmDisk,
   addVmNic,
   fetchVmStorageClasses,
+  removeVmDevice,
   removeVmDisk,
   removeVmNic,
   type VmOperationResponse,
@@ -23,10 +25,18 @@ import { useSubnetChoices } from "@/components/vm/NicFields";
 import { fetchTenantDatacenters } from "@/lib/api/networking";
 import type { HeldRequest } from "@/lib/approvals";
 import { useCapabilities } from "@/lib/capabilities-context";
+import {
+  DEVICE_TYPES,
+  fetchTenantHardware,
+  needsStop,
+  usableDevices,
+  type TenantHardware,
+} from "@/lib/placement";
+import { useProductInfo } from "@/lib/product-info-context";
 import { vmEstimate } from "@/lib/showback";
 import { useLoaded } from "@/lib/use-loaded";
 import { formatMb } from "@/lib/vm";
-import { describeDisk, describeNic, deviceSlot } from "@/lib/vm-devices";
+import { describeDevice, describeDisk, describeNic, deviceSlot } from "@/lib/vm-devices";
 import { closedReason } from "@/lib/vm-actions";
 import { useVmTasks } from "@/lib/vm-tasks-context";
 import type { Vm } from "@/types/vm";
@@ -36,6 +46,8 @@ interface Props {
   tenantId: string | null;
   onStarted: () => void;
 }
+
+type DialogKind = "disk" | "nic" | "device";
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : "Unknown error";
@@ -73,7 +85,7 @@ function DeviceRow({
 }: {
   text: string;
   /** Absent for a device that cannot be removed. */
-  remove?: { label: string; disabled: boolean; onClick: () => void };
+  remove?: { label: string; title?: string; disabled: boolean; onClick: () => void };
 }) {
   return (
     <li className="flex min-h-10 items-center justify-between gap-3 py-1 text-sm text-content">
@@ -82,7 +94,7 @@ function DeviceRow({
         <button
           type="button"
           aria-label={remove.label}
-          title={remove.label}
+          title={remove.title ?? remove.label}
           disabled={remove.disabled}
           onClick={remove.onClick}
           className="rounded-lg p-2 text-console-muted transition-colors hover:bg-sunken hover:text-content disabled:cursor-not-allowed disabled:opacity-50"
@@ -356,17 +368,106 @@ function AddNicDialog({
   );
 }
 
-/** A VM's disks and network cards, with adding and removing while it is running or stopped. */
+function AddDeviceDialog({
+  vm,
+  tenantId,
+  hardware,
+  onClose,
+  onAdded,
+}: {
+  vm: Vm;
+  tenantId: string;
+  hardware: TenantHardware | null;
+  onClose: () => void;
+  onAdded: (response: VmOperationResponse) => void;
+}) {
+  const [type, setType] = useState("");
+  const [held, setHeld] = useState<HeldRequest | null>(null);
+  const { submitting, error, submit } = useSubmit((response) =>
+    response.approval ? setHeld(response.approval) : onAdded(response)
+  );
+  const types = usableDevices(hardware).map((device) => ({
+    ...device,
+    problem: !device.available
+      ? "no server has one"
+      : device.left === 0
+        ? "none left in the limit"
+        : needsStop(device.kind, vm) && "stop the VM first",
+  }));
+  const chosen = types.find(({ name, problem }) => name === type && !problem);
+  const hasPci = vm.devices?.some(({ kind }) => kind === "PCI");
+
+  if (held) return <HeldDialog held={held} onClose={onClose} />;
+
+  return (
+    <Modal isOpen onClose={onClose} title={`Add device — ${vm.name}`}>
+      <form
+        className="space-y-4"
+        onSubmit={(event) =>
+          void submit(event, () => addVmDevice(tenantId, vm.id, chosen?.name ?? ""))
+        }
+      >
+        <ErrorLine error={error} />
+        <Select
+          label="Device"
+          placeholder="Select a device"
+          value={type}
+          onChange={setType}
+          options={types.map(({ name, description, limit, left, problem }) => ({
+            value: name,
+            label: `${name}${description ? `: ${description}` : ""} (${
+              problem || `${left} of ${limit} left for this tenant`
+            })`,
+            disabled: Boolean(problem),
+          }))}
+          fullWidth
+        />
+        <p className="text-sm text-console-muted">
+          The VM has it for itself, also while it is stopped. With a device, the VM cannot be
+          suspended.
+        </p>
+        {chosen?.kind === "PCI" && !hasPci && (
+          <p className="text-sm text-content">
+            Some cards need a VM that was created with them. If the system in this VM does not find
+            the card, create a new VM with it.
+          </p>
+        )}
+        <DialogButtons
+          submitting={submitting}
+          disabled={!chosen}
+          label="Add device"
+          onCancel={onClose}
+        />
+      </form>
+    </Modal>
+  );
+}
+
+/** What a VM has plugged in, with adding and removing while it is running or stopped. */
 export function VmDevicesCard({ vm, tenantId, onStarted }: Props) {
   const { can } = useCapabilities();
   const { follow, reportRefused } = useVmTasks();
-  const [dialog, setDialog] = useState<"disk" | "nic" | null>(null);
+  const [dialog, setDialog] = useState<DialogKind | null>(null);
 
   const disks = vm.spec?.storage?.disks ?? [];
   const nics = vm.spec?.network?.nics ?? [];
+  const devices = vm.devices ?? [];
   // The same permission as attaching an ISO: both change what the VM has plugged in.
   const mayChange = Boolean(tenantId) && can("vm", "attachIso");
   const isOff = Boolean(vm.current_task) || (vm.status !== "ACTIVE" && vm.status !== "STOPPED");
+
+  const hasDeviceTypes = useProductInfo().hasCapability(DEVICE_TYPES);
+  const grantId = vm.tenant_datacenter_grant_id;
+  const loadHardware = useCallback(async () => {
+    const datacenters = await fetchTenantDatacenters(tenantId!);
+    const datacenter = datacenters.find((candidate) => candidate.grantId === grantId);
+    return datacenter ? fetchTenantHardware(tenantId!, datacenter.id) : null;
+  }, [tenantId, grantId]);
+  // Without an answer, the devices that the VM has are still there to see and remove.
+  const { data: hardware, reload: reloadHardware } = useLoaded(
+    hasDeviceTypes && mayChange ? loadHardware : null
+  );
+  const canUseDevices = usableDevices(hardware).length > 0;
 
   const followJob = (jobType: string, jobId: string) => {
     follow({ jobId, jobType, vmId: vm.id, vmName: vm.name });
@@ -390,9 +491,10 @@ export function VmDevicesCard({ vm, tenantId, onStarted }: Props) {
   const closed = {
     disk: closedReason(vm, "DISKS"),
     nic: closedReason(vm, "NETWORK_CARDS"),
+    device: closedReason(vm, "DEVICES"),
   };
 
-  const addButton = (label: string, kind: "disk" | "nic") =>
+  const addButton = (label: string, kind: DialogKind) =>
     mayChange && (
       <Button
         variant="secondary"
@@ -400,7 +502,11 @@ export function VmDevicesCard({ vm, tenantId, onStarted }: Props) {
         leftIcon={<Plus size={16} aria-hidden />}
         disabled={isOff || Boolean(closed[kind])}
         title={closed[kind]}
-        onClick={() => setDialog(kind)}
+        onClick={() => {
+          // What is left in the limit changes.
+          if (kind === "device") void reloadHardware();
+          setDialog(kind);
+        }}
       >
         {label}
       </Button>
@@ -414,7 +520,11 @@ export function VmDevicesCard({ vm, tenantId, onStarted }: Props) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Disks and network cards</CardTitle>
+        <CardTitle>
+          {devices.length > 0 || canUseDevices
+            ? "Disks, network cards and devices"
+            : "Disks and network cards"}
+        </CardTitle>
       </CardHeader>
       <CardContent className="py-2">
         <DeviceList title="Disks" empty="—" action={addButton("Add disk", "disk")}>
@@ -472,6 +582,41 @@ export function VmDevicesCard({ vm, tenantId, onStarted }: Props) {
             );
           })}
         </DeviceList>
+        {(devices.length > 0 || canUseDevices) && (
+          <DeviceList
+            title="USB and PCI devices"
+            empty="None"
+            action={canUseDevices && addButton("Add device", "device")}
+          >
+            {devices.map((device) => {
+              const waits = needsStop(device.kind, vm);
+              const isRunning = vm.status === "ACTIVE";
+              return (
+                <DeviceRow
+                  key={device.slot}
+                  text={describeDevice(device)}
+                  remove={
+                    mayChange
+                      ? {
+                          label: `Remove the device ${device.type}`,
+                          title: closed.device ?? (waits ? "Stop the VM first" : undefined),
+                          disabled: isOff || Boolean(device.state || closed.device || waits),
+                          onClick: () =>
+                            void remove(
+                              "VM_REMOVE_DEVICE",
+                              `Remove ${device.type} from "${vm.name}"?${
+                                isRunning ? " It disappears from the running VM at once." : ""
+                              }`,
+                              (tenant) => removeVmDevice(tenant, vm.id, device.slot)
+                            ),
+                        }
+                      : undefined
+                  }
+                />
+              );
+            })}
+          </DeviceList>
+        )}
       </CardContent>
       {tenantId && dialog === "disk" && (
         <AddDiskDialog
@@ -487,6 +632,15 @@ export function VmDevicesCard({ vm, tenantId, onStarted }: Props) {
           tenantId={tenantId}
           onClose={() => setDialog(null)}
           onAdded={added("VM_ADD_NIC")}
+        />
+      )}
+      {tenantId && dialog === "device" && (
+        <AddDeviceDialog
+          vm={vm}
+          tenantId={tenantId}
+          hardware={hardware}
+          onClose={() => setDialog(null)}
+          onAdded={added("VM_ADD_DEVICE")}
         />
       )}
     </Card>

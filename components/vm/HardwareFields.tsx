@@ -75,7 +75,8 @@ export function HardwareFields({
             />
           ))}
           <p className="text-xs text-console-muted">
-            The VM keeps them until it is deleted, also while it is stopped. It cannot be suspended.
+            The VM keeps them until you remove them, also while it is stopped. It cannot be
+            suspended.
           </p>
           <FieldProblem text={errors.devices} />
         </fieldset>

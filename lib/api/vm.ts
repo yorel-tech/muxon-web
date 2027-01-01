@@ -100,6 +100,22 @@ export async function removeVmNic(
   return apiDelete<VmOperationResponse>(`/api/v1/tenants/${tenantId}/vms/${vmId}/nics/${slot}`);
 }
 
+export async function addVmDevice(
+  tenantId: string,
+  vmId: string,
+  type: string
+): Promise<VmOperationResponse> {
+  return apiPost(`/api/v1/tenants/${tenantId}/vms/${vmId}/devices`, { type });
+}
+
+export async function removeVmDevice(
+  tenantId: string,
+  vmId: string,
+  slot: number
+): Promise<VmOperationResponse> {
+  return apiDelete<VmOperationResponse>(`/api/v1/tenants/${tenantId}/vms/${vmId}/devices/${slot}`);
+}
+
 /** The storage classes that the tenant can use in a datacenter. */
 export async function fetchVmStorageClasses(
   tenantId: string,

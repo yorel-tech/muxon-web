@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiDelete, apiGet, apiPost } from "@/lib/api";
 import {
+  addVmDevice,
   addVmDisk,
   addVmNic,
   fetchVmStorageClasses,
+  removeVmDevice,
   removeVmDisk,
   removeVmNic,
 } from "@/lib/api/vm";
@@ -36,6 +38,13 @@ describe("changing a VM's devices", () => {
       securityGroupIds: ["g"],
     });
     expect(apiDelete).toHaveBeenCalledWith("/api/v1/tenants/t/vms/v/nics/2");
+  });
+
+  it("adds and removes devices of the server", async () => {
+    await addVmDevice("t", "v", "l40s");
+    await removeVmDevice("t", "v", 3);
+    expect(apiPost).toHaveBeenCalledWith("/api/v1/tenants/t/vms/v/devices", { type: "l40s" });
+    expect(apiDelete).toHaveBeenCalledWith("/api/v1/tenants/t/vms/v/devices/3");
   });
 
   it("passes on why a change was refused", async () => {

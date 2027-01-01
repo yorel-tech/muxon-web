@@ -43,6 +43,7 @@ export type ApprovalKind =
   | "VM_RESTORE"
   | "VM_RESIZE"
   | "VM_DISK_ADD"
+  | "VM_DEVICE_ADD"
   | "VM_LEASE_RENEW"
   | "STACK_LEASE_RENEW";
 
@@ -223,6 +224,8 @@ export function describeRequest({
       return `Resize of ${targetName}`;
     case "VM_DISK_ADD":
       return `New disk for ${targetName}`;
+    case "VM_DEVICE_ADD":
+      return `New device for ${targetName}`;
     case "VM_LEASE_RENEW":
       return `Later expiry date for VM ${targetName}`;
     case "STACK_LEASE_RENEW":
@@ -246,6 +249,7 @@ export function describeChange(request: ApprovalRequest): string {
     return `${formatDetailDate(request.lease.from)} to ${formatDetailDate(request.lease.to)}`;
   }
   if (request.publication) return request.publication.notes || "—";
+  if (request.kind === "VM_DEVICE_ADD") return "One more device";
   const [first, ...others] = request.vms;
   if (!first) return "—";
   if (others.length > 0) return `${request.vms.length} VMs`;

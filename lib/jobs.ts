@@ -48,6 +48,8 @@ const JOB_NAMES: Record<string, string> = {
   VM_REMOVE_DISK: "Remove disk",
   VM_ADD_NIC: "Add network card",
   VM_REMOVE_NIC: "Remove network card",
+  VM_ADD_DEVICE: "Add device",
+  VM_REMOVE_DEVICE: "Remove device",
   VM_ATTACH_ISO: "Attach ISO",
   VM_DETACH_ISO: "Detach ISO",
   VM_PUBLISH_TEMPLATE: "Publish VM as template",

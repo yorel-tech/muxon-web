@@ -12,6 +12,7 @@ import {
   type CpuType,
   type CpuTypeInput,
   type DatacenterHardware,
+  type DeviceKind,
   type DeviceType,
   type DeviceTypeInput,
   type HostGroup,
@@ -176,6 +177,8 @@ export function CpuTypeModal({
 export function DeviceTypeModal({
   type,
   taken,
+  hasPci,
+  isProxmox,
   datacenterId,
   hardware,
   onClose,
@@ -184,11 +187,30 @@ export function DeviceTypeModal({
   type: DeviceType | null;
   /** The devices that other types stand for. */
   taken: string[];
+  /** Whether the edition also has PCI devices, not only USB. */
+  hasPci: boolean;
+  isProxmox: boolean;
 }) {
-  const [form, setForm] = useState<DeviceTypeInput>(type ?? { name: "", source: "" });
+  const [form, setForm] = useState<DeviceTypeInput>(
+    type ?? { name: "", kind: hasPci ? "PCI" : "USB", sources: [] }
+  );
   const change = (values: Partial<DeviceTypeInput>) => setForm((all) => ({ ...all, ...values }));
-  const free = hardware.devices.filter(({ source }) => !taken.includes(source));
-  const isFound = !type || free.some(({ source }) => source === type.source);
+  const isUsb = form.kind === "USB";
+  const takesSeveral = isUsb && isProxmox;
+  const free = hardware.devices.filter(
+    ({ source, kind }) => kind === form.kind && !taken.includes(source)
+  );
+  const options = [
+    ...free.map(({ source, description, count }) => ({
+      value: source,
+      label: `${description ? `${description}, ` : ""}${source} (${
+        count === 0 && isUsb ? "not plugged in" : `${count} found`
+      })`,
+    })),
+    ...(type?.sources ?? [])
+      .filter((source) => !free.some((device) => device.source === source))
+      .map((source) => ({ value: source, label: `${source} (none found)` })),
+  ];
 
   return (
     <ActionDialog
@@ -196,11 +218,12 @@ export function DeviceTypeModal({
       submitLabel={type ? "Save" : "Create device type"}
       onSubmit={async () => {
         if (!form.name.trim()) return "Enter a name.";
-        if (!form.source) return "Select the devices.";
+        if (form.sources.length === 0) return "Select the devices.";
         await deviceTypes.save(datacenterId, type?.id ?? null, {
           name: form.name.trim(),
           description: form.description || null,
-          source: form.source,
+          kind: form.kind,
+          sources: form.sources,
         });
         await onSaved();
       }}
@@ -214,7 +237,7 @@ export function DeviceTypeModal({
         helperText={
           type
             ? "Profiles, blueprints and limits use the name, so it stays."
-            : "Tenants see it, so say what it is, such as l40s."
+            : `Tenants see it, so say what it is, such as ${isUsb ? "license-dongle" : "l40s"}.`
         }
       />
       <TextField
@@ -222,21 +245,48 @@ export function DeviceTypeModal({
         value={form.description ?? ""}
         onChange={(description) => change({ description })}
       />
-      <SelectField
-        label="Devices"
-        value={form.source}
-        onChange={(source) => change({ source })}
-        placeholder="Select the devices"
-        options={[
-          ...free.map(({ source, description, count }) => ({
-            value: source,
-            label: `${description ? `${description}, ` : ""}${source} (${count} found)`,
-          })),
-          ...(isFound ? [] : [{ value: type.source, label: `${type.source} (none found)` }]),
-        ]}
-        disabled={Boolean(type && type.vms > 0)}
-        helperText="On Proxmox these are PCI resource mappings, which you add in Proxmox under Datacenter, Resource Mappings."
-      />
+      {hasPci && (
+        <SelectField
+          label="Kind"
+          value={form.kind}
+          onChange={(kind) => change({ kind: kind as DeviceKind, sources: [] })}
+          options={[
+            { value: "PCI", label: "PCI, such as GPUs" },
+            { value: "USB", label: "USB, such as license dongles" },
+          ]}
+          disabled={Boolean(type)}
+        />
+      )}
+      {takesSeveral ? (
+        <div>
+          <ChoiceList
+            label="Devices"
+            options={options}
+            value={form.sources}
+            onChange={(sources) => change({ sources })}
+            empty="No server has a free USB resource mapping."
+          />
+          <p className="mt-1.5 text-sm text-console-muted">
+            These are USB resource mappings, which you add in Proxmox under Datacenter, Resource
+            Mappings. Each identical device on one server needs a mapping of its own. Select them
+            all here.
+          </p>
+        </div>
+      ) : (
+        <SelectField
+          label="Devices"
+          value={form.sources[0] ?? ""}
+          onChange={(source) => change({ sources: source ? [source] : [] })}
+          placeholder="Select the devices"
+          options={options}
+          disabled={Boolean(type && type.vms > 0)}
+          helperText={
+            isProxmox
+              ? "These are PCI resource mappings, which you add in Proxmox under Datacenter, Resource Mappings."
+              : "The vendor and product of the devices that the servers have."
+          }
+        />
+      )}
     </ActionDialog>
   );
 }

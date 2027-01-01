@@ -1,10 +1,17 @@
 import type { VmGuarantee } from "@/lib/capacity";
 import type { VmBackupState } from "@/lib/backups";
-import type { GroupState } from "@/lib/placement";
+import type { DeviceKind, GroupState } from "@/lib/placement";
 
 /** A group of actions that the blueprint of a VM can close. */
 export type VmAction =
-  "RESIZE" | "DISKS" | "NETWORK_CARDS" | "SNAPSHOTS" | "ISO" | "PUBLISH_TEMPLATE" | "DELETE";
+  | "RESIZE"
+  | "DISKS"
+  | "NETWORK_CARDS"
+  | "DEVICES"
+  | "SNAPSHOTS"
+  | "ISO"
+  | "PUBLISH_TEMPLATE"
+  | "DELETE";
 
 /** How a VM is backed up. */
 export interface VmBackupSummary {
@@ -29,6 +36,8 @@ export interface Vm {
   current_task?: VmTask | null;
   /** What the user may not do because of the blueprint that the VM is from. */
   restricted_actions?: VmAction[] | null;
+  /** The devices of the server that it has. Only the answer for one VM has them. */
+  devices?: VmDevice[] | null;
   /** When the VM expires. Null when it does not. */
   lease?: Lease | null;
   /** How the VM is backed up. Null in an edition without backups. */
@@ -96,8 +105,18 @@ export interface VmSpec {
   os?: { type?: string; distribution?: string; version?: string };
 }
 
-/** Set while a disk or network card is being added or removed. */
+/** Set while a device is being added or removed. */
 export type DeviceState = "adding" | "removing";
+
+/** A device of the server that the VM has for itself. */
+export interface VmDevice {
+  /** Names it when it is removed. */
+  slot: number;
+  /** The name of its device type. */
+  type: string;
+  kind: DeviceKind;
+  state?: DeviceState | null;
+}
 
 export interface VmDisk {
   sizeMb: number;
