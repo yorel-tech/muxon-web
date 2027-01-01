@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/atoms/badge";
 import { Dropdown, DropdownOption } from "@/components/ui/molecules/dropdown";
 import { Button } from "@/components/ui/atoms/button";
 import { Input } from "@/components/ui/atoms/input";
+import { OvercommitSwitch } from "@/components/datacenter/OvercommitSwitch";
 import { motion, AnimatePresence } from "framer-motion";
 import { Plus, X, Loader2, CheckCircle2, Trash2 } from "lucide-react";
 import { RowActionsTrigger } from "@/components/DynamicContextMenu";
@@ -131,6 +132,7 @@ export default function DatacentersPage() {
   const [totalCpus, setTotalCpus] = useState<string>("1000");
   const [totalMemoryGb, setTotalMemoryGb] = useState<string>("4096");
   const [totalStorageGb, setTotalStorageGb] = useState<string>("20000");
+  const [allowsOvercommit, setAllowsOvercommit] = useState(false);
   const [providers, setProviders] = useState<{ id: string; name: string; type?: string }[]>([]);
   const [clusters, setClusters] = useState<{ id: string; name: string }[]>([]);
   const [loadingProviders, setLoadingProviders] = useState(false);
@@ -283,6 +285,7 @@ export default function DatacentersPage() {
     setTotalCpus("1000");
     setTotalMemoryGb("4096");
     setTotalStorageGb("20000");
+    setAllowsOvercommit(false);
     setClusters([]);
   };
 
@@ -322,6 +325,7 @@ export default function DatacentersPage() {
         settings: {
           vmClasses: ["small", "medium", "large"],
           networkDomains: ["private", "public"],
+          memoryOvercommitAllowed: allowsOvercommit,
         },
       };
 
@@ -627,6 +631,7 @@ export default function DatacentersPage() {
                     />
                   </div>
                 </div>
+                <OvercommitSwitch checked={allowsOvercommit} onChange={setAllowsOvercommit} />
               </div>
               <div className="sticky bottom-0 bg-white border-t border-gray-200 px-6 py-4 flex justify-end gap-3">
                 <Button variant="secondary" onClick={handleCloseWizard}>

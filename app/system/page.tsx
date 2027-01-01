@@ -3,6 +3,7 @@
 import { Card, CardContent, CardHeader } from "@/components/ui/atoms/card";
 import { Button } from "@/components/ui/atoms/button";
 import { Input } from "@/components/ui/atoms/input";
+import { OvercommitSwitch } from "@/components/datacenter/OvercommitSwitch";
 import { motion, AnimatePresence } from "framer-motion";
 import { useState, useEffect } from "react";
 import {
@@ -153,8 +154,7 @@ export default function SystemDashboardPage() {
   // Datacenter wizard form state
   const [datacenterName, setDatacenterName] = useState<string>("");
   const [datacenterDescription, setDatacenterDescription] = useState<string>("");
-  const [datacenterCpuOvercommit, setDatacenterCpuOvercommit] = useState<string>("4.0");
-  const [datacenterMemoryOvercommit, setDatacenterMemoryOvercommit] = useState<string>("1.5");
+  const [allowsOvercommit, setAllowsOvercommit] = useState(false);
   const [datacenterVmClasses, setDatacenterVmClasses] = useState<string>("small,medium,large");
   const [datacenterStorageClasses, setDatacenterStorageClasses] =
     useState<string>("gold,silver,bronze");
@@ -502,8 +502,7 @@ export default function SystemDashboardPage() {
           providerId: selectedProvider,
           description: datacenterDescription,
           settings: {
-            defaultCpuOvercommitRatio: parseFloat(datacenterCpuOvercommit) || 4.0,
-            defaultMemoryOvercommitRatio: parseFloat(datacenterMemoryOvercommit) || 1.5,
+            memoryOvercommitAllowed: allowsOvercommit,
             vmClasses: datacenterVmClasses.split(",").map((s) => s.trim()),
             storageClasses: datacenterStorageClasses.split(",").map((s) => s.trim()),
             networkDomains: datacenterNetworkDomains.split(",").map((s) => s.trim()),
@@ -913,30 +912,7 @@ export default function SystemDashboardPage() {
               <h4 className="text-sm font-medium text-gray-700 mb-3">
                 Datacenter Settings (Optional)
               </h4>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    CPU Overcommit Ratio
-                  </label>
-                  <Input
-                    type="text"
-                    placeholder="4.0"
-                    value={datacenterCpuOvercommit}
-                    onChange={(e) => setDatacenterCpuOvercommit(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Memory Overcommit Ratio
-                  </label>
-                  <Input
-                    type="text"
-                    placeholder="1.5"
-                    value={datacenterMemoryOvercommit}
-                    onChange={(e) => setDatacenterMemoryOvercommit(e.target.value)}
-                  />
-                </div>
-              </div>
+              <OvercommitSwitch checked={allowsOvercommit} onChange={setAllowsOvercommit} />
               <div className="mt-4">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   VM Classes (comma-separated)

@@ -7,6 +7,7 @@ import { LoadError } from "@/components/ui/molecules/load-error";
 import { DataRegion } from "@/components/ui/organisms/data-region";
 import { Loader2 } from "lucide-react";
 import { apiGet } from "@/lib/api";
+import { describeGrantGuarantee, type GrantGuarantee } from "@/lib/capacity";
 import { useTenantId } from "@/lib/use-tenant-id";
 
 /** ResourceLimits per OpenAPI commons */
@@ -27,6 +28,7 @@ interface TenantDatacenterGrant {
   datacenter?: { id: string; name?: string; description?: string };
   access?: boolean;
   limits?: ResourceLimits;
+  guarantee?: GrantGuarantee | null;
 }
 
 function formatLimits(l: ResourceLimits | undefined): string {
@@ -106,6 +108,20 @@ export default function TenantDatacentersPage() {
       ),
       sortable: false,
     },
+    ...(grants.some(({ guarantee }) => guarantee)
+      ? [
+          {
+            key: "guarantee",
+            header: "Guaranteed",
+            cell: ({ guarantee }: TenantDatacenterGrant) => (
+              <span className="text-gray-600 dark:text-gray-400 text-sm">
+                {guarantee ? describeGrantGuarantee(guarantee) : "None"}
+              </span>
+            ),
+            sortable: false,
+          },
+        ]
+      : []),
   ];
 
   return (
