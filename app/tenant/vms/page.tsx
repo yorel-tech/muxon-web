@@ -31,6 +31,7 @@ import {
   type InstallChoice,
 } from "@/components/vm/InstallFromIsoFields";
 import { ExpiryField, useLeaseRules } from "@/components/vm/ExpiryField";
+import { FieldProblem, HardwareFields } from "@/components/vm/HardwareFields";
 import { NicFields, useSubnetChoices } from "@/components/vm/NicFields";
 import { useVmActions } from "@/components/vm/useVmActions";
 import { VmStatusBadge } from "@/components/vm/VmStatusBadge";
@@ -52,6 +53,16 @@ import {
 } from "@/lib/backups";
 import { daysWithoutDate, newExpiryHint } from "@/lib/lease";
 import { describeError } from "@/lib/networking";
+import {
+  describeDevices,
+  describeGroupRule,
+  fetchPlacementGroups,
+  fetchTenantHardware,
+  PLACEMENT,
+  placementRefusal,
+  usableDevices,
+  type PlacementField,
+} from "@/lib/placement";
 import { useProductInfo } from "@/lib/product-info-context";
 import { vmEstimate } from "@/lib/showback";
 import { useLoaded } from "@/lib/use-loaded";
@@ -137,6 +148,11 @@ interface VmCreateForm {
   expires?: string;
   /** Unset for the default of the tenant. */
   backupPolicyId?: string;
+  placementGroupId?: string;
+  /** Empty for the default of the size or the datacenter. */
+  cpuType?: string;
+  /** How many devices of each type. */
+  devices?: Record<string, number>;
   /** First-boot user for Linux images with cloud-init. */
   login?: { username: string; password: string; sshKey: string };
 }
@@ -150,6 +166,14 @@ const WIZARD_STEPS = [
   "OS",
   "Review",
 ] as const;
+/** The step that has the field which caused a refused placement. */
+const STEP_OF: Record<PlacementField, number> = {
+  group: 0,
+  cpuType: 2,
+  devices: 2,
+  memory: 2,
+  storage: 3,
+};
 const NAME_PATTERN = /^[a-zA-Z0-9]([-a-zA-Z0-9]*[a-zA-Z0-9])?$/;
 
 function defaultVmSpec(): VmSpec {
@@ -221,6 +245,7 @@ function TenantVmsPageInner() {
   const [createForm, setCreateForm] = useState<VmCreateForm>(() => defaultCreateForm(""));
   const [createSubmitting, setCreateSubmitting] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<Partial<Record<PlacementField, string>>>({});
   const [useFromTemplate, setUseFromTemplate] = useState(false);
   const [templateLibraryId, setTemplateLibraryId] = useState("");
   const [templateItems, setTemplateItems] = useState<ContentItemRow[]>([]);
@@ -415,6 +440,33 @@ function TenantVmsPageInner() {
   );
   const stacks = useLoaded(tenantId && datacenterId ? loadStacks : null);
 
+  const hasPlacement = hasCapability(PLACEMENT);
+  const loadHardware = useCallback(
+    () => fetchTenantHardware(tenantId!, datacenterId!),
+    [tenantId, datacenterId]
+  );
+  // Both are loaded each time the wizard opens, because the limits get used up.
+  // If they cannot be loaded, the wizard leaves the fields out.
+  const { data: hardware } = useLoaded(
+    createModalOpen && hasPlacement && tenantId && datacenterId ? loadHardware : null
+  );
+  const loadGroups = useCallback(
+    () => fetchPlacementGroups(tenantId!, datacenterId!),
+    [tenantId, datacenterId]
+  );
+  const { data: placementGroups } = useLoaded(
+    createModalOpen && hasPlacement && can("placement", "viewGroups") && tenantId && datacenterId
+      ? loadGroups
+      : null
+  );
+  // What the chosen datacenter does not have does not count.
+  const placementGroup = placementGroups?.find(({ id }) => id === createForm.placementGroupId);
+  const cpuType = hardware?.cpuTypes.find(({ name }) => name === createForm.cpuType)?.name ?? "";
+  const devices = usableDevices(hardware).flatMap(({ name }) => {
+    const count = createForm.devices?.[name] ?? 0;
+    return count > 0 ? [{ type: name, count }] : [];
+  });
+
   // Presets are optional: if they cannot be loaded, the wizard still offers a custom size.
   useEffect(() => {
     const grantId = createForm.tenant_datacenter_grant_id;
@@ -566,6 +618,7 @@ function TenantVmsPageInner() {
     setCreateModalOpen(true);
     setWizardStep(0);
     setCreateError(null);
+    setRefusal({});
     const base = defaultCreateForm(grants[0]?.id ?? "");
     setUseFromTemplate(false);
     setTemplateLibraryId("");
@@ -746,6 +799,7 @@ function TenantVmsPageInner() {
       return;
     }
     setCreateError(null);
+    setRefusal({});
     if (!tenantId) {
       setCreateError("Tenant is not resolved yet.");
       return;
@@ -766,11 +820,13 @@ function TenantVmsPageInner() {
           : {}),
         ...(createForm.expires ? { expires_at: new Date(createForm.expires).toISOString() } : {}),
         ...(backupPolicyId ? { backup_policy_id: backupPolicyId } : {}),
+        ...(placementGroup ? { placement_group_id: placementGroup.id } : {}),
         ...(approval.note ? { approval_note: approval.note } : {}),
         ...(install ? installPayload(install) : {}),
         ...loginCustomization(),
         spec: {
-          compute: createForm.spec.compute,
+          compute: { ...createForm.spec.compute, ...(cpuType ? { cpuType } : {}) },
+          ...(devices.length > 0 ? { devices } : {}),
           storage: createForm.spec.storage,
           network: createForm.spec.network?.nics?.length
             ? {
@@ -805,7 +861,15 @@ function TenantVmsPageInner() {
       setCreateForm(defaultCreateForm(grants[0]?.id ?? ""));
       await loadVms();
     } catch (e) {
-      setCreateError(e instanceof Error ? e.message : "Failed to create VM.");
+      const refused = placementRefusal(e);
+      if (refused?.field) {
+        setRefusal({ [refused.field]: refused.message });
+        setWizardStep(STEP_OF[refused.field]);
+      } else {
+        setCreateError(
+          refused?.message ?? (e instanceof Error ? e.message : "Failed to create VM.")
+        );
+      }
     } finally {
       setCreateSubmitting(false);
     }
@@ -1003,6 +1067,27 @@ function TenantVmsPageInner() {
                       ]}
                       disabled={createSubmitting}
                     />
+                  )}
+                  {(placementGroups?.length ?? 0) > 0 && (
+                    <div>
+                      <SelectField
+                        label="Placement group (optional)"
+                        value={placementGroup?.id ?? ""}
+                        onChange={(id) => {
+                          setRefusal({});
+                          setCreateForm((f) => ({ ...f, placementGroupId: id || undefined }));
+                        }}
+                        options={[
+                          { value: "", label: "No group" },
+                          ...placementGroups!.map(({ id, name, rule, strength }) => ({
+                            value: id,
+                            label: `${name} (${describeGroupRule(rule, strength).toLowerCase()})`,
+                          })),
+                        ]}
+                        disabled={createSubmitting}
+                      />
+                      <FieldProblem text={refusal.group} />
+                    </div>
                   )}
                   <p className="text-xs text-gray-500 dark:text-gray-400">
                     Name: letters, numbers, hyphens only; 1–63 characters.
@@ -1311,6 +1396,22 @@ function TenantVmsPageInner() {
                   <p className="text-xs text-gray-500 dark:text-gray-400">
                     CPUs: 1–128. Memory: 512 MB–1 TB.
                   </p>
+                  <FieldProblem text={refusal.memory} />
+                  <HardwareFields
+                    hardware={hardware}
+                    cpuType={cpuType}
+                    onCpuTypeChange={(value) => {
+                      setRefusal({});
+                      setCreateForm((f) => ({ ...f, cpuType: value || undefined }));
+                    }}
+                    devices={createForm.devices ?? {}}
+                    onDevicesChange={(value) => {
+                      setRefusal({});
+                      setCreateForm((f) => ({ ...f, devices: value }));
+                    }}
+                    errors={refusal}
+                    disabled={createSubmitting}
+                  />
                   <label className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
                     <input
                       type="checkbox"
@@ -1342,6 +1443,7 @@ function TenantVmsPageInner() {
               {/* Step 3: Storage */}
               {wizardStep === 3 && (
                 <div className="space-y-4">
+                  <FieldProblem text={refusal.storage} />
                   <div>
                     <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
                       VM storage class (optional)
@@ -1724,7 +1826,22 @@ function TenantVmsPageInner() {
                     {createForm.spec.compute.cpus} CPUs, {createForm.spec.compute.memorySizeMb} MB
                     RAM
                     {createForm.spec.compute.nestedVirtualization && ", nested virtualization"}
+                    {cpuType && `, CPU type ${cpuType}`}
                   </p>
+                  {devices.length > 0 && (
+                    <p>
+                      <span className="font-medium text-gray-700 dark:text-gray-300">Devices:</span>{" "}
+                      {describeDevices(devices)}
+                    </p>
+                  )}
+                  {placementGroup && (
+                    <p>
+                      <span className="font-medium text-gray-700 dark:text-gray-300">
+                        Placement group:
+                      </span>{" "}
+                      {placementGroup.name}
+                    </p>
+                  )}
                   <p>
                     <span className="font-medium text-gray-700 dark:text-gray-300">Storage:</span>{" "}
                     {createForm.spec.storage.disks.length} disk(s) —{" "}

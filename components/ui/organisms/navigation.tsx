@@ -23,6 +23,7 @@ import {
   Settings,
   Shield,
   SlidersHorizontal,
+  Split,
   Tags,
   Users,
   BookCheck,
@@ -33,6 +34,7 @@ import {
 import { APPROVALS } from "@/lib/approvals";
 import { BACKUPS } from "@/lib/backups";
 import { useCapabilities } from "@/lib/capabilities-context";
+import { PLACEMENT } from "@/lib/placement";
 import { useProductInfo } from "@/lib/product-info-context";
 import { PUBLISHED_BLUEPRINTS } from "@/lib/published-blueprints";
 import { SHOWBACK_CAPABILITY } from "@/lib/showback";
@@ -210,6 +212,16 @@ const TENANT_NAV: NavGroup[] = [
         requires: { capability: BACKUPS, permission: { bucket: "backup", flag: "view" } },
       },
       { id: "stacks", label: "Stacks", icon: Layers, href: "/tenant/stacks" },
+      {
+        id: "placement-groups",
+        label: "Placement groups",
+        icon: Split,
+        href: "/tenant/placement-groups",
+        requires: {
+          capability: PLACEMENT,
+          permission: { bucket: "placement", flag: "viewGroups" },
+        },
+      },
       { id: "blueprints", label: "Blueprints", icon: LayoutTemplate, href: "/tenant/blueprints" },
       {
         id: "published-blueprints",

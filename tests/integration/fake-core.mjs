@@ -17,6 +17,14 @@ const SHOWBACK_ALLOWED = {
   blueprint: ["view", "deploy", "managePublished", "publish"],
   approval: ["manageRules", "decideAny", "decide"],
   backup: ["managePolicies", "view", "create", "manage", "restore"],
+  placement: [
+    "viewGroups",
+    "manageGroups",
+    "viewPolicies",
+    "managePolicies",
+    "viewHardware",
+    "manageHardware",
+  ],
 };
 
 let db;
@@ -75,6 +83,20 @@ function reset(options = {}) {
     backups: [],
     deletedVms: [],
     templates: [{ id: "tpl-1", name: "Windows 2025", contentType: "vm_template" }],
+    placementGroups: [],
+    hostGroups: [],
+    placementPolicies: [],
+    cpuTypes: [],
+    deviceTypes: [],
+    /** What the servers of the datacenter have. */
+    hardware: {
+      nodes: [
+        { id: "node-1", name: "pve-1", cpuVendor: "Intel", cpuFlags: ["avx2"] },
+        { id: "node-2", name: "pve-2", cpuVendor: "Intel", cpuFlags: [] },
+      ],
+      cpuModels: ["host", "x86-64-v2-AES", "x86-64-v3", "EPYC"],
+      devices: [{ source: "l40s", description: "NVIDIA L40S", count: 2 }],
+    },
     /** The most vCPUs that a VM can have within the quota. */
     quotaCpus: Infinity,
   };
@@ -87,8 +109,9 @@ function reset(options = {}) {
 reset();
 
 class Refusal extends Error {
-  constructor(status, message, code = "REFUSED") {
+  constructor(status, message, code = "REFUSED", details = undefined) {
     super(message);
+    this.details = details;
     this.status = status;
     this.code = code;
   }
@@ -368,6 +391,117 @@ const backupOf = (policyId) =>
         policy_name: find(db.backupPolicies, policyId).name,
       }
     : { status: "NONE" };
+
+const named = (list, ids = []) => ids.map((id) => ({ id, name: find(list, id).name }));
+const noPlace = (message, details) => new Refusal(422, message, "PLACEMENT_IMPOSSIBLE", details);
+/** Each server can hold one VM of a group that keeps its VMs apart. */
+const placementGroup = (group) => {
+  const vms = db.vms.filter((vm) => vm.placement_group?.id === group.id);
+  const isMet = group.rule === "TOGETHER" || vms.length <= db.hardware.nodes.length;
+  return {
+    strength: "PREFERRED",
+    ...group,
+    state: isMet ? "MET" : "NOT_MET",
+    vms: vms.map(({ id, name }) => ({ id, name })),
+  };
+};
+const groupOf = (groupId) => {
+  if (!groupId) return {};
+  const { id, name } = find(db.placementGroups, groupId);
+  return { placement_group: { id, name } };
+};
+const vmWithGroup = (vm) => ({
+  ...vmWithLease(vm),
+  ...(vm.placement_group
+    ? {
+        placement_group: {
+          ...vm.placement_group,
+          state: placementGroup(find(db.placementGroups, vm.placement_group.id)).state,
+        },
+      }
+    : {}),
+});
+const devicesInUse = (type) =>
+  db.vms
+    .flatMap((vm) => vm.spec?.devices ?? [])
+    .filter((device) => device.type === type)
+    .reduce((sum, { count = 1 }) => sum + count, 0);
+/** Refuses a VM that no server can hold. */
+const checkPlacement = ({ placement_group_id: groupId, spec }) => {
+  if (groupId) {
+    const group = placementGroup(find(db.placementGroups, groupId));
+    if (
+      group.rule === "APART" &&
+      group.strength === "REQUIRED" &&
+      group.vms.length >= db.hardware.nodes.length
+    ) {
+      const message = "No server is free of the other VMs in the placement group.";
+      throw noPlace(message, { placementGroup: message });
+    }
+  }
+  for (const { type, count = 1 } of spec?.devices ?? []) {
+    if (devicesInUse(type) + count > db.hardware.devices[0].count) {
+      const message = `No server has ${count} free ${type}.`;
+      throw noPlace(message, { deviceType: message });
+    }
+  }
+};
+const usesHostGroup = (id) => db.placementPolicies.filter((policy) => policy.hostGroupId === id);
+const hostGroup = ({ nodeIds, ...group }) => ({
+  ...group,
+  nodes: named(db.hardware.nodes, nodeIds),
+  policies: usesHostGroup(group.id).map(({ id, name }) => ({ id, name })),
+});
+/** VMs whose test says which system they run, and on which server. */
+const vmsOfPolicy = (policy) => db.vms.filter((vm) => policy.osTypes.includes(vm.osType));
+const breaking = (policy) => {
+  const { nodeIds } = find(db.hostGroups, policy.hostGroupId);
+  return vmsOfPolicy(policy).filter(
+    (vm) => nodeIds.includes(vm.nodeId) !== (policy.effect === "RUN_ON")
+  );
+};
+const counts = (policy) => ({
+  vms: vmsOfPolicy(policy).length,
+  broken: breaking(policy).length,
+});
+const placementPolicy = ({ hostGroupId, tenantIds, templateIds, deviceTypeIds, ...policy }) => ({
+  ...policy,
+  hostGroup: named(db.hostGroups, [hostGroupId])[0],
+  tenants: named(db.tenants, tenantIds),
+  templates: named(db.templates, templateIds),
+  deviceTypes: named(db.deviceTypes, deviceTypeIds),
+  ...counts({ hostGroupId, ...policy }),
+});
+const cpuType = (type) => ({
+  ...type,
+  nodes: db.hardware.nodes
+    .filter(({ cpuFlags }) => type.flags.every((flag) => cpuFlags.includes(flag)))
+    .map(({ id, name }) => ({ id, name })),
+  vms: db.vms.filter((vm) => vm.spec?.compute?.cpuType === type.name).length,
+});
+const deviceType = (type) => ({
+  ...type,
+  nodes: [
+    {
+      id: "node-1",
+      name: "pve-1",
+      total: db.hardware.devices[0].count,
+      used: devicesInUse(type.name),
+    },
+  ],
+  vms: db.vms.filter((vm) => vm.spec?.devices?.some((device) => device.type === type.name)).length,
+});
+/** The calls to list, add, change and delete the objects of a datacenter. */
+const objectRoutes = (path, list, view, checkDelete = () => {}) => ({
+  [`GET ${path}`]: () => list().map(view),
+  [`POST ${path}`]: (p, body) => view(add(list(), body)),
+  [`PUT ${path}/:id`]: (p, body) => view(Object.assign(find(list(), p.id), body)),
+  [`DELETE ${path}/:id`]: (p) => {
+    checkDelete(p.id);
+    remove(list(), p.id);
+  },
+});
+
 const backupJob = (backupId, vmId, jobType) => ({
   backupId,
   jobId: deviceJob(vmId, jobType).operation_id,
@@ -410,6 +544,56 @@ const vmBackups = (vm) => {
 };
 
 const routes = {
+  // Before the policies, because an ID could be "preview".
+  [`POST ${S}/placement-policies/preview`]: (p, body) => counts(body),
+  ...objectRoutes(`${D}/placement-groups`, () => db.placementGroups, placementGroup),
+  ...objectRoutes(
+    `${S}/host-groups`,
+    () => db.hostGroups,
+    hostGroup,
+    (id) => {
+      const [policy] = usesHostGroup(id);
+      if (policy) throw new Refusal(409, `Placement policy ${policy.name} uses this host group`);
+    }
+  ),
+  ...objectRoutes(`${S}/placement-policies`, () => db.placementPolicies, placementPolicy),
+  ...objectRoutes(`${S}/cpu-types`, () => db.cpuTypes, cpuType),
+  ...objectRoutes(`${S}/device-types`, () => db.deviceTypes, deviceType),
+  [`GET ${S}/hardware`]: () => db.hardware,
+  [`GET ${S}/placement-violations`]: () =>
+    db.placementPolicies.flatMap((policy) =>
+      breaking(policy).map((vm) => ({
+        vmId: vm.id,
+        vmName: vm.name,
+        tenant: { id: vm.tenantId, name: "Example" },
+        node: named(db.hardware.nodes, [vm.nodeId])[0],
+        policy: { id: policy.id, name: policy.name },
+      }))
+    ),
+  [`GET ${D}/hardware-types`]: () => ({
+    cpuTypes: db.cpuTypes.map((type) => ({
+      name: type.name,
+      description: type.description,
+      isDefault: type.isDefault,
+      available: cpuType(type).nodes.length > 0,
+    })),
+    deviceTypes: db.deviceTypes.map(({ name, description }) => ({
+      name,
+      description,
+      limit: db.grants[0].limits?.devices?.[name] ?? 0,
+      used: devicesInUse(name),
+      available: true,
+    })),
+  }),
+  [`PUT ${D}/placement-groups/:group/vms/:vm`]: (p) => {
+    Object.assign(find(db.vms, p.vm), groupOf(p.group));
+    return placementGroup(find(db.placementGroups, p.group));
+  },
+  [`DELETE ${D}/placement-groups/:group/vms/:vm`]: (p) => {
+    delete find(db.vms, p.vm).placement_group;
+    return placementGroup(find(db.placementGroups, p.group));
+  },
+
   "GET /api/v1/backup-policies": () => db.backupPolicies.map(countedPolicy),
   "POST /api/v1/backup-policies": (p, body) =>
     countedPolicy(add(db.backupPolicies, savePolicy(body))),
@@ -515,6 +699,7 @@ const routes = {
           "governance.approvals",
           "governance.blueprints",
           "data.backup",
+          "compute.placement",
         ]
       : [],
   }),
@@ -820,9 +1005,12 @@ const routes = {
 
   [`GET ${T}/vms`]: (p, b, q) => paged(db.vms.map(vmWithLease))(p, b, q),
   [`POST ${T}/vms`]: (p, body) => {
+    const { placement_group_id: groupId, ...values } = body;
+    checkPlacement(body);
     const create = () => {
       const vm = add(db.vms, {
-        ...body,
+        ...values,
+        ...groupOf(groupId),
         tenantId: p.tenant,
         expiresAt: newExpiry(body.expires_at),
         status: body.status ?? "ACTIVE",
@@ -855,7 +1043,7 @@ const routes = {
   [`GET ${D}/storage-classes`]: () => ["standard"],
   [`GET ${T}/datacenters/:dc/storage-classes`]: () => ["standard", "fast"],
 
-  [`GET ${T}/vms/:vm`]: (p) => vmWithLease(find(db.vms, p.vm)),
+  [`GET ${T}/vms/:vm`]: (p) => vmWithGroup(find(db.vms, p.vm)),
   [`PUT ${T}/vms/:vm/lease`]: (p, body) => {
     const vm = find(db.vms, p.vm);
     const renewals = vm.renewals ?? 0;
@@ -944,6 +1132,7 @@ const routes = {
     remove(db.vms, p.vm);
     db.unmanagedVms.push(vm);
   },
+  [`PATCH ${T}/datacenters/:dc`]: (p, body) => Object.assign(db.grants[0], body),
   [`GET ${T}/datacenters/:dc`]: (p) => {
     const grant = db.grants.find(
       (item) => item.datacenterId === p.dc && (item.tenantId ?? p.tenant) === p.tenant
@@ -1265,6 +1454,10 @@ createServer(async (request, response) => {
     // Parts of the console that these tests are not about, such as task lists.
     return send(404, { code: "NOT_FOUND", message: "Not part of the stand-in" });
   } catch (error) {
-    send(error.status ?? 500, { code: error.code ?? "REFUSED", message: error.message });
+    send(error.status ?? 500, {
+      code: error.code ?? "REFUSED",
+      message: error.message,
+      details: error.details,
+    });
   }
 }).listen(Number(process.argv[2]));

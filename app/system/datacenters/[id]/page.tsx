@@ -13,6 +13,7 @@ import {
   Loader2,
   Pencil,
   Settings,
+  Split,
   FileText,
   Server,
   X,
@@ -23,12 +24,21 @@ import { DetailRow, formatDetailDate } from "@/components/entity-detail/DetailRo
 import { Tabs } from "@/components/ui/molecules/tabs";
 import { CapacityMeter } from "@/components/ui/molecules/capacity-meter";
 import { ExistingVmsTab } from "@/components/datacenter/ExistingVmsTab";
+import { PlacementTab } from "@/components/placement/PlacementTab";
 import { HealthBadge, formatNodes } from "@/components/datacenter/HealthBadge";
 import { formatGb, measuredCapacity } from "@/lib/capacity";
+import { useCapabilities } from "@/lib/capabilities-context";
+import { PLACEMENT } from "@/lib/placement";
+import { useProductInfo } from "@/lib/product-info-context";
 import type { DatacenterDetail } from "@/types/datacenter";
 
 export default function DatacenterDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const { hasCapability } = useProductInfo();
+  const { can } = useCapabilities();
+  const showsPlacement =
+    hasCapability(PLACEMENT) &&
+    (can("placement", "viewPolicies") || can("placement", "viewHardware"));
   const searchParams = useSearchParams();
   const fromTenant = searchParams.get("from") === "tenant";
   const tenantId = searchParams.get("tenantId");
@@ -405,6 +415,16 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
                 </Card>
               ),
             },
+            ...(showsPlacement
+              ? [
+                  {
+                    id: "placement",
+                    label: "Placement",
+                    icon: <Split className="h-4 w-4" />,
+                    content: activeTab === "placement" && <PlacementTab datacenterId={id} />,
+                  },
+                ]
+              : []),
             ...(isProxmox
               ? [
                   {
