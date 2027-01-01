@@ -35,6 +35,8 @@ let denied;
 /** Set in the Enterprise edition only. */
 let license;
 let leaseRules;
+/** The copies of Muxon itself. */
+let instances;
 
 /** Ends the connection without an answer, as when a copy of Core dies. */
 const DIED = Symbol("died");
@@ -106,6 +108,7 @@ function reset(options = {}) {
   readOnly = options.readOnly ?? false;
   denied = options.denied ?? [];
   license = options.license;
+  instances = options.instances;
 }
 reset();
 
@@ -704,6 +707,11 @@ const routes = {
         ]
       : [],
   }),
+  "GET /api/v1/system/instances": () => {
+    if (!instances) throw new Refusal(503, "The database does not answer");
+    return instances;
+  },
+  "PUT /test/instances": (p, body) => (instances = body),
   "GET /api/v1/enterprise/license": () => {
     if (!license) throw new Refusal(404, "Not found");
     return license;
