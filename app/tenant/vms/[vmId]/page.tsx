@@ -21,7 +21,7 @@ import { VmStatusBadge } from "@/components/vm/VmStatusBadge";
 import { ApiError } from "@/lib/api";
 import { BACKUPS } from "@/lib/backups";
 import { useCapabilities } from "@/lib/capabilities-context";
-import { describeDevices, PLACEMENT } from "@/lib/placement";
+import { describeDevices, PLACEMENT_GROUPS } from "@/lib/placement";
 import { useProductInfo } from "@/lib/product-info-context";
 import { fetchVm, fetchVmJobs, fetchVmSnapshots } from "@/lib/api/vm";
 import { describeClosed } from "@/lib/vm-actions";
@@ -193,7 +193,7 @@ export default function VmDetailPage({ params }: { params: Promise<{ vmId: strin
   const { hasCapability } = useProductInfo();
   const { can } = useCapabilities();
   const showsBackups = hasCapability(BACKUPS) && can("backup", "view");
-  const showsPlacement = hasCapability(PLACEMENT) && can("placement", "viewGroups");
+  const showsPlacement = hasCapability(PLACEMENT_GROUPS) && can("placement", "viewGroups");
   const isMissing = vm.error instanceof ApiError && vm.error.status === 404;
   const powerOptions = vm.data ? powerOptionsFor(vm.data) : [];
   const actions = vm.data ? optionsFor(vm.data) : [];

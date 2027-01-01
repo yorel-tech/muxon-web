@@ -31,7 +31,13 @@ export class Core {
   constructor(private readonly request: APIRequestContext) {}
 
   async reset(
-    options: { readOnly?: boolean; denied?: string[]; license?: EnterpriseLicense } = {}
+    options: {
+      readOnly?: boolean;
+      denied?: string[];
+      license?: EnterpriseLicense;
+      /** Of the datacenter. There are three otherwise. */
+      servers?: number;
+    } = {}
   ) {
     await this.request.post(`${CORE}/test/reset`, { data: options });
   }

@@ -21,6 +21,7 @@ import {
 import { useCapabilities } from "@/lib/capabilities-context";
 import { fetchTenantDatacenterGrants, grantDatacenterId } from "@/lib/content-library-placement";
 import { vmEstimate } from "@/lib/showback";
+import { fetchDefaultStorageClass } from "@/lib/storage-classes";
 import { useLoaded } from "@/lib/use-loaded";
 import { useVmTasks } from "@/lib/vm-tasks-context";
 import type { Vm } from "@/types/vm";
@@ -78,6 +79,11 @@ export function RestoreDialog({
     [tenantId, datacenterId]
   );
   const classes = useLoaded(datacenterId ? loadClasses : null);
+  const loadDefaultClass = useCallback(
+    () => fetchDefaultStorageClass(tenantId, datacenterId!),
+    [tenantId, datacenterId]
+  );
+  const { data: defaultClass } = useLoaded(datacenterId ? loadDefaultClass : null);
   const subnets = useSubnetChoices(tenantId, datacenterId);
   const subnet = subnets.data?.find(({ id }) => id === subnetId);
   const { policies, defaultId } = policiesFor(options.data, grantId);
@@ -87,7 +93,11 @@ export function RestoreDialog({
   const estimate = useEstimate(
     mode === "NEW" && cpus && memoryMb && diskMb
       ? vmEstimate(tenantId, [
-          { cpus, memoryMb, disks: [{ sizeMb: diskMb, storageClass: storageClass || undefined }] },
+          {
+            cpus,
+            memoryMb,
+            disks: [{ sizeMb: diskMb, storageClass: storageClass || (defaultClass ?? undefined) }],
+          },
         ])
       : null
   );
@@ -207,7 +217,10 @@ export function RestoreDialog({
               value={storageClass}
               onChange={setStorageClass}
               options={[
-                { value: "", label: "Default" },
+                {
+                  value: "",
+                  label: defaultClass ? `Default (${defaultClass})` : "Default",
+                },
                 ...(classes.data ?? []).map((value) => ({ value, label: value })),
               ]}
             />

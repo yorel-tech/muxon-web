@@ -32,9 +32,13 @@ async function fetchAll(tenantId: string) {
   );
   const datacenters = (items ?? [])
     .filter(({ access }) => access !== false)
-    .map(({ datacenterId, datacenter }) => {
+    .map(({ datacenterId, datacenter, placementGroupsAvailable }) => {
       const id = datacenterId ?? datacenter?.id ?? "";
-      return { id, name: datacenter?.name ?? id };
+      return {
+        id,
+        name: datacenter?.name ?? id,
+        isLargeEnough: placementGroupsAvailable !== false,
+      };
     });
   const groups = await Promise.all(
     datacenters.map(async ({ id, name }) =>
@@ -45,7 +49,11 @@ async function fetchAll(tenantId: string) {
       }))
     )
   );
-  return { datacenters, groups: groups.flat() };
+  return {
+    datacenters: datacenters.filter(({ isLargeEnough }) => isLargeEnough),
+    hasDatacenter: datacenters.length > 0,
+    groups: groups.flat(),
+  };
 }
 
 export default function PlacementGroupsPage() {
@@ -147,6 +155,12 @@ export default function PlacementGroupsPage() {
             )
           }
         />
+        {data?.hasDatacenter && data.datacenters.length === 0 && (
+          <p role="status" className="mb-4 text-sm text-content-secondary">
+            New placement groups need a datacenter with at least three servers, so that they still
+            work while one is down.
+          </p>
+        )}
         <DataRegion>
           {data ? (
             <Table

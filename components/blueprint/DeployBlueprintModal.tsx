@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Modal } from "@/components/ui/molecules/modal";
 import { Badge } from "@/components/ui/atoms/badge";
@@ -28,6 +28,8 @@ import { EMPTY_FORM, initialTexts, isComplete, valuesToSend } from "@/lib/publis
 import { blueprintEstimate } from "@/lib/showback";
 import { ExpiryField, useLeaseRules } from "@/components/vm/ExpiryField";
 import { newExpiryHint } from "@/lib/lease";
+import { fetchDefaultStorageClass } from "@/lib/storage-classes";
+import { useLoaded } from "@/lib/use-loaded";
 import { useVmTasks } from "@/lib/vm-tasks-context";
 import type { BlueprintDeployment, BlueprintInput, BlueprintInputType } from "@/types/blueprint";
 import type { BlueprintForm } from "@/types/published-blueprint";
@@ -112,6 +114,14 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
       return next;
     });
   };
+
+  const datacenterId = grants?.find(({ id }) => id === grantId)?.datacenterId;
+  const loadDefaultClass = useCallback(
+    () => fetchDefaultStorageClass(tenantId, datacenterId!),
+    [tenantId, datacenterId]
+  );
+  // Without it, the form just does not mention it.
+  const { data: defaultClass } = useLoaded(datacenterId ? loadDefaultClass : null);
 
   const stackNameValid = STACK_NAME.test(stackName);
   const complete =
@@ -224,6 +234,11 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
             value={grantId}
             onChange={changeGrant}
             disabled={submitting || !grants}
+            helperText={
+              defaultClass
+                ? `VMs without a storage class in the blueprint get ${defaultClass}.`
+                : undefined
+            }
             fullWidth
           />
         )}

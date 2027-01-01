@@ -51,6 +51,8 @@ export interface DatacenterDetail {
     providerType?: string;
     vmClasses?: string[];
     storageClasses?: string[];
+    /** For new VMs that name none. */
+    defaultStorageClass?: string;
     networkDomains?: string[];
     providerSpecificSettings?: Record<string, unknown>;
   };

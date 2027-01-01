@@ -77,7 +77,7 @@ function ChangeGroupDialog({
   );
 }
 
-/** The placement group of a VM. Enterprise only. */
+/** The placement group of a VM. */
 export function PlacementCard({
   vm,
   tenantId,
