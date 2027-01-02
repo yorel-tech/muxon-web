@@ -2,6 +2,7 @@ import { ApiError, apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
 import type {
   EdgeNode,
   EdgeNodeInput,
+  EdgeNodeLocation,
   FabricNetwork,
   FabricNetworkCreate,
   FloatingIp,
@@ -10,7 +11,11 @@ import type {
   LoadBalancerListener,
   LoadBalancerScheme,
   LoadBalancerTarget,
+  ManagedEdgeNodeInput,
   NatGateway,
+  NetworkPolicy,
+  PublicAddress,
+  PublicIpAssignment,
   PublicIpPool,
   Route,
   RouteTable,
@@ -23,6 +28,7 @@ import type {
   SubnetCreate,
   SubnetPermission,
   TenantDatacenter,
+  OutboundBlock,
   Vpc,
 } from "@/types/networking";
 
@@ -65,8 +71,20 @@ export const fetchVpcs = async (tenantId: string) =>
 
 export const createVpc = (
   tenantId: string,
-  body: { name: string; cidr: string; description?: string }
+  body: { name: string; cidr: string; description?: string; outboundAccess?: boolean }
 ) => apiPost<Vpc>(vpcsPath(tenantId), body);
+
+/** Why outbound access cannot be turned on, for a VPC or for a new one of the tenant. */
+export async function fetchOutboundBlock(
+  tenantId: string,
+  vpcId?: string
+): Promise<OutboundBlock | null> {
+  if (vpcId) return (await apiGet<Vpc>(`${vpcsPath(tenantId)}/${vpcId}`)).outboundBlockedBy ?? null;
+  const list = await apiGet<{ outboundAllowed?: boolean }>(
+    `${vpcsPath(tenantId)}?page=1&perPage=1`
+  );
+  return list.outboundAllowed === false ? "FORBIDDEN" : null;
+}
 
 /** The networking resources of one VPC. */
 export function vpcApi(tenantId: string, vpcId: string) {
@@ -78,7 +96,8 @@ export function vpcApi(tenantId: string, vpcId: string) {
 
   return {
     get: () => apiGet<Vpc>(vpc),
-    update: (body: { name: string; description: string }) => apiPut<Vpc>(vpc, body),
+    update: (body: { name: string; description: string; outboundAccess?: boolean }) =>
+      apiPut<Vpc>(vpc, body),
     remove: () => apiDelete(vpc),
 
     subnets: () => fetchAllPages<Subnet>(`${vpc}/subnets`),
@@ -158,8 +177,28 @@ const floatingIpsPath = (tenantId: string, datacenterId: string) =>
 export const fetchFloatingIps = (tenantId: string, datacenterId: string) =>
   apiGet<FloatingIp[]>(floatingIpsPath(tenantId, datacenterId));
 
-export const allocateFloatingIp = (tenantId: string, datacenterId: string) =>
-  apiPost<FloatingIp>(floatingIpsPath(tenantId, datacenterId), { datacenterId });
+/** Without an address, the tenant gets the lowest free one of its own. */
+export const allocateFloatingIp = (tenantId: string, datacenterId: string, ipAddress?: string) =>
+  apiPost<FloatingIp>(floatingIpsPath(tenantId, datacenterId), { ipAddress });
+
+export const fetchPublicAddresses = (tenantId: string, datacenterId: string) =>
+  apiGet<PublicAddress[]>(
+    `/api/v1/tenants/${tenantId}/datacenters/${datacenterId}/public-addresses`
+  );
+
+export const fetchTenantAssignments = (tenantId: string) =>
+  apiGet<PublicIpAssignment[]>(`/api/v1/admin/tenants/${tenantId}/public-ip-assignments`);
+
+/** What a system administrator lets a tenant have in its networks. */
+export function networkPolicyApi(tenantId: string) {
+  const path = `/api/v1/admin/tenants/${tenantId}/network-policy`;
+  return {
+    get: () => apiGet<NetworkPolicy>(path),
+    update: (
+      body: Pick<NetworkPolicy, "maxVpcs" | "maxSubnetsPerVpc" | "vpnAllowed" | "outboundAllowed">
+    ) => apiPut<NetworkPolicy>(path, body),
+  };
+}
 
 /** One floating IP. */
 export function floatingIpApi(tenantId: string, ip: FloatingIp) {
@@ -172,6 +211,13 @@ export function floatingIpApi(tenantId: string, ip: FloatingIp) {
   };
 }
 
+interface PublicIpPoolInput {
+  name: string;
+  description?: string;
+  firstAddress?: string;
+  lastAddress?: string;
+}
+
 /** What a system administrator sets up in a datacenter so that tenants can have networks. */
 export function datacenterNetworkApi(datacenterId: string) {
   const datacenter = `/api/v1/datacenters/${datacenterId}`;
@@ -179,19 +225,50 @@ export function datacenterNetworkApi(datacenterId: string) {
     fabricNetworks: () => apiGet<FabricNetwork[]>(`${datacenter}/fabric-networks`),
     createFabricNetwork: (body: FabricNetworkCreate) =>
       apiPost<FabricNetwork>(`${datacenter}/fabric-networks`, body),
+    /** Creates or adjusts the zone of the network again. */
+    provisionFabricNetwork: (id: string) =>
+      apiPost<FabricNetwork>(`${datacenter}/fabric-networks/${id}/provision`, {}),
     deleteFabricNetwork: (id: string) => apiDelete(`${datacenter}/fabric-networks/${id}`),
 
     publicIpPools: () => apiGet<PublicIpPool[]>(`${datacenter}/public-ip-pools`),
-    createPublicIpPool: (body: { name: string; cidr: string; description?: string }) =>
+    createPublicIpPool: (body: PublicIpPoolInput & { cidr: string }) =>
       apiPost<PublicIpPool>(`${datacenter}/public-ip-pools`, body),
+    updatePublicIpPool: (
+      id: string,
+      { name, description, firstAddress, lastAddress }: PublicIpPoolInput
+    ) =>
+      apiPut<PublicIpPool>(`${datacenter}/public-ip-pools/${id}`, {
+        name,
+        description,
+        firstAddress,
+        lastAddress,
+      }),
     deletePublicIpPool: (id: string) => apiDelete(`${datacenter}/public-ip-pools/${id}`),
+    assignments: (poolId: string) =>
+      apiGet<PublicIpAssignment[]>(`${datacenter}/public-ip-pools/${poolId}/assignments`),
+    assignAddresses: (
+      poolId: string,
+      body: { tenantId: string; firstAddress: string; lastAddress: string }
+    ) => apiPost<PublicIpAssignment>(`${datacenter}/public-ip-pools/${poolId}/assignments`, body),
+    removeAssignment: (poolId: string, id: string) =>
+      apiDelete(`${datacenter}/public-ip-pools/${poolId}/assignments/${id}`),
 
     edgeNodes: () => apiGet<EdgeNode[]>(`${datacenter}/network-edge-nodes`),
     createEdgeNode: (body: EdgeNodeInput) =>
       apiPost<EdgeNode>(`${datacenter}/network-edge-nodes`, body),
     updateEdgeNode: (id: string, body: EdgeNodeInput) =>
       apiPut<EdgeNode>(`${datacenter}/network-edge-nodes/${id}`, body),
-    deactivateEdgeNode: (id: string) => apiDelete(`${datacenter}/network-edge-nodes/${id}`),
+    deactivateEdgeNode: (id: string) =>
+      apiPost<EdgeNode>(`${datacenter}/network-edge-nodes/${id}/deactivate`, {}),
+    activateEdgeNode: (id: string) =>
+      apiPost<EdgeNode>(`${datacenter}/network-edge-nodes/${id}/activate`, {}),
+    deleteEdgeNode: (id: string) => apiDelete(`${datacenter}/network-edge-nodes/${id}`),
+    edgeNodeLocations: () => apiGet<EdgeNodeLocation[]>(`${datacenter}/edge-node-locations`),
+    createManagedEdgeNode: (body: ManagedEdgeNodeInput) =>
+      apiPost<EdgeNode>(`${datacenter}/managed-edge-nodes`, body),
+    /** Replaces the VM, on another node or storage if one is given. */
+    rebuildEdgeNode: (id: string, place: { node?: string; storage?: string } = {}) =>
+      apiPost<EdgeNode>(`${datacenter}/network-edge-nodes/${id}/rebuild`, place),
   };
 }
 

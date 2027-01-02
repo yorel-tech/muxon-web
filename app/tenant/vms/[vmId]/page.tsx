@@ -13,6 +13,7 @@ import { GuaranteeCard } from "@/components/vm/GuaranteeCard";
 import { PlacementCard } from "@/components/vm/PlacementCard";
 import { BackupsCard } from "@/components/vm/BackupsCard";
 import { CurrentTaskCard } from "@/components/vm/CurrentTaskCard";
+import { MissingAddressNotice } from "@/components/vm/MissingAddressNotice";
 import { MoveCard } from "@/components/vm/MoveCard";
 import { ExpiryNotice } from "@/components/vm/ExpiryNotice";
 import { SnapshotsCard } from "@/components/vm/SnapshotsCard";
@@ -81,6 +82,7 @@ function VmDetails({ vm, devices }: { vm: Vm; devices: ReactNode }) {
 
   return (
     <div className="grid items-start gap-6 xl:grid-cols-2">
+      <MissingAddressNotice vm={vm} className="xl:col-span-2" />
       <DetailCard title="General">
         <DetailRow label="Description" value={vm.description || undefined} />
         <DetailRow label="Power" value={vm.power_state} />

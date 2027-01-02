@@ -15,16 +15,20 @@ import {
   allocateFloatingIp,
   fetchAllPages,
   fetchFloatingIps,
+  fetchPublicAddresses,
   fetchTenantDatacenters,
   floatingIpApi,
 } from "@/lib/api/networking";
 import { useCapabilities } from "@/lib/capabilities-context";
 import { parseIpv4 } from "@/lib/cidr";
+import { whyNoAddress } from "@/lib/public-addresses";
 import { useLoaded } from "@/lib/use-loaded";
 import { usePoll } from "@/lib/use-poll";
 import { useTenantId } from "@/lib/use-tenant-id";
 import type { FloatingIp, TenantDatacenter } from "@/types/networking";
 import type { Vm } from "@/types/vm";
+
+const ANY = "any";
 
 function AllocateDialog({
   tenantId,
@@ -38,6 +42,15 @@ function AllocateDialog({
   onDone: () => Promise<void>;
 }) {
   const [datacenterId, setDatacenterId] = useState(datacenters[0]?.id ?? "");
+  const [ipAddress, setIpAddress] = useState(ANY);
+  const load = useCallback(
+    () => fetchPublicAddresses(tenantId, datacenterId),
+    [tenantId, datacenterId]
+  );
+  const addresses = useLoaded(datacenterId ? load : null);
+  const own = addresses.data ?? [];
+  const problem = addresses.data && whyNoAddress(own);
+  const used = own.filter(({ state }) => state === "ALLOCATED").length;
   return (
     <ActionDialog
       title="Allocate floating IP"
@@ -45,18 +58,43 @@ function AllocateDialog({
       onClose={onClose}
       onSubmit={async () => {
         if (!datacenterId) return "Select a datacenter.";
-        await allocateFloatingIp(tenantId, datacenterId);
+        if (problem) return problem;
+        await allocateFloatingIp(tenantId, datacenterId, ipAddress === ANY ? undefined : ipAddress);
         await onDone();
       }}
     >
       <SelectField
         label="Datacenter"
         value={datacenterId}
-        onChange={setDatacenterId}
+        onChange={(id) => {
+          setDatacenterId(id);
+          setIpAddress(ANY);
+        }}
         placeholder="Select a datacenter"
         options={datacenters.map(({ id, name }) => ({ value: id, label: name }))}
-        helperText="The address comes from a public pool of this datacenter."
       />
+      {problem ? (
+        <p role="status" className="text-sm text-warning-700">
+          {problem}
+        </p>
+      ) : (
+        <SelectField
+          label="Address"
+          value={ipAddress}
+          onChange={setIpAddress}
+          options={[
+            { value: ANY, label: "Any free address" },
+            ...own
+              .filter(({ state }) => state === "FREE")
+              .map((address) => ({ value: address.ipAddress, label: address.ipAddress })),
+          ]}
+          helperText={
+            addresses.data
+              ? `You use ${used} of your ${own.length} public addresses here.`
+              : undefined
+          }
+        />
+      )}
     </ActionDialog>
   );
 }
@@ -277,7 +315,7 @@ function FloatingIps({ tenantId }: { tenantId: string }) {
           }}
         >
           <p className="text-sm text-content">
-            The address goes back to the pool, and another tenant can get it.
+            The address stays assigned to you, and you can allocate it again.
           </p>
         </ActionDialog>
       )}
