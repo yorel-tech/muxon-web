@@ -9,7 +9,7 @@ const ALLOWED = {
   network: ["view", "create", "update", "delete", "editContents", "manageSubnetAccess"],
   stack: ["view", "create", "update", "delete"],
   vm: ["view", "create", "start", "stop", "delete", "attachIso", "resize", "snapshot"],
-  placement: ["viewGroups", "manageGroups", "moveVms"],
+  placement: ["viewGroups", "manageGroups", "viewHardware", "manageHardware", "moveVms"],
 };
 
 /** What Enterprise adds for showback. */
@@ -105,7 +105,13 @@ function reset(options = {}) {
         { id: "node-3", name: "pve-3", cpuVendor: "Intel", cpuFlags: [] },
       ].slice(0, options.servers ?? 3),
       cpuModels: ["host", "x86-64-v2-AES", "x86-64-v3", "EPYC"],
-      devices: [{ source: "l40s", description: "NVIDIA L40S", count: 2 }],
+      devices: [
+        { source: "l40s", kind: "PCI", description: "NVIDIA L40S", count: 2 },
+        // Each mapping is one device, and one that is not plugged in counts zero.
+        { source: "dongle-1", kind: "USB", description: "License key", count: 1 },
+        { source: "dongle-2", kind: "USB", description: "License key", count: 1 },
+        ...(options.unplugged ? [{ source: options.unplugged, kind: "USB", count: 0 }] : []),
+      ],
     },
     /** How much the datacenter may give out. */
     policy: { memoryRatio: null, cpuRatio: null, spareServers: 0 },
@@ -591,6 +597,28 @@ const devicesInUse = (type) =>
     .flatMap((vm) => vm.spec?.devices ?? [])
     .filter((device) => device.type === type)
     .reduce((sum, { count = 1 }) => sum + count, 0);
+/** How many devices of a type the servers have. */
+const devicesOfType = ({ sources }) =>
+  db.hardware.devices
+    .filter(({ source }) => sources.includes(source))
+    .reduce((sum, { count }) => sum + count, 0);
+const typeNamed = (name) => db.deviceTypes.find((type) => type.name === name);
+const requireKind = (kind) => {
+  if (kind === "PCI" && !license) throw new Refusal(422, "This edition has no PCI devices");
+};
+const requireStopped = (vm, { kind, name }, change) => {
+  if (kind === "PCI" && vm.status === "ACTIVE") {
+    throw new Refusal(409, `Stop the VM before you ${change} a device of the type "${name}"`);
+  }
+};
+/** Gives the devices of a VM their numbers, and keeps the counts in its spec. */
+const setVmDevices = (vm, devices) => {
+  vm.devices = devices;
+  vm.spec.devices = [...new Set(devices.map(({ type }) => type))].map((type) => ({
+    type,
+    count: devices.filter((device) => device.type === type).length,
+  }));
+};
 /** Refuses a VM that no server can hold. */
 const checkPlacement = ({ placement_group_id: groupId, spec }) => {
   if (groupId) {
@@ -611,7 +639,7 @@ const checkPlacement = ({ placement_group_id: groupId, spec }) => {
     throw noPlace(message, { memory: message });
   }
   for (const { type, count = 1 } of spec?.devices ?? []) {
-    if (devicesInUse(type) + count > db.hardware.devices[0].count) {
+    if (devicesInUse(type) + count > devicesOfType(typeNamed(type))) {
       const message = `No server has ${count} free ${type}.`;
       throw noPlace(message, { deviceType: message });
     }
@@ -656,10 +684,20 @@ const deviceType = (type) => ({
     {
       id: "node-1",
       name: "pve-1",
-      total: db.hardware.devices[0].count,
+      total: devicesOfType(type),
       used: devicesInUse(type.name),
     },
   ],
+  missing: db.hardware.devices
+    .filter(({ source, count }) => count === 0 && type.sources.includes(source))
+    .map(({ source }) => {
+      const vm = db.vms.find((one) => one.devices?.some((device) => device.type === type.name));
+      return {
+        node: { id: "node-1", name: "pve-1" },
+        source,
+        vm: vm ? { id: vm.id, name: vm.name } : null,
+      };
+    }),
   vms: db.vms.filter((vm) => vm.spec?.devices?.some((device) => device.type === type.name)).length,
 });
 /** The calls to list, add, change and delete the objects of a datacenter. */
@@ -740,6 +778,10 @@ const routes = {
   ...objectRoutes(`${S}/placement-policies`, () => db.placementPolicies, placementPolicy),
   ...objectRoutes(`${S}/cpu-types`, () => db.cpuTypes, cpuType),
   ...objectRoutes(`${S}/device-types`, () => db.deviceTypes, deviceType),
+  [`POST ${S}/device-types`]: (p, body) => {
+    requireKind(body.kind);
+    return deviceType(add(db.deviceTypes, body));
+  },
   [`GET ${S}/hardware`]: () => db.hardware,
   [`GET ${S}/placement-violations`]: () =>
     db.placementPolicies.flatMap((policy) =>
@@ -758,9 +800,10 @@ const routes = {
       isDefault: type.isDefault,
       available: cpuType(type).nodes.length > 0,
     })),
-    deviceTypes: db.deviceTypes.map(({ name, description }) => ({
+    deviceTypes: db.deviceTypes.map(({ name, description, kind }) => ({
       name,
       description,
+      kind,
       limit: db.grants[0].limits?.devices?.[name] ?? 0,
       used: devicesInUse(name),
       available: true,
@@ -883,8 +926,9 @@ const routes = {
           "compute.placement",
           "compute.guarantees",
           "compute.placement_groups",
+          "compute.device_types",
         ]
-      : ["compute.placement_groups"],
+      : ["compute.placement_groups", "compute.device_types"],
   }),
   "GET /api/v1/system/instances": () => {
     if (!instances) throw new Refusal(503, "The database does not answer");
@@ -1243,6 +1287,13 @@ const routes = {
           ? { backup: backupOf(body.backup_policy_id ?? db.backupRules.defaultPolicyId) }
           : {}),
       });
+      if (body.spec?.devices) {
+        const types = body.spec.devices.flatMap(({ type, count = 1 }) => Array(count).fill(type));
+        setVmDevices(
+          vm,
+          types.map((type, slot) => ({ slot, type, kind: typeNamed(type).kind }))
+        );
+      }
       try {
         checkGuarantee();
       } catch (refusal) {
@@ -1370,6 +1421,35 @@ const routes = {
   },
   [`POST ${T}/vms/:vm/nics`]: (p, body) => addDevice(p.vm, "network", "nics", body),
   [`DELETE ${T}/vms/:vm/nics/:slot`]: (p) => removeDevice(p.vm, "network", "nics", p.slot),
+
+  [`POST ${T}/vms/:vm/devices`]: (p, { type }) => {
+    const vm = find(db.vms, p.vm);
+    const { kind } = typeNamed(type);
+    requireStopped(vm, typeNamed(type), "add");
+    if (devicesInUse(type) >= (db.grants[0].limits?.devices?.[type] ?? 0)) {
+      throw new Refusal(422, `The limit for ${type} is used up`, "QUOTA_EXCEEDED");
+    }
+    if (devicesInUse(type) >= devicesOfType(typeNamed(type))) {
+      const message =
+        `The server of the VM "${vm.name}" cannot give it this device: it has no free device of ` +
+        `the type "${type}". Ask an administrator to move the VM to another server.`;
+      throw noPlace(message, { deviceType: message });
+    }
+    const devices = vm.devices ?? [];
+    const slot = Math.max(-1, ...devices.map((device) => device.slot)) + 1;
+    setVmDevices(vm, [...devices, { slot, type, kind }]);
+    return deviceJob(vm.id, "VM_ADD_DEVICE");
+  },
+  [`DELETE ${T}/vms/:vm/devices/:slot`]: (p) => {
+    const vm = find(db.vms, p.vm);
+    const device = vm.devices.find(({ slot }) => slot === Number(p.slot));
+    requireStopped(vm, { kind: device.kind, name: device.type }, "remove");
+    setVmDevices(
+      vm,
+      vm.devices.filter((other) => other !== device)
+    );
+    return deviceJob(vm.id, "VM_REMOVE_DEVICE");
+  },
 
   [`GET ${S}`]: (p) => datacenterView(p.dc),
   [`PUT ${S}/settings`]: (p, { memoryOvercommitAllowed: allowed, ...body }) => {

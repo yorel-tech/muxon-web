@@ -27,7 +27,7 @@ import {
   type GrantGuarantee,
   type Resource,
 } from "@/lib/capacity";
-import { deviceLimits, deviceTypes, PLACEMENT, type DeviceType } from "@/lib/placement";
+import { DEVICE_TYPES, deviceLimits, deviceTypes, type DeviceType } from "@/lib/placement";
 import { LEASE_RULES } from "@/lib/lease";
 import { useProductInfo } from "@/lib/product-info-context";
 import { Select } from "@/components/ui/atoms/select";
@@ -812,7 +812,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
       setEditGrantSubmitting(false);
     }
     let types: DeviceType[] = [];
-    if (hasCapability(PLACEMENT) && can("placement", "viewHardware")) {
+    if (hasCapability(DEVICE_TYPES) && can("placement", "viewHardware")) {
       try {
         types = await deviceTypes.list(datacenterId);
       } catch {

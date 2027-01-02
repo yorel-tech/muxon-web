@@ -33,7 +33,7 @@ import { PlacementTab } from "@/components/placement/PlacementTab";
 import { HealthBadge, formatNodes } from "@/components/datacenter/HealthBadge";
 import { formatGb, measuredCapacity } from "@/lib/capacity";
 import { useCapabilities } from "@/lib/capabilities-context";
-import { PLACEMENT } from "@/lib/placement";
+import { DEVICE_TYPES, PLACEMENT } from "@/lib/placement";
 import { useProductInfo } from "@/lib/product-info-context";
 import type { DatacenterDetail } from "@/types/datacenter";
 
@@ -48,8 +48,8 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
   const { hasCapability } = useProductInfo();
   const { can } = useCapabilities();
   const showsPlacement =
-    hasCapability(PLACEMENT) &&
-    (can("placement", "viewPolicies") || can("placement", "viewHardware"));
+    (hasCapability(PLACEMENT) && can("placement", "viewPolicies")) ||
+    (hasCapability(DEVICE_TYPES) && can("placement", "viewHardware"));
   const searchParams = useSearchParams();
   const fromTenant = searchParams.get("from") === "tenant";
   const tenantId = searchParams.get("tenantId");
@@ -448,7 +448,9 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
                     id: "placement",
                     label: "Placement",
                     icon: <Split className="h-4 w-4" />,
-                    content: activeTab === "placement" && <PlacementTab datacenterId={id} />,
+                    content: activeTab === "placement" && (
+                      <PlacementTab datacenterId={id} isProxmox={isProxmox} />
+                    ),
                   },
                 ]
               : []),

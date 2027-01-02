@@ -15,7 +15,12 @@ const addGroup = (core: Core, values: object = {}) =>
     ...values,
   });
 const addDeviceType = (core: Core) =>
-  core.post(`${SYSTEM}/device-types`, { name: "l40s", description: "GPU", source: "l40s" });
+  core.post(`${SYSTEM}/device-types`, {
+    name: "l40s",
+    description: "GPU",
+    kind: "PCI",
+    sources: ["l40s"],
+  });
 const addCpuType = (core: Core, values: object = {}) =>
   core.post(`${SYSTEM}/cpu-types`, {
     name: "modern",
@@ -100,6 +105,10 @@ test("an administrator offers a GPU and a CPU type", async ({ page, core }) => {
   await page.getByLabel("Devices", { exact: true }).selectOption("l40s");
   await page.getByRole("button", { name: "Create device type" }).click();
   await expect(page.getByText("pve-1: 0 of 2 used, 2 free")).toBeVisible();
+  expect(await core.lastBody("POST", "/device-types")).toMatchObject({
+    kind: "PCI",
+    sources: ["l40s"],
+  });
 
   await page.getByRole("button", { name: "New CPU type" }).click();
   await page.getByLabel("Name", { exact: true }).fill("epyc");
@@ -195,7 +204,7 @@ test("a user creates a VM with a GPU and a CPU type", async ({ page, core }) => 
 
   await page.getByRole("link", { name: "ai-1" }).click();
   await expect(page.getByText("modern", { exact: true })).toBeVisible();
-  await expect(page.getByText("l40s", { exact: true })).toBeVisible();
+  await expect(page.getByText("l40s · PCI")).toBeVisible();
 });
 
 test("the page of a VM shows its group and changes it", async ({ page, core }) => {
@@ -214,7 +223,10 @@ test("the page of a VM shows its group and changes it", async ({ page, core }) =
   expect(await core.count("DELETE", `/placement-groups/${group.id}/vms/${vm.id}`)).toBe(1);
 });
 
-test("Core has groups, but no policies and no hardware types", async ({ page, core }) => {
+test("Core has groups and USB devices, but no policies, PCI devices or CPU types", async ({
+  page,
+  core,
+}) => {
   await core.reset();
   await page.goto("/tenant/vms");
   await page.getByRole("link", { name: "Placement groups" }).click();
@@ -234,11 +246,25 @@ test("Core has groups, but no policies and no hardware types", async ({ page, co
   await page.getByRole("link", { name: "web-1" }).click();
   await expect(page.getByText("Rule met")).toBeVisible();
   await expect(page.getByRole("button", { name: "Change group" })).toBeVisible();
-  expect(await core.count("GET", "/hardware-types")).toBe(0);
 
-  await page.goto("/system/datacenters/dc-1");
-  await expect(page.getByText("Frankfurt").first()).toBeVisible();
-  await expect(page.getByText("Placement", { exact: true })).toHaveCount(0);
+  await openPlacement(page);
+  await expect(page.getByRole("heading", { name: "Device types" })).toBeVisible();
+  for (const name of ["Placement policies", "Host groups", "CPU types"]) {
+    await expect(page.getByRole("heading", { name })).toHaveCount(0);
+  }
+  await page.getByRole("button", { name: "New device type" }).click();
+  await expect(page.getByLabel("Kind", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel(/l40s/)).toHaveCount(0);
+  await page.getByLabel("Name", { exact: true }).fill("license-key");
+  await page.getByText(/dongle-1 \(1 found\)/).click();
+  await page.getByText(/dongle-2 \(1 found\)/).click();
+  await page.getByRole("button", { name: "Create device type" }).click();
+  await expect(page.getByRole("row", { name: /license-key/ })).toContainText("USB");
+  await expect(page.getByText("pve-1: 0 of 2 used, 2 free")).toBeVisible();
+  expect(await core.lastBody("POST", "/device-types")).toMatchObject({
+    kind: "USB",
+    sources: ["dongle-1", "dongle-2"],
+  });
 });
 
 test("with two servers, groups stay but a new one cannot be created", async ({ page, core }) => {
@@ -265,4 +291,22 @@ test("someone who may only look gets no buttons", async ({ page, core }) => {
   await openPlacement(page);
   await expect(page.getByRole("heading", { name: "Host groups" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^New / })).toHaveCount(0);
+});
+
+test("an administrator sees which VM misses its unplugged dongle", async ({ page, core }) => {
+  await core.reset({ unplugged: "dongle-3" });
+  await core.post(`${SYSTEM}/device-types`, {
+    name: "license-key",
+    kind: "USB",
+    sources: ["dongle-1", "dongle-3"],
+  });
+  await core.create("/vms", {
+    ...VM,
+    name: "erp",
+    spec: { ...VM.spec, devices: [{ type: "license-key", count: 1 }] },
+  });
+  await openPlacement(page);
+  await expect(
+    page.getByText("pve-1: dongle-3 is not plugged in, so the VM erp cannot start")
+  ).toBeVisible();
 });

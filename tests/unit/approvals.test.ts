@@ -126,6 +126,17 @@ describe("requests in words", () => {
     );
   });
 
+  it("says that a VM gets a device, which changes no size", () => {
+    const size = { cpus: 1, memoryMb: 512, storageMb: 0 };
+    const request = {
+      ...REQUEST,
+      kind: "VM_DEVICE_ADD" as const,
+      vms: [{ name: "web-1", before: size, after: size }],
+    };
+    expect(describeRequest(request)).toBe("New device for web-1");
+    expect(describeChange(request)).toBe("One more device");
+  });
+
   it("says what is new in a version of a blueprint", () => {
     const publication = { owner: "PLATFORM" as const, notes: "More replicas" };
     const request = { ...REQUEST, kind: "BLUEPRINT_PUBLISH" as const, targetName: "shop", vms: [] };

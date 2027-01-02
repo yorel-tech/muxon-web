@@ -1,5 +1,5 @@
 import { formatMb } from "@/lib/vm";
-import type { DeviceState, VmDisk, VmNic } from "@/types/vm";
+import type { DeviceState, VmDevice, VmDisk, VmNic } from "@/types/vm";
 
 const STATE_NAMES: Record<DeviceState, string> = { adding: "adding…", removing: "removing…" };
 
@@ -18,6 +18,10 @@ export function describeDisk(disk: VmDisk, index: number, defaultClass?: string)
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+export function describeDevice({ type, kind, state }: VmDevice): string {
+  return [type, kind, state ? STATE_NAMES[state] : null].filter(Boolean).join(" · ");
 }
 
 export function describeNic(nic: VmNic): string {

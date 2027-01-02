@@ -89,6 +89,11 @@ test("a marked VM only moves when it is stopped, and the move can be cancelled",
 
 test("a new VM can be marked, and one with devices always is", async ({ page, core }) => {
   await core.reset({ license: ACTIVE_LICENSE });
+  await core.post("/api/v1/datacenters/dc-1/device-types", {
+    name: "l40s",
+    kind: "PCI",
+    sources: ["l40s"],
+  });
   const gpu = await createVm(core, {
     spec: { storage: { disks: [{ sizeMb: 20480, slot: 0 }] }, devices: [{ type: "l40s" }] },
   });

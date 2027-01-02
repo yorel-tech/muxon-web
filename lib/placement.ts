@@ -5,7 +5,10 @@ import type { Vm } from "@/types/vm";
 /** The capability to keep VMs on different servers, or on one. */
 export const PLACEMENT_GROUPS = "compute.placement_groups";
 
-/** The capability of an edition with policies, CPU types and devices. */
+/** The capability to give VMs devices of the servers: USB, and also PCI with {@link PLACEMENT}. */
+export const DEVICE_TYPES = "compute.device_types";
+
+/** The capability of an edition with policies, CPU types and PCI devices. */
 export const PLACEMENT = "compute.placement";
 
 export interface Named {
@@ -90,23 +93,36 @@ export interface CpuType extends CpuTypeInput {
   vms: number;
 }
 
+export type DeviceKind = "PCI" | "USB";
+
 export interface DeviceTypeInput {
   name: string;
   description?: string | null;
+  kind: DeviceKind;
+  /** Only a USB type on Proxmox can have several. */
+  sources: string[];
+}
+
+/** A USB device that is not plugged in. */
+export interface MissingDevice {
+  node: Named;
   source: string;
+  /** The VM that has it and cannot start. */
+  vm?: Named | null;
 }
 
 export interface DeviceType extends DeviceTypeInput {
   id: string;
   nodes: { id: string; name: string; total: number; used: number }[];
   vms: number;
+  missing: MissingDevice[];
 }
 
 /** What the nodes of a datacenter have. */
 export interface DatacenterHardware {
   nodes: { id: string; name: string; cpuVendor?: string | null; cpuFlags?: string[] | null }[];
   cpuModels: string[];
-  devices: { source: string; description?: string | null; count: number }[];
+  devices: { source: string; kind: DeviceKind; description?: string | null; count: number }[];
 }
 
 // What a tenant sees
@@ -135,6 +151,7 @@ export interface TenantHardware {
   deviceTypes: {
     name: string;
     description?: string | null;
+    kind: DeviceKind;
     limit: number;
     used: number;
     available: boolean;
@@ -313,6 +330,14 @@ export const usableDevices = (hardware: TenantHardware | null) =>
 export const describeDevices = (devices: { type: string; count?: number }[] | null | undefined) =>
   devices?.map(({ type, count = 1 }) => (count > 1 ? `${count} × ${type}` : type)).join(", ") ||
   undefined;
+
+/** Whether the VM has to stop before a device of this kind is added or removed. */
+export const needsStop = (kind: DeviceKind, vm: Pick<Vm, "status">) =>
+  kind === "PCI" && vm.status !== "STOPPED";
+
+/** Such as "pve-1: dongle-2 is not plugged in, so the VM web-1 cannot start". */
+export const describeMissing = ({ node, source, vm }: MissingDevice) =>
+  `${node.name}: ${source} is not plugged in${vm ? `, so the VM ${vm.name ?? "(deleted)"} cannot start` : ""}`;
 
 /** Where the create-VM form shows a refused placement. */
 export type PlacementField = "group" | "cpuType" | "devices" | "memory" | "storage" | "guarantee";

@@ -38,6 +38,8 @@ export class Core {
       license?: EnterpriseLicense;
       /** Of the datacenter. There are three otherwise. */
       servers?: number;
+      /** The mapping of a USB device that is not plugged in. */
+      unplugged?: string;
       instances?: SystemInstances;
     } = {}
   ) {

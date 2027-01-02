@@ -5,9 +5,11 @@ import {
   describeDevices,
   describeEffect,
   describeGroupRule,
+  describeMissing,
   describePreview,
   deviceLimits,
   hostGroups,
+  needsStop,
   placementRefusal,
   policyProblem,
   previewPolicy,
@@ -94,6 +96,7 @@ describe("policies in words", () => {
 describe("devices", () => {
   const type = (name: string, limit: number, used: number) => ({
     name,
+    kind: "PCI" as const,
     limit,
     used,
     available: true,
@@ -113,6 +116,20 @@ describe("devices", () => {
   it("names the devices of a VM", () => {
     expect(describeDevices([{ type: "l40s", count: 2 }, { type: "nic" }])).toBe("2 × l40s, nic");
     expect(describeDevices([])).toBeUndefined();
+  });
+
+  it("needs a stopped VM for PCI devices only", () => {
+    expect(needsStop("PCI", { status: "ACTIVE" })).toBe(true);
+    expect(needsStop("PCI", { status: "STOPPED" })).toBe(false);
+    expect(needsStop("USB", { status: "ACTIVE" })).toBe(false);
+  });
+
+  it("says what a device that is not plugged in does", () => {
+    const missing = { node: { id: "n", name: "pve-1" }, source: "dongle" };
+    expect(describeMissing(missing)).toBe("pve-1: dongle is not plugged in");
+    expect(describeMissing({ ...missing, vm: { id: "v", name: "erp" } })).toBe(
+      "pve-1: dongle is not plugged in, so the VM erp cannot start"
+    );
   });
 
   it("leaves types without a limit out of what it saves", () => {

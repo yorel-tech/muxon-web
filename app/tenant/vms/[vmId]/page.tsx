@@ -23,7 +23,7 @@ import { VmStatusBadge } from "@/components/vm/VmStatusBadge";
 import { ApiError } from "@/lib/api";
 import { BACKUPS } from "@/lib/backups";
 import { useCapabilities } from "@/lib/capabilities-context";
-import { describeDevices, PLACEMENT_GROUPS } from "@/lib/placement";
+import { PLACEMENT_GROUPS } from "@/lib/placement";
 import { useProductInfo } from "@/lib/product-info-context";
 import { fetchVm, fetchVmJobs, fetchVmSnapshots } from "@/lib/api/vm";
 import { describeClosed } from "@/lib/vm-actions";
@@ -116,9 +116,6 @@ function VmDetails({ vm, devices }: { vm: Vm; devices: ReactNode }) {
           value={compute ? (compute.nestedVirtualization ? "On" : "Off") : undefined}
         />
         {compute?.cpuType && <DetailRow label="CPU type" value={compute.cpuType} />}
-        {Boolean(vm.spec?.devices?.length) && (
-          <DetailRow label="Devices" value={describeDevices(vm.spec?.devices)} />
-        )}
       </DetailCard>
 
       {devices}

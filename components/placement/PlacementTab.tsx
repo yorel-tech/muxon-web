@@ -20,11 +20,13 @@ import {
   cpuTypes,
   describeConditions,
   describeEffect,
+  describeMissing,
   deviceTypes,
   fetchHardware,
   fetchPolicyChoices,
   fetchViolations,
   hostGroups,
+  PLACEMENT,
   placementPolicies,
   type CpuType,
   type DeviceType,
@@ -33,6 +35,7 @@ import {
   type PlacementPolicy,
   type PlacementViolation,
 } from "@/lib/placement";
+import { useProductInfo } from "@/lib/product-info-context";
 import { useLoaded } from "@/lib/use-loaded";
 
 type Dialog =
@@ -77,12 +80,22 @@ const Name = ({ name, description }: { name: string; description?: string | null
   </>
 );
 
-/** Where the VMs of a datacenter may run, and the hardware that they can ask for. Enterprise only. */
-export function PlacementTab({ datacenterId }: { datacenterId: string }) {
+/**
+ * Where the VMs of a datacenter may run, and the hardware that they can ask for. Core has only the
+ * USB device types.
+ */
+export function PlacementTab({
+  datacenterId,
+  isProxmox,
+}: {
+  datacenterId: string;
+  isProxmox: boolean;
+}) {
   const { can } = useCapabilities();
-  const seesPolicies = can("placement", "viewPolicies");
+  const hasAll = useProductInfo().hasCapability(PLACEMENT);
+  const seesPolicies = hasAll && can("placement", "viewPolicies");
   const seesHardware = can("placement", "viewHardware");
-  const editsPolicies = can("placement", "managePolicies");
+  const editsPolicies = hasAll && can("placement", "managePolicies");
   const editsHardware = can("placement", "manageHardware");
 
   const load = useCallback(async () => {
@@ -91,12 +104,12 @@ export function PlacementTab({ datacenterId }: { datacenterId: string }) {
       seesPolicies ? hostGroups.list(datacenterId) : [],
       seesPolicies ? fetchViolations(datacenterId) : [],
       seesHardware ? fetchHardware(datacenterId) : { nodes: [], cpuModels: [], devices: [] },
-      seesHardware ? cpuTypes.list(datacenterId) : [],
+      hasAll && seesHardware ? cpuTypes.list(datacenterId) : [],
       seesHardware ? deviceTypes.list(datacenterId) : [],
       editsPolicies ? fetchPolicyChoices() : { tenants: [], templates: [] },
     ]);
     return { policies, groups, violations, hardware, cpus, devices, choices };
-  }, [datacenterId, seesPolicies, seesHardware, editsPolicies]);
+  }, [datacenterId, hasAll, seesPolicies, seesHardware, editsPolicies]);
   const { data, error, reload } = useLoaded(load);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const close = () => setDialog(null);
@@ -210,20 +223,31 @@ export function PlacementTab({ datacenterId }: { datacenterId: string }) {
   ];
   const deviceColumns: Column<DeviceType>[] = [
     { key: "name", header: "Device type", sortable: true, cell: (row) => <Name {...row} /> },
-    { key: "source", header: "Devices", cell: (row) => row.source },
+    { key: "kind", header: "Kind", sortable: true, cell: (row) => row.kind },
+    { key: "source", header: "Devices", cell: (row) => row.sources.join(", ") },
     {
       key: "nodes",
       header: "In use",
-      cell: ({ nodes }) =>
-        nodes.length === 0 ? (
-          <span className="text-warning-700">No node has one</span>
-        ) : (
-          nodes.map(({ id, name, total, used }) => (
+      cell: ({ nodes, missing }) => (
+        <>
+          {nodes.length === 0 && missing.length === 0 && (
+            <span className="text-warning-700">No node has one</span>
+          )}
+          {nodes.map(({ id, name, total, used }) => (
             <span key={id} className="block">
               {name}: {used} of {total} used, {Math.max(0, total - used)} free
             </span>
-          ))
-        ),
+          ))}
+          {missing.map((device) => (
+            <span
+              key={`${device.node.id}/${device.source}/${device.vm?.id}`}
+              className="block text-warning-700"
+            >
+              {describeMissing(device)}
+            </span>
+          ))}
+        </>
+      ),
     },
     { key: "vms", header: "VMs", sortable: true, cell: (row) => row.vms },
     ...actions<DeviceType>(
@@ -324,7 +348,7 @@ export function PlacementTab({ datacenterId }: { datacenterId: string }) {
         <>
           <Section
             title="Device types"
-            description="GPUs and other devices that VMs can have for themselves. A tenant can use them once its access to this datacenter has a limit for them."
+            description={`${hasAll ? "GPUs, USB devices and other devices" : "USB devices"} of the servers that VMs can have for themselves. A tenant can use them once its access to this datacenter has a limit for them.`}
             action={editsHardware && add("New device type", { kind: "device", item: null })}
           >
             <Table
@@ -335,6 +359,10 @@ export function PlacementTab({ datacenterId }: { datacenterId: string }) {
               emptyMessage="No device type yet."
             />
           </Section>
+        </>
+      )}
+      {hasAll && seesHardware && (
+        <>
           <Section
             title="CPU types"
             description="CPUs that VMs can ask for. A VM only runs on nodes that fit its type."
@@ -368,7 +396,11 @@ export function PlacementTab({ datacenterId }: { datacenterId: string }) {
         <DeviceTypeModal
           {...modal}
           type={dialog.item}
-          taken={data.devices.filter(({ id }) => id !== dialog.item?.id).map((type) => type.source)}
+          taken={data.devices
+            .filter(({ id }) => id !== dialog.item?.id)
+            .flatMap((type) => type.sources)}
+          hasPci={hasAll}
+          isProxmox={isProxmox}
         />
       )}
       {dialog?.kind === "delete" && (

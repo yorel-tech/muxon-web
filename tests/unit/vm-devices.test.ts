@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeDisk, describeNic, deviceSlot } from "@/lib/vm-devices";
+import { describeDevice, describeDisk, describeNic, deviceSlot } from "@/lib/vm-devices";
 
 describe("deviceSlot", () => {
   it("is the position for a device that has no number yet", () => {
@@ -19,6 +19,15 @@ describe("describeDisk", () => {
   it("says which disks of an adopted VM Muxon cannot change", () => {
     expect(describeDisk({ sizeMb: 1024, slot: 2, fixed: true }, 1)).toBe(
       "1 GB · managed on the hypervisor"
+    );
+  });
+});
+
+describe("describeDevice", () => {
+  it("names the type, the kind and a change that is under way", () => {
+    expect(describeDevice({ slot: 0, type: "l40s", kind: "PCI" })).toBe("l40s · PCI");
+    expect(describeDevice({ slot: 1, type: "dongle", kind: "USB", state: "removing" })).toBe(
+      "dongle · USB · removing…"
     );
   });
 });
