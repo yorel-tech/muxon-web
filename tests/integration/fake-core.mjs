@@ -301,6 +301,17 @@ const forecast = (vms) => {
   }
   return { needed: reasons.length > 0, approver, reasons };
 };
+// What request-previews answers. A test sets what a plugin says in db.pluginSays.
+const preview = (vms) => {
+  const { needed, approver, reasons } = forecast(vms);
+  return {
+    outcome: needed ? "HELD" : "ACCEPTED",
+    approver,
+    reasons,
+    notes: [],
+    ...db.pluginSays,
+  };
+};
 const hold = (request) => {
   const item = add(db.approvals, {
     tenantId: "tenant-1",
@@ -1080,6 +1091,23 @@ const routes = {
       canDecide: true,
       expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
     }),
+  "POST /test/plugin-says": (p, body) => {
+    db.pluginSays = body;
+    return {};
+  },
+  [`POST ${T}/request-previews`]: (p, body) =>
+    preview(
+      body.vms.map(({ cpus, memoryMb, disks, vmId }) => ({
+        before: vmId && sizeOf(find(db.vms, vmId).spec),
+        after: {
+          cpus,
+          memoryMb,
+          storageMb: storageOf(disks ?? find(db.vms, vmId).spec.storage.disks),
+        },
+      }))
+    ),
+  [`POST ${T}/blueprints/:id/request-previews`]: () => preview([]),
+  [`POST ${T}/published-blueprints/:id/request-previews`]: () => preview([]),
   "POST /test/quota": (p, body) => {
     db.quotaCpus = body.cpus;
     return {};

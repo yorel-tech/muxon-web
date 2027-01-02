@@ -3,6 +3,7 @@
 import { useCallback, useState, type FormEvent, type ReactNode } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { ApprovalNotice, useApprovalNote } from "@/components/approvals/ApprovalNotice";
+import { PluginNotes } from "@/components/approvals/PluginNotes";
 import { HeldDialog } from "@/components/approvals/HeldDialog";
 import { useEstimate } from "@/components/showback/useEstimate";
 import { Button } from "@/components/ui/atoms/button";
@@ -256,6 +257,7 @@ function AddDiskDialog({
         <p className="text-sm text-console-muted">
           The disk is empty. Partition and format it inside the VM.
         </p>
+        <PluginNotes preview={estimate?.preview} />
         <ApprovalNotice
           forecast={estimate?.approval}
           note={approval.text}
@@ -395,6 +397,25 @@ function AddDeviceDialog({
         : needsStop(device.kind, vm) && "stop the VM first",
   }));
   const chosen = types.find(({ name, problem }) => name === type && !problem);
+  const estimate = useEstimate(
+    chosen
+      ? vmEstimate(tenantId, [
+          {
+            vmId: vm.id,
+            cpus: vm.spec?.compute?.cpus ?? 1,
+            memoryMb: vm.spec?.compute?.memorySizeMb ?? 1,
+            disks: (vm.spec?.storage?.disks ?? []).map((disk) => ({
+              sizeMb: disk.sizeMb,
+              storageClass: disk.storageClass ?? vm.spec?.storage?.vmStorageClass ?? undefined,
+            })),
+            devices: [
+              ...(vm.spec?.devices ?? []).map(({ type, count }) => ({ type, count: count ?? 1 })),
+              { type: chosen.name, count: 1 },
+            ],
+          },
+        ])
+      : null
+  );
   const hasPci = vm.devices?.some(({ kind }) => kind === "PCI");
 
   if (held) return <HeldDialog held={held} onClose={onClose} />;
@@ -432,6 +453,7 @@ function AddDeviceDialog({
             the card, create a new VM with it.
           </p>
         )}
+        <PluginNotes preview={estimate?.preview} />
         <DialogButtons
           submitting={submitting}
           disabled={!chosen}

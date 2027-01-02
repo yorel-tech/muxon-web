@@ -20,6 +20,7 @@ import {
 } from "@/lib/api/blueprints";
 import { deployPublishedBlueprint } from "@/lib/api/published-blueprints";
 import { ApprovalNotice, useApprovalNote } from "@/components/approvals/ApprovalNotice";
+import { PluginNotes } from "@/components/approvals/PluginNotes";
 import { HeldDialog } from "@/components/approvals/HeldDialog";
 import { MonthlyEstimate } from "@/components/showback/MonthlyEstimate";
 import { useEstimate } from "@/components/showback/useEstimate";
@@ -278,6 +279,7 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
           disabled={submitting}
         />
         <MonthlyEstimate estimate={estimate} />
+        <PluginNotes preview={estimate?.preview} />
         <ApprovalNotice
           forecast={estimate?.approval}
           note={approval.text}
