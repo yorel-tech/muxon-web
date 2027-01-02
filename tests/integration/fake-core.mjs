@@ -70,6 +70,8 @@ function reset(options = {}) {
     jobs: [],
     fabricNetworks: [],
     pools: [],
+    assignments: [],
+    networkPolicy: { maxVpcs: 10, maxSubnetsPerVpc: 10, vpnAllowed: false },
     edgeNodes: [],
     tenants: [],
     users: [],
@@ -449,6 +451,41 @@ const V = `${T}/vpcs/:vpc`;
 const D = `${T}/datacenters/:dc`;
 const S = "/api/v1/datacenters/:dc";
 const inVpc = (list) => (p) => list().filter((item) => item.vpcId === p.vpc);
+
+const hostOf = (address) => Number(address.split(".")[3]);
+const poolSize = ({ firstAddress, lastAddress }) =>
+  hostOf(lastAddress ?? "0.0.0.254") - hostOf(firstAddress ?? "0.0.0.1") + 1;
+
+/** The addresses of a tenant with their state. Ranges stay within one /24 here. */
+const addressesOf = (tenantId, dc) =>
+  db.assignments
+    .filter((item) => item.tenantId === tenantId && item.datacenterId === dc)
+    .flatMap(({ id, firstAddress, lastAddress }) => {
+      const [first, last] = [hostOf(firstAddress), hostOf(lastAddress)];
+      return Array.from({ length: last - first + 1 }, (_, index) => {
+        const ipAddress = firstAddress.replace(/\d+$/, String(first + index));
+        const ip = db.floatingIps.find((item) => item.ipAddress === ipAddress);
+        return {
+          assignmentId: id,
+          ipAddress,
+          state: ip ? "ALLOCATED" : "FREE",
+          floatingIpId: ip?.id ?? null,
+          vmId: ip?.associatedVmId ?? null,
+          usedBy: ip?.associatedVmId ? "VM" : null,
+        };
+      });
+    });
+const networkPolicy = () => ({
+  ...db.networkPolicy,
+  usage: {
+    vpcs: db.vpcs.length,
+    subnetsInLargestVpc: Math.max(
+      0,
+      ...db.vpcs.map((vpc) => db.subnets.filter((subnet) => subnet.vpcId === vpc.id).length)
+    ),
+    floatingIps: db.floatingIps.length,
+  },
+});
 
 /** The backup summary of a VM with this policy that has no backup yet. */
 const backupOf = (policyId) =>
@@ -1225,12 +1262,21 @@ const routes = {
   [`DELETE ${V}/load-balancers/:lb/targets/:id`]: (p) => remove(db.targets, p.id),
 
   [`GET ${D}/floating-ips`]: (p) => db.floatingIps.filter((ip) => ip.datacenterId === p.dc),
-  [`POST ${D}/floating-ips`]: (p) =>
-    add(db.floatingIps, {
+  [`GET ${D}/public-addresses`]: (p) => addressesOf(p.tenant, p.dc),
+  [`POST ${D}/floating-ips`]: (p, body) => {
+    const own = addressesOf(p.tenant, p.dc);
+    const free = own.filter(({ state }) => state === "FREE").map(({ ipAddress }) => ipAddress);
+    if (body.ipAddress && !free.includes(body.ipAddress)) {
+      throw new Refusal(409, `CONFLICT: the address ${body.ipAddress} is not available`);
+    }
+    if (own.length === 0) throw new Refusal(422, "No address", "NO_PUBLIC_ADDRESS");
+    if (free.length === 0) throw new Refusal(422, "All are used", "PUBLIC_ADDRESSES_USED");
+    return add(db.floatingIps, {
       datacenterId: p.dc,
-      ipAddress: `203.0.113.${10 + db.floatingIps.length}`,
+      ipAddress: body.ipAddress ?? free[0],
       status: "AVAILABLE",
-    }),
+    });
+  },
   [`POST ${D}/floating-ips/:id/associate`]: (p, body) =>
     Object.assign(find(db.floatingIps, p.id), {
       status: "ASSOCIATED",
@@ -1585,8 +1631,47 @@ const routes = {
   },
   [`GET ${S}/public-ip-pools`]: () => db.pools,
   [`POST ${S}/public-ip-pools`]: (p, body) =>
-    add(db.pools, { ...body, totalIps: 254, allocatedIps: 0, status: "ACTIVE" }),
-  [`DELETE ${S}/public-ip-pools/:id`]: (p) => remove(db.pools, p.id),
+    add(db.pools, {
+      ...body,
+      datacenterId: p.dc,
+      totalIps: poolSize(body),
+      allocatedIps: 0,
+      status: "ACTIVE",
+    }),
+  [`PUT ${S}/public-ip-pools/:id`]: (p, body) => {
+    const pool = find(db.pools, p.id);
+    const changed = { firstAddress: null, lastAddress: null, ...body };
+    return Object.assign(pool, changed, { totalIps: poolSize(changed) });
+  },
+  [`DELETE ${S}/public-ip-pools/:id`]: (p) => {
+    if (db.assignments.some(({ poolId }) => poolId === p.id)) {
+      throw new Refusal(409, "CONFLICT: addresses of the pool are assigned to tenants");
+    }
+    remove(db.pools, p.id);
+  },
+  [`GET ${S}/public-ip-pools/:id/assignments`]: (p) =>
+    db.assignments.filter(({ poolId }) => poolId === p.id),
+  [`POST ${S}/public-ip-pools/:id/assignments`]: (p, body) =>
+    add(db.assignments, {
+      ...body,
+      poolId: p.id,
+      datacenterId: p.dc,
+      tenantName: db.tenants.find(({ id }) => id === body.tenantId)?.name,
+    }),
+  [`DELETE ${S}/public-ip-pools/:pool/assignments/:id`]: (p) => {
+    const used = addressesOf(find(db.assignments, p.id).tenantId, p.dc).find(
+      ({ assignmentId, state }) => assignmentId === p.id && state === "ALLOCATED"
+    );
+    if (used) throw new Refusal(409, `CONFLICT: ${used.ipAddress} is a floating IP of the tenant`);
+    remove(db.assignments, p.id);
+  },
+  "GET /api/v1/admin/tenants/:tenant/public-ip-assignments": (p) =>
+    db.assignments.filter(({ tenantId }) => tenantId === p.tenant),
+  "GET /api/v1/admin/tenants/:tenant/network-policy": () => networkPolicy(),
+  "PUT /api/v1/admin/tenants/:tenant/network-policy": (p, body) => {
+    Object.assign(db.networkPolicy, body);
+    return networkPolicy();
+  },
   [`GET ${S}/network-edge-nodes`]: () => db.edgeNodes,
   [`POST ${S}/network-edge-nodes`]: (p, body) => add(db.edgeNodes, { ...body, status: "ACTIVE" }),
   [`PUT ${S}/network-edge-nodes/:id`]: (p, body) => Object.assign(find(db.edgeNodes, p.id), body),

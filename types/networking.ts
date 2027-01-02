@@ -166,12 +166,44 @@ export interface FabricNetworkCreate {
 
 export interface PublicIpPool {
   id: string;
+  datacenterId: string;
   name: string;
   cidr: string;
+  /** Limits inside the range. Without them, all usable addresses are given out. */
+  firstAddress?: string | null;
+  lastAddress?: string | null;
   description?: string | null;
   totalIps: number;
   allocatedIps: number;
   status: string;
+}
+
+/** Addresses of a pool that only one tenant may use. */
+export interface PublicIpAssignment {
+  id: string;
+  poolId: string;
+  datacenterId: string;
+  tenantId: string;
+  tenantName: string;
+  firstAddress: string;
+  lastAddress: string;
+}
+
+/** One address that is assigned to a tenant. The network itself needs the reserved ones. */
+export interface PublicAddress {
+  assignmentId: string;
+  ipAddress: string;
+  state: "FREE" | "ALLOCATED" | "RESERVED";
+  floatingIpId?: string | null;
+  vmId?: string | null;
+  usedBy?: "VM" | "NAT_GATEWAY" | "LOAD_BALANCER" | "VPN_TUNNEL" | null;
+}
+
+export interface NetworkPolicy {
+  maxVpcs: number;
+  maxSubnetsPerVpc: number;
+  vpnAllowed: boolean;
+  usage: { vpcs: number; subnetsInLargestVpc: number; floatingIps: number };
 }
 
 export interface EdgeNode {

@@ -1,4 +1,4 @@
-import { expect, rowAction, test, type Core } from "./console";
+import { TENANT, expect, rowAction, test, type Core } from "./console";
 
 /** A VPC with one subnet per name. */
 async function createVpc(core: Core, ...subnets: { name: string; public: boolean }[]) {
@@ -15,6 +15,17 @@ async function createVpc(core: Core, ...subnets: { name: string; public: boolean
     );
   }
   return { id: vpc.id, subnets: created };
+}
+
+/** Public addresses that the tenant may use. */
+async function assign(core: Core, firstAddress = "203.0.113.10", lastAddress = "203.0.113.11") {
+  const pools = "/api/v1/datacenters/dc-1/public-ip-pools";
+  const pool = await core.post(pools, { name: "office", cidr: "203.0.113.0/24" });
+  await core.post(`${pools}/${pool.id}/assignments`, {
+    tenantId: TENANT,
+    firstAddress,
+    lastAddress,
+  });
 }
 
 const addEdgeNode = (core: Core) =>
@@ -104,6 +115,7 @@ test("adds and deletes a security group rule", async ({ page, core }) => {
 
 test("connects a VPC to the internet once there is an edge node", async ({ page, core }) => {
   const vpc = await createVpc(core, { name: "dmz", public: true });
+  await assign(core);
   await core.create("/datacenters/dc-1/floating-ips");
   await page.goto(`/tenant/vpcs/${vpc.id}`);
   await page.getByRole("button", { name: "Gateways" }).click();
@@ -134,6 +146,7 @@ test("connects a VPC to the internet once there is an edge node", async ({ page,
 
 test("balances traffic over a VM", async ({ page, core }) => {
   const vpc = await createVpc(core, { name: "web", public: true });
+  await assign(core);
   await core.create("/datacenters/dc-1/floating-ips");
   const vm = await core.create("/vms", {
     name: "web-1",
@@ -176,8 +189,10 @@ test("allocates, attaches, detaches and releases a floating IP", async ({ page, 
     name: "web-1",
     spec: { network: { nics: [{ subnetId: vpc.subnets[0].id, ip_address: "10.0.0.20" }] } },
   });
+  await assign(core);
   await page.goto("/tenant/floating-ips");
   await page.getByRole("button", { name: "Allocate floating IP" }).click();
+  await expect(page.getByText("You use 0 of your 2 public addresses here.")).toBeVisible();
   await page.getByRole("button", { name: "Allocate", exact: true }).click();
 
   await rowAction(page, "203.0.113.10", "Attach to VM");
@@ -208,6 +223,86 @@ test("shows no controls to someone who may only look", async ({ page, core }) =>
 
   await page.goto(`/tenant/vpcs/${vpc.id}`);
   await expect(page.getByText("This VPC was not found in the open tenant.")).toBeVisible();
+});
+
+test("offers a tenant only its own public addresses", async ({ page, core }) => {
+  await page.goto("/tenant/floating-ips");
+  await page.getByRole("button", { name: "Allocate floating IP" }).click();
+  await expect(page.getByText(/No public address is assigned to you/)).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+
+  await assign(core);
+  for (const address of ["203.0.113.11", "Any free address"]) {
+    await page.getByRole("button", { name: "Allocate floating IP" }).click();
+    await page.getByLabel("Address", { exact: true }).selectOption({ label: address });
+    await page.getByRole("button", { name: "Allocate", exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  await expect(page.getByRole("row", { name: /203\.0\.113\.11/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /203\.0\.113\.10/ })).toBeVisible();
+  await page.getByRole("button", { name: "Allocate floating IP" }).click();
+  await expect(page.getByText(/You use all your public addresses/)).toBeVisible();
+});
+
+test("an administrator limits a pool and gives addresses to a tenant", async ({ page, core }) => {
+  await core.post("/api/v1/tenants", { id: TENANT, name: "demos" });
+  await page.goto("/system/networking");
+  await page.getByRole("button", { name: "Public IP pools" }).click();
+  await page.getByRole("button", { name: "Add pool" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("office");
+  await page.getByLabel("IPv4 range").fill("192.168.1.0/24");
+  await page.getByLabel("Last address (optional)").fill("192.168.2.1");
+  await page.getByRole("button", { name: "Add pool" }).last().click();
+  await expect(page.getByText("192.168.2.1 is not an address in 192.168.1.0/24.")).toBeVisible();
+  await page.getByLabel("Last address (optional)").fill("192.168.1.253");
+  await page.getByRole("button", { name: "Add pool" }).last().click();
+  await expect(page.getByRole("row", { name: /192\.168\.1\.1 to .*\.253/ })).toContainText(
+    "0 of 253"
+  );
+
+  await rowAction(page, "office", "Assign to a tenant");
+  await page.getByLabel("First address").fill("192.168.1.10");
+  await page.getByLabel("Last address (optional)").fill("192.168.1.19");
+  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await expect(page.getByRole("row", { name: /demos/ })).toContainText(
+    "192.168.1.10 to 192.168.1.19"
+  );
+  expect(await core.lastBody("POST", "/assignments")).toEqual({
+    tenantId: TENANT,
+    firstAddress: "192.168.1.10",
+    lastAddress: "192.168.1.19",
+  });
+
+  await rowAction(page, "office", "Edit");
+  await page.getByLabel("Last address (optional)").fill("");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("row", { name: /office.*0 of 254/ })).toBeVisible();
+});
+
+test("the page of a tenant has its network limits and addresses", async ({ page, core }) => {
+  await createVpc(core, { name: "web", public: false }, { name: "db", public: false });
+  await assign(core, "203.0.113.10", "203.0.113.19");
+  await core.create("/datacenters/dc-1/floating-ips");
+  await page.goto(`/system/tenants/${TENANT}`);
+  await page.getByRole("button", { name: "Network", exact: true }).click();
+  const row = page.getByRole("row", { name: /203\.0\.113\.10 to/ });
+  await expect(row).toContainText("9 of 10");
+  await expect(row).toContainText("203.0.113.10 (not used)");
+  await rowAction(page, "203.0.113.10 to 203.0.113.19", "Take back");
+  await page.getByRole("button", { name: "Take back" }).last().click();
+  await expect(page.getByText(/203\.0\.113\.10 is a floating IP of the tenant/)).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+
+  await page.getByRole("button", { name: "Edit limits" }).click();
+  await page.getByLabel("Subnets per VPC").fill("1");
+  await expect(page.getByText(/2\. Nothing is removed, but new ones are refused/)).toBeVisible();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("2 of 1", { exact: true })).toBeVisible();
+  expect(await core.lastBody("PUT", "/network-policy")).toEqual({
+    maxVpcs: 10,
+    maxSubnetsPerVpc: 1,
+    vpnAllowed: false,
+  });
 });
 
 test("creates a VXLAN zone, shows why it failed, and tries again", async ({ page, core }) => {

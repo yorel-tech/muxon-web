@@ -11,6 +11,9 @@ import type {
   LoadBalancerScheme,
   LoadBalancerTarget,
   NatGateway,
+  NetworkPolicy,
+  PublicAddress,
+  PublicIpAssignment,
   PublicIpPool,
   Route,
   RouteTable,
@@ -158,8 +161,27 @@ const floatingIpsPath = (tenantId: string, datacenterId: string) =>
 export const fetchFloatingIps = (tenantId: string, datacenterId: string) =>
   apiGet<FloatingIp[]>(floatingIpsPath(tenantId, datacenterId));
 
-export const allocateFloatingIp = (tenantId: string, datacenterId: string) =>
-  apiPost<FloatingIp>(floatingIpsPath(tenantId, datacenterId), { datacenterId });
+/** Without an address, the tenant gets the lowest free one of its own. */
+export const allocateFloatingIp = (tenantId: string, datacenterId: string, ipAddress?: string) =>
+  apiPost<FloatingIp>(floatingIpsPath(tenantId, datacenterId), { ipAddress });
+
+export const fetchPublicAddresses = (tenantId: string, datacenterId: string) =>
+  apiGet<PublicAddress[]>(
+    `/api/v1/tenants/${tenantId}/datacenters/${datacenterId}/public-addresses`
+  );
+
+export const fetchTenantAssignments = (tenantId: string) =>
+  apiGet<PublicIpAssignment[]>(`/api/v1/admin/tenants/${tenantId}/public-ip-assignments`);
+
+/** What a system administrator lets a tenant have in its networks. */
+export function networkPolicyApi(tenantId: string) {
+  const path = `/api/v1/admin/tenants/${tenantId}/network-policy`;
+  return {
+    get: () => apiGet<NetworkPolicy>(path),
+    update: (body: Pick<NetworkPolicy, "maxVpcs" | "maxSubnetsPerVpc" | "vpnAllowed">) =>
+      apiPut<NetworkPolicy>(path, body),
+  };
+}
 
 /** One floating IP. */
 export function floatingIpApi(tenantId: string, ip: FloatingIp) {
@@ -170,6 +192,13 @@ export function floatingIpApi(tenantId: string, ip: FloatingIp) {
     disassociate: () => apiPost<FloatingIp>(`${path}/disassociate`),
     release: () => apiDelete(path),
   };
+}
+
+interface PublicIpPoolInput {
+  name: string;
+  description?: string;
+  firstAddress?: string;
+  lastAddress?: string;
 }
 
 /** What a system administrator sets up in a datacenter so that tenants can have networks. */
@@ -185,9 +214,27 @@ export function datacenterNetworkApi(datacenterId: string) {
     deleteFabricNetwork: (id: string) => apiDelete(`${datacenter}/fabric-networks/${id}`),
 
     publicIpPools: () => apiGet<PublicIpPool[]>(`${datacenter}/public-ip-pools`),
-    createPublicIpPool: (body: { name: string; cidr: string; description?: string }) =>
+    createPublicIpPool: (body: PublicIpPoolInput & { cidr: string }) =>
       apiPost<PublicIpPool>(`${datacenter}/public-ip-pools`, body),
+    updatePublicIpPool: (
+      id: string,
+      { name, description, firstAddress, lastAddress }: PublicIpPoolInput
+    ) =>
+      apiPut<PublicIpPool>(`${datacenter}/public-ip-pools/${id}`, {
+        name,
+        description,
+        firstAddress,
+        lastAddress,
+      }),
     deletePublicIpPool: (id: string) => apiDelete(`${datacenter}/public-ip-pools/${id}`),
+    assignments: (poolId: string) =>
+      apiGet<PublicIpAssignment[]>(`${datacenter}/public-ip-pools/${poolId}/assignments`),
+    assignAddresses: (
+      poolId: string,
+      body: { tenantId: string; firstAddress: string; lastAddress: string }
+    ) => apiPost<PublicIpAssignment>(`${datacenter}/public-ip-pools/${poolId}/assignments`, body),
+    removeAssignment: (poolId: string, id: string) =>
+      apiDelete(`${datacenter}/public-ip-pools/${poolId}/assignments/${id}`),
 
     edgeNodes: () => apiGet<EdgeNode[]>(`${datacenter}/network-edge-nodes`),
     createEdgeNode: (body: EdgeNodeInput) =>

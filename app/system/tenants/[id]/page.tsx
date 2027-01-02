@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/atoms/input";
 import { ApprovalRulesCard } from "@/components/tenants/ApprovalRulesCard";
 import { BackupRulesCard } from "@/components/tenants/BackupRulesCard";
 import { LimitHint } from "@/components/tenants/LimitHint";
+import { NetworkCard } from "@/components/tenants/NetworkCard";
 import { LeaseRulesCard } from "@/components/tenants/LeaseRulesCard";
 import { AddUsersModal } from "@/components/users/AddUsersModal";
 import { TemporaryAccessModal } from "@/components/users/TemporaryAccessModal";
@@ -44,6 +45,7 @@ import {
   DatabaseBackup,
   ClipboardCheck,
   Loader2,
+  Network,
   Pencil,
   Trash2,
   Building2,
@@ -1384,6 +1386,12 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                   </CardContent>
                 </Card>
               ),
+            },
+            {
+              id: "network",
+              label: "Network",
+              icon: <Network className="h-4 w-4" />,
+              content: <NetworkCard tenantId={id} tenantName={tenant.name} />,
             },
             {
               id: "idp",
