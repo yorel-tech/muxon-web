@@ -1,0 +1,14 @@
+{
+  "name": "@muxon/plugin-ui",
+  "version": "1.0.0",
+  "description": "Types and basic parts for pages of Muxon plugins",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "README.md"
+  ]
+}
