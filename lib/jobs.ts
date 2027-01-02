@@ -42,7 +42,7 @@ const JOB_NAMES: Record<string, string> = {
   VM_SNAPSHOT_DELETE: "Delete VM snapshot",
   VM_SNAPSHOT_REVERT: "Revert VM to snapshot",
   VM_BACKUP: "Back up VM",
-  VM_MIGRATE: "Migrate VM",
+  VM_MIGRATE: "Move VM to another server",
   VM_RESIZE: "Resize VM",
   VM_ADD_DISK: "Add disk",
   VM_REMOVE_DISK: "Remove disk",

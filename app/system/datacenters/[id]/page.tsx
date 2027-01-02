@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/atoms/input";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft,
+  ArrowRightLeft,
   HardDriveDownload,
   Loader2,
   Pencil,
@@ -27,6 +28,7 @@ import { CapacityMeter } from "@/components/ui/molecules/capacity-meter";
 import { CapacityTab } from "@/components/datacenter/CapacityTab";
 import { DefaultStorageClassField } from "@/components/datacenter/DefaultStorageClassField";
 import { ExistingVmsTab } from "@/components/datacenter/ExistingVmsTab";
+import { MovesTab } from "@/components/datacenter/MovesTab";
 import { PlacementTab } from "@/components/placement/PlacementTab";
 import { HealthBadge, formatNodes } from "@/components/datacenter/HealthBadge";
 import { formatGb, measuredCapacity } from "@/lib/capacity";
@@ -449,6 +451,16 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
                     content: activeTab === "placement" && (
                       <PlacementTab datacenterId={id} isProxmox={isProxmox} />
                     ),
+                  },
+                ]
+              : []),
+            ...(can("placement", "moveVms")
+              ? [
+                  {
+                    id: "moves",
+                    label: "Moves",
+                    icon: <ArrowRightLeft className="h-4 w-4" />,
+                    content: activeTab === "moves" && <MovesTab datacenterId={id} />,
                   },
                 ]
               : []),

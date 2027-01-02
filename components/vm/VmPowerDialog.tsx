@@ -2,6 +2,7 @@
 
 import { ActionDialog } from "@/components/ui/molecules/action-dialog";
 import type { VmPowerAction } from "@/lib/vm-power";
+import { isMoving } from "@/lib/vm-moves";
 import type { Vm } from "@/types/vm";
 
 /** Start is not here, because it interrupts nothing and needs no confirmation. */
@@ -45,6 +46,11 @@ export function VmPowerDialog({ vm, action, onConfirm, onClose }: VmPowerDialogP
       onClose={onClose}
     >
       <p className="text-sm text-content">{consequence}</p>
+      {isMoving(vm) && (
+        <p className="text-sm text-content">
+          The VM is moving to another server. The move is cancelled first.
+        </p>
+      )}
     </ActionDialog>
   );
 }

@@ -7,21 +7,17 @@ import { Button } from "@/components/ui/atoms/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/atoms/card";
 import { ActionDialog } from "@/components/ui/molecules/action-dialog";
 import { SelectField } from "@/components/ui/molecules/form-fields";
-import { apiGet } from "@/lib/api";
 import { useCapabilities } from "@/lib/capabilities-context";
 import { describeError } from "@/lib/networking";
 import { describeGroupRule, fetchPlacementGroups, setVmGroup } from "@/lib/placement";
-import type { QuotaGrant } from "@/lib/quotas";
 import { useLoaded } from "@/lib/use-loaded";
+import { fetchDatacenterIdOfVm } from "@/lib/vm-moves";
 import type { Vm } from "@/types/vm";
 
 async function fetchChoices(tenantId: string, grantId: string | undefined) {
-  const { items } = await apiGet<{ items?: QuotaGrant[] }>(
-    `/api/v1/tenants/${tenantId}/datacenters?perPage=100`
-  );
-  const grant = items?.find(({ id }) => id === grantId);
-  const datacenterId = grant?.datacenterId ?? grant?.datacenter?.id;
-  if (!datacenterId) throw new Error("The tenant has no access to the datacenter of this VM.");
+  const datacenterId = await fetchDatacenterIdOfVm(tenantId, {
+    tenant_datacenter_grant_id: grantId,
+  });
   return { datacenterId, groups: await fetchPlacementGroups(tenantId, datacenterId) };
 }
 
