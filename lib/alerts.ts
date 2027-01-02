@@ -42,6 +42,7 @@ const TITLES: Record<string, string> = {
   JOB_FAILED: "Task failed",
   REDUNDANCY_LOST: "A server or copy is missing",
   GUARANTEES_NOT_COVERED: "The servers no longer cover the guarantees",
+  PLACEMENT_RULE_BROKEN: "VM breaks a placement rule",
 };
 
 export function alertTitle(alert: PlatformAlert): string {

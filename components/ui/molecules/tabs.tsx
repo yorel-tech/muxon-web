@@ -60,7 +60,7 @@ export const Tabs = forwardRef<HTMLDivElement, TabsProps>(
               <span className="flex items-center gap-2">
                 {tab.icon && <span className="opacity-80">{tab.icon}</span>}
                 <span>{tab.label}</span>
-                {tab.badge && (
+                {Boolean(tab.badge) && (
                   <span className="ml-2 px-2 py-0.5 text-xs bg-sunken text-console-muted rounded-full">
                     {tab.badge}
                   </span>

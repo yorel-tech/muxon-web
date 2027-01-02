@@ -39,6 +39,8 @@ export interface VmMove {
   localDiskBytes?: number | null;
   progressPercentage?: number | null;
   error?: string | null;
+  /** OUTSIDE when somebody made it at the hypervisor, and Muxon noticed it. */
+  cause?: "ADMIN" | "OUTSIDE";
   requestedBy?: string | null;
   jobId?: string | null;
   createdAt: string;
@@ -90,6 +92,12 @@ export const describeCopy = (bytes: number): string =>
   bytes > 0
     ? `${formatMb(Math.ceil(bytes / 1024 / 1024))} of local disk is copied to the new server. This takes a while and loads the network.`
     : "All disks are on shared storage, so only the memory is copied.";
+
+/** Who wanted it. The user of the hypervisor for a move outside Muxon, where it is known. */
+export const describeRequester = ({ cause, requestedBy }: Pick<VmMove, "cause" | "requestedBy">) =>
+  cause === "OUTSIDE"
+    ? `Outside Muxon${requestedBy ? ` (${requestedBy})` : ""}`
+    : (requestedBy ?? "—");
 
 export const isMoveOpen = ({ state }: Pick<VmMove, "state">) =>
   state === "WAITING" || state === "RUNNING";

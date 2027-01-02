@@ -265,6 +265,27 @@ const moveTargets = (vm) => {
   };
 };
 
+const startMove = ({ vmId, targetNodeId, when }) => {
+  const vm = find(db.vms, vmId);
+  if (openMove(vmId)) throw new Refusal(409, "The VM is being moved already.");
+  if (when === "NOW" && moveTargets(vm).state !== "NOW") {
+    throw new Refusal(409, "The VM must not be moved while it runs.");
+  }
+  const job = when === "NOW" ? powerJob(vmId, "VM_MIGRATE", vm.status) : null;
+  return add(db.moves, {
+    vmId,
+    vmName: vm.name,
+    tenantName: "Example",
+    fromNode: named(db.hardware.nodes, [nodeOf(vm)])[0],
+    toNode: named(db.hardware.nodes, [targetNodeId])[0],
+    state: job ? "RUNNING" : "WAITING",
+    cancelRequested: false,
+    progressPercentage: job ? 40 : null,
+    requestedBy: "Test User",
+    jobId: job?.operation_id ?? null,
+  });
+};
+
 const storageOf = (disks) => (disks ?? []).reduce((sum, disk) => sum + disk.sizeMb, 0);
 const sizeOf = ({ compute, storage }) => ({
   cpus: compute?.cpus ?? 1,
@@ -659,6 +680,58 @@ const breaking = (policy) => {
     (vm) => nodeIds.includes(vm.nodeId) !== (policy.effect === "RUN_ON")
   );
 };
+/** The VMs that break a policy, or that are on one server with a VM that they keep apart from. */
+const noncompliant = () => {
+  const found = new Map();
+  const add = (vm, rule) => {
+    const outside = db.moves.find((move) => move.vmId === vm.id && move.cause === "OUTSIDE");
+    const entry = found.get(vm.id) ?? {
+      vmId: vm.id,
+      vmName: vm.name,
+      tenantId: vm.tenantId,
+      tenantName: "Example",
+      node: named(db.hardware.nodes, [nodeOf(vm)])[0],
+      state: "PREFERENCE_NOT_MET",
+      rules: [],
+      since: "2027-01-02T10:00:00Z",
+      cause: outside ? "MOVED_OUTSIDE" : "POLICY_CHANGED",
+      outsideMove: outside,
+    };
+    entry.rules.push(rule);
+    if (rule.required) entry.state = "NOT_COMPLIANT";
+    found.set(vm.id, entry);
+  };
+  for (const policy of db.placementPolicies) {
+    const required = policy.strength === "REQUIRED";
+    for (const vm of breaking(policy)) {
+      add(vm, { kind: "POLICY", id: policy.id, name: policy.name, required });
+    }
+  }
+  for (const group of db.placementGroups.filter(({ rule }) => rule === "APART")) {
+    const seen = new Set();
+    for (const vm of db.vms.filter((one) => one.placement_group?.id === group.id)) {
+      if (seen.has(nodeOf(vm))) {
+        const required = group.strength === "REQUIRED";
+        add(vm, { kind: "GROUP", id: group.id, name: group.name, required, groupRule: "APART" });
+      }
+      seen.add(nodeOf(vm));
+    }
+  }
+  return [...found.values()];
+};
+const fixOf = ({ vmId, rules }) => {
+  const vm = find(db.vms, vmId);
+  const allowed = rules
+    .filter(({ kind }) => kind === "POLICY")
+    .map(({ id }) => find(db.hostGroups, find(db.placementPolicies, id).hostGroupId).nodeIds);
+  const { state, reasons, localDiskBytes, targets } = moveTargets(vm);
+  const target = targets.find(
+    ({ node, reasons }) => !reasons.length && allowed.every((ids) => ids.includes(node.id))
+  );
+  return target
+    ? { state, reasons, localDiskBytes, targetNode: target.node }
+    : { state: "NEVER", reasons: ["No server can run this VM."] };
+};
 const counts = (policy) => ({
   vms: vmsOfPolicy(policy).length,
   broken: breaking(policy).length,
@@ -783,16 +856,22 @@ const routes = {
     return deviceType(add(db.deviceTypes, body));
   },
   [`GET ${S}/hardware`]: () => db.hardware,
-  [`GET ${S}/placement-violations`]: () =>
-    db.placementPolicies.flatMap((policy) =>
-      breaking(policy).map((vm) => ({
-        vmId: vm.id,
-        vmName: vm.name,
-        tenant: { id: vm.tenantId, name: "Example" },
-        node: named(db.hardware.nodes, [vm.nodeId])[0],
-        policy: { id: policy.id, name: policy.name },
-      }))
-    ),
+  [`GET ${S}/noncompliant-vms`]: (p, body, query) => ({
+    items: noncompliant().map((broken) => {
+      const open = openMove(broken.vmId);
+      const withFix = query?.get("withFix") === "true" && !open;
+      return { ...broken, openMove: open, fix: withFix ? fixOf(broken) : undefined };
+    }),
+  }),
+  [`POST ${S}/noncompliant-vms/fix`]: (p, { vmIds }) => ({
+    items: vmIds.map((vmId) => {
+      const broken = noncompliant().find((one) => one.vmId === vmId);
+      const fix = broken && fixOf(broken);
+      if (!fix) return { vmId, error: "The VM does not break a rule in this datacenter." };
+      if (fix.state === "NEVER") return { vmId, error: fix.reasons.join(" ") };
+      return { vmId, move: startMove({ vmId, targetNodeId: fix.targetNode.id, when: fix.state }) };
+    }),
+  }),
   [`GET ${D}/hardware-types`]: () => ({
     cpuTypes: db.cpuTypes.map((type) => ({
       name: type.name,
@@ -1334,26 +1413,7 @@ const routes = {
   },
   [`GET ${S}/vms/:vm/move-targets`]: (p) => moveTargets(find(db.vms, p.vm)),
   [`GET ${S}/vm-moves`]: () => ({ items: db.moves.toReversed() }),
-  [`POST ${S}/vm-moves`]: (p, { vmId, targetNodeId, when }) => {
-    const vm = find(db.vms, vmId);
-    if (openMove(vmId)) throw new Refusal(409, "The VM is being moved already.");
-    if (when === "NOW" && moveTargets(vm).state !== "NOW") {
-      throw new Refusal(409, "The VM must not be moved while it runs.");
-    }
-    const job = when === "NOW" ? powerJob(vmId, "VM_MIGRATE", vm.status) : null;
-    return add(db.moves, {
-      vmId,
-      vmName: vm.name,
-      tenantName: "Example",
-      fromNode: named(db.hardware.nodes, [nodeOf(vm)])[0],
-      toNode: named(db.hardware.nodes, [targetNodeId])[0],
-      state: job ? "RUNNING" : "WAITING",
-      cancelRequested: false,
-      progressPercentage: job ? 40 : null,
-      requestedBy: "Test User",
-      jobId: job?.operation_id ?? null,
-    });
-  },
+  [`POST ${S}/vm-moves`]: (p, body) => startMove(body),
   [`POST ${S}/vm-moves/:move/cancel`]: (p) => {
     const move = find(db.moves, p.move);
     if (move.state === "RUNNING") find(db.vms, move.vmId).current_task = null;

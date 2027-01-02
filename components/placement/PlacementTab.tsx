@@ -7,6 +7,7 @@ import {
   DeviceTypeModal,
   HostGroupModal,
 } from "@/components/placement/HardwareModals";
+import { NoncompliantVms } from "@/components/placement/NoncompliantVms";
 import { PolicyModal } from "@/components/placement/PolicyModal";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Button } from "@/components/ui/atoms/button";
@@ -24,7 +25,6 @@ import {
   deviceTypes,
   fetchHardware,
   fetchPolicyChoices,
-  fetchViolations,
   hostGroups,
   PLACEMENT,
   placementPolicies,
@@ -33,7 +33,6 @@ import {
   type HostGroup,
   type Named,
   type PlacementPolicy,
-  type PlacementViolation,
 } from "@/lib/placement";
 import { useProductInfo } from "@/lib/product-info-context";
 import { useLoaded } from "@/lib/use-loaded";
@@ -87,9 +86,12 @@ const Name = ({ name, description }: { name: string; description?: string | null
 export function PlacementTab({
   datacenterId,
   isProxmox,
+  onNoncompliant,
 }: {
   datacenterId: string;
   isProxmox: boolean;
+  /** Called with the number of VMs that break a rule. */
+  onNoncompliant?: (count: number) => void;
 }) {
   const { can } = useCapabilities();
   const hasAll = useProductInfo().hasCapability(PLACEMENT);
@@ -99,16 +101,15 @@ export function PlacementTab({
   const editsHardware = can("placement", "manageHardware");
 
   const load = useCallback(async () => {
-    const [policies, groups, violations, hardware, cpus, devices, choices] = await Promise.all([
+    const [policies, groups, hardware, cpus, devices, choices] = await Promise.all([
       seesPolicies ? placementPolicies.list(datacenterId) : [],
       seesPolicies ? hostGroups.list(datacenterId) : [],
-      seesPolicies ? fetchViolations(datacenterId) : [],
       seesHardware ? fetchHardware(datacenterId) : { nodes: [], cpuModels: [], devices: [] },
       hasAll && seesHardware ? cpuTypes.list(datacenterId) : [],
       seesHardware ? deviceTypes.list(datacenterId) : [],
       editsPolicies ? fetchPolicyChoices() : { tenants: [], templates: [] },
     ]);
-    return { policies, groups, violations, hardware, cpus, devices, choices };
+    return { policies, groups, hardware, cpus, devices, choices };
   }, [datacenterId, hasAll, seesPolicies, seesHardware, editsPolicies]);
   const { data, error, reload } = useLoaded(load);
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -199,17 +200,6 @@ export function PlacementTab({
       "New VMs no longer follow it. VMs stay where they are."
     ),
   ];
-  const violationColumns: Column<PlacementViolation>[] = [
-    {
-      key: "vmName",
-      header: "VM",
-      sortable: true,
-      cell: (row) => <span className="font-medium text-content">{row.vmName}</span>,
-    },
-    { key: "tenant", header: "Tenant", cell: (row) => row.tenant.name },
-    { key: "node", header: "Node", cell: (row) => row.node.name },
-    { key: "policy", header: "Policy", cell: (row) => row.policy.name },
-  ];
   const groupColumns: Column<HostGroup>[] = [
     { key: "name", header: "Host group", sortable: true, cell: (row) => <Name {...row} /> },
     { key: "nodes", header: "Nodes", cell: (row) => nameList(row.nodes, "None") },
@@ -294,21 +284,14 @@ export function PlacementTab({
 
   return (
     <div className="space-y-10">
+      <NoncompliantVms
+        datacenterId={datacenterId}
+        canMove={can("placement", "moveVms")}
+        rules={data}
+        onCount={onNoncompliant}
+      />
       {seesPolicies && (
         <>
-          {data.violations.length > 0 && (
-            <Section
-              title="VMs that break a policy"
-              description="They were there before the policy, or someone moved them. Muxon does not move them."
-            >
-              <Table
-                itemLabel="VMs"
-                columns={violationColumns}
-                data={data.violations}
-                getRowId={(row: PlacementViolation) => `${row.vmId}/${row.policy.id}`}
-              />
-            </Section>
-          )}
           <Section
             title="Placement policies"
             description="Rules for where new VMs run, such as Windows VMs only on hosts with a license. Muxon spreads VMs evenly over the nodes that remain."
