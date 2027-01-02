@@ -1,12 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import Link from "next/link";
+import { Badge } from "@/components/ui/atoms/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/atoms/card";
 import { useCapabilities } from "@/lib/capabilities-context";
 import { describeError } from "@/lib/networking";
+import { describeRule, fetchNoncompliantVms } from "@/lib/noncompliant-vms";
+import { useLoaded } from "@/lib/use-loaded";
 import {
   DO_NOT_MOVE_DEVICES,
   DO_NOT_MOVE_HELP,
+  fetchDatacenterIdOfVm,
   isMoving,
   setMoveWhileRunning,
 } from "@/lib/vm-moves";
@@ -26,6 +31,16 @@ export function MoveCard({
   /** What is being saved, shown before Core has answered. */
   const [saving, setSaving] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const movesVms = can("placement", "moveVms");
+  const grantId = vm.tenant_datacenter_grant_id;
+  const loadBroken = useCallback(async () => {
+    const datacenterId = await fetchDatacenterIdOfVm(tenantId, {
+      tenant_datacenter_grant_id: grantId,
+    });
+    const { items } = await fetchNoncompliantVms(datacenterId);
+    return { datacenterId, broken: items.find(({ vmId }) => vmId === vm.id) };
+  }, [tenantId, grantId, vm.id]);
+  const placement = useLoaded(movesVms ? loadBroken : null).data;
   const hasDevices = Boolean(vm.spec?.devices?.length);
 
   const save = async (doNotMove: boolean) => {
@@ -47,6 +62,22 @@ export function MoveCard({
         <CardTitle>Moves between servers</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3 py-2 text-sm">
+        {placement?.broken && (
+          <div>
+            <Badge variant={placement.broken.state === "NOT_COMPLIANT" ? "error" : "warning"}>
+              {placement.broken.state === "NOT_COMPLIANT" ? "Not compliant" : "Preference not met"}
+            </Badge>
+            <p className="mt-1 text-content">
+              {placement.broken.rules.map(describeRule).join(". ")}.{" "}
+              <Link
+                href={`/system/datacenters/${placement.datacenterId}`}
+                className="text-accent-ink hover:underline"
+              >
+                Fix it in the datacenter, under Placement
+              </Link>
+            </p>
+          </div>
+        )}
         {isMoving(vm) && (
           <p className="text-content">
             The VM is being moved to another server. You can go on using it.
