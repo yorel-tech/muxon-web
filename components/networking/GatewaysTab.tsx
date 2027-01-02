@@ -114,7 +114,11 @@ export function GatewaysTab({ net }: { net: VpcNetwork }) {
             ...gateway,
             data: gateway.data ? [gateway.data] : gateway.loaded ? [] : null,
           }}
-          emptyMessage="No internet gateway, so VMs cannot be reached from the internet"
+          emptyMessage={
+            net.vpc.data?.outboundAccess
+              ? "No internet gateway. Floating IPs and load balancers work without one, because VMs can reach external networks."
+              : "No internet gateway, so VMs cannot be reached from the internet"
+          }
           columns={[
             {
               key: "name",

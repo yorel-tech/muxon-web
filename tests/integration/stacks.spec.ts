@@ -47,6 +47,7 @@ test("creates a VM in a stack and a subnet, and finds it on the stack", async ({
     .getByLabel("Network", { exact: true })
     .selectOption({ label: "production / web (10.0.0.0/24)" });
   await page.getByLabel("web-servers").check({ force: true });
+  await page.getByLabel("IP allocation").selectOption({ label: "Static" });
   await page.getByLabel("IP address").fill("10.0.9.20");
   await next.click();
   await expect(page.getByText("Enter an IP address inside 10.0.0.0/24.")).toBeVisible();
@@ -68,8 +69,6 @@ test("creates a VM in a stack and a subnet, and finds it on the stack", async ({
             securityGroupIds: [group.id],
             ip_allocation: "static",
             ip_address: "10.0.0.20",
-            prefix: 24,
-            gateway: "10.0.0.1",
           },
         ],
       },

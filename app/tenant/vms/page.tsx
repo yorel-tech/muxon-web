@@ -78,7 +78,7 @@ import {
 } from "@/lib/capacity";
 import { GuaranteeFields, type GuaranteeText } from "@/components/vm/GuaranteeFields";
 import { profileCpus, vmSizeLabel, type ComputeProfile } from "@/lib/vm";
-import { nicError, nicPayload, type NicForm } from "@/lib/vm-nics";
+import { needsAddressByHand, nicError, nicPayload, type NicForm } from "@/lib/vm-nics";
 import { DO_NOT_MOVE_DEVICES, DO_NOT_MOVE_HELP } from "@/lib/vm-moves";
 import { useOnVmTaskEnd, useVmTasks } from "@/lib/vm-tasks-context";
 import type { Vm } from "@/types/vm";
@@ -1739,6 +1739,12 @@ function TenantVmsPageInner() {
                       ))}
                     </div>
                   )}
+                  {needsAddressByHand(createForm.spec.network?.nics ?? [], install !== null) && (
+                    <p role="note" className="text-sm text-console-muted">
+                      A system that is installed from an ISO does not get its address from Muxon.
+                      Set the address during the installation. The VM page shows it.
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -1966,9 +1972,12 @@ function TenantVmsPageInner() {
                     {createForm.spec.network?.nics
                       .map((nic) => {
                         const subnet = subnetChoices.data?.find(({ id }) => id === nic.subnetId);
-                        return subnet
+                        const network = subnet
                           ? `${subnet.vpcName} / ${subnet.name}`
                           : nic.network || "default";
+                        return nic.ip_allocation === "static"
+                          ? `${network} with ${nic.ip_address}`
+                          : network;
                       })
                       .join(", ") || "default"}
                   </p>

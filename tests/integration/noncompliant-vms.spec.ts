@@ -84,3 +84,37 @@ test("fixes several VMs that break a policy, and says which one stays", async ({
   );
   await expect(list.getByRole("row", { name: /win-2/ })).toHaveCount(0);
 });
+
+const repair = (page: Page) => page.getByRole("region", { name: "Automatic repair" });
+
+test("pauses automatic repair and turns it off and on", async ({ page, core }) => {
+  await core.reset({ license: ACTIVE_LICENSE });
+  await openPlacement(page);
+  const card = repair(page);
+  await expect(card).toContainText("VMs with local disks are left to you.");
+
+  await button(page, "Repair settings").click();
+  await page.getByRole("checkbox", { name: "Copy local disks to another server" }).check();
+  await page.getByLabel("Pause", { exact: true }).selectOption("2");
+  await button(page, "Save").click();
+
+  await expect(card).toContainText("Paused until");
+  const saved = await core.lastBody("PUT", "/datacenters/dc-1/repair");
+  expect(saved).toMatchObject({ automatic: true, copyLocalDisks: true });
+  await button(page, "End the pause").click();
+  await expect(card).toContainText("VMs with local disks are copied.");
+
+  await button(page, "Repair settings").click();
+  await page.getByRole("checkbox", { name: "Repair broken rules without being asked" }).uncheck();
+  await button(page, "Save").click();
+  await expect(card).toContainText("only when you choose Fix");
+  await button(page, "Turn on").click();
+  await expect(card).toContainText("15 minutes after it breaks a rule");
+});
+
+test("Core has no automatic repair", async ({ page, core }) => {
+  await core.reset();
+  await openPlacement(page);
+  await expect(broken(page)).toBeVisible();
+  await expect(repair(page)).toHaveCount(0);
+});

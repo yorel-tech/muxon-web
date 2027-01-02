@@ -260,6 +260,12 @@ export function RestoreDialog({
               />
             )}
           </div>
+          {subnet && (
+            <p className="text-sm text-console-muted">
+              The new VM gets a free address of the subnet. Its system may still have the address of
+              the original VM, so set the new one in the system. The VM page shows it.
+            </p>
+          )}
           {subnet && subnet.securityGroups.length > 0 && (
             <fieldset className="space-y-1.5">
               <legend className="mb-1.5 text-sm font-medium text-content">Security groups</legend>

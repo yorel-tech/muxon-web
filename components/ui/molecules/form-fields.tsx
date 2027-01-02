@@ -3,7 +3,10 @@
 import { Input, type InputProps } from "@/components/ui/atoms/input";
 import { Select, type SelectOption } from "@/components/ui/atoms/select";
 
-type TextFieldProps = Pick<InputProps, "placeholder" | "helperText" | "disabled"> & {
+type TextFieldProps = Pick<
+  InputProps,
+  "placeholder" | "helperText" | "disabled" | "type" | "min"
+> & {
   label: string;
   value: string;
   onChange: (value: string) => void;

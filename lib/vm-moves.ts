@@ -39,8 +39,11 @@ export interface VmMove {
   localDiskBytes?: number | null;
   progressPercentage?: number | null;
   error?: string | null;
-  /** OUTSIDE when somebody made it at the hypervisor, and Muxon noticed it. */
-  cause?: "ADMIN" | "OUTSIDE";
+  /**
+   * REPAIR when Muxon made it by itself, OUTSIDE when somebody made it at the hypervisor and Muxon
+   * noticed it.
+   */
+  cause?: "ADMIN" | "REPAIR" | "OUTSIDE";
   requestedBy?: string | null;
   jobId?: string | null;
   createdAt: string;
@@ -97,7 +100,9 @@ export const describeCopy = (bytes: number): string =>
 export const describeRequester = ({ cause, requestedBy }: Pick<VmMove, "cause" | "requestedBy">) =>
   cause === "OUTSIDE"
     ? `Outside Muxon${requestedBy ? ` (${requestedBy})` : ""}`
-    : (requestedBy ?? "—");
+    : cause === "REPAIR"
+      ? "Muxon (automatic repair)"
+      : (requestedBy ?? "—");
 
 export const isMoveOpen = ({ state }: Pick<VmMove, "state">) =>
   state === "WAITING" || state === "RUNNING";

@@ -6,7 +6,7 @@ import { Checkbox } from "@/components/ui/atoms/checkbox";
 import { SelectField, TextField } from "@/components/ui/molecules/form-fields";
 import { fetchVpcs, vpcApi } from "@/lib/api/networking";
 import { useLoaded, type Loaded } from "@/lib/use-loaded";
-import type { NicForm, SubnetChoice } from "@/lib/vm-nics";
+import { ipAllocations, type NicForm, type SubnetChoice } from "@/lib/vm-nics";
 
 /** The subnets that a VM in the datacenter can be put in, from every VPC of the tenant. */
 export function useSubnetChoices(
@@ -53,8 +53,7 @@ export function NicFields({
     onChange(
       id === OTHER_NETWORK
         ? { isPrimary: nic.isPrimary, ip_allocation: "dhcp" }
-        : // Nothing in a subnet hands out addresses yet, so a fixed one is what works.
-          { isPrimary: nic.isPrimary, subnetId: id, ip_allocation: "static" }
+        : { isPrimary: nic.isPrimary, subnetId: id, ip_allocation: "pool" }
     );
 
   return (
@@ -135,14 +134,10 @@ export function NicFields({
           value={nic.ip_allocation}
           onChange={(ip_allocation) => onChange({ ...nic, ip_allocation })}
           disabled={disabled}
-          options={[
-            { value: "dhcp", label: "DHCP" },
-            { value: "static", label: "Static" },
-            { value: "pool", label: "Pool" },
-          ]}
+          options={ipAllocations(subnet !== undefined)}
           helperText={
-            subnet && nic.ip_allocation === "dhcp"
-              ? "A subnet has no DHCP server of its own yet."
+            subnet && nic.ip_allocation === "pool"
+              ? `Muxon picks a free address in ${subnet.cidr} and sets it up in the VM.`
               : undefined
           }
         />
@@ -155,6 +150,26 @@ export function NicFields({
             helperText={subnet ? `Inside ${subnet.cidr}, not in use yet` : undefined}
             disabled={disabled}
           />
+        )}
+        {nic.ip_allocation === "static" && !subnet && (
+          <>
+            <TextField
+              label="Prefix length"
+              type="number"
+              min={1}
+              placeholder="24"
+              value={nic.prefix ?? ""}
+              onChange={(prefix) => onChange({ ...nic, prefix })}
+              disabled={disabled}
+            />
+            <TextField
+              label="Gateway (optional)"
+              placeholder="192.168.1.1"
+              value={nic.gateway ?? ""}
+              onChange={(gateway) => onChange({ ...nic, gateway })}
+              disabled={disabled}
+            />
+          </>
         )}
       </div>
     </div>
