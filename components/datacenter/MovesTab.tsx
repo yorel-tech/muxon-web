@@ -12,6 +12,7 @@ import { useLoaded } from "@/lib/use-loaded";
 import { usePoll } from "@/lib/use-poll";
 import {
   cancelMove,
+  describeRequester,
   fetchMoves,
   isMoveOpen,
   MOVE_STATES,
@@ -72,7 +73,7 @@ export function MovesTab({ datacenterId }: { datacenterId: string }) {
         </div>
       ),
     },
-    { key: "requestedBy", header: "Asked by", cell: (move) => move.requestedBy ?? "—" },
+    { key: "requestedBy", header: "Asked by", cell: describeRequester },
     {
       key: "createdAt",
       header: "Asked for",
@@ -105,8 +106,8 @@ export function MovesTab({ datacenterId }: { datacenterId: string }) {
           Moves between servers
         </h2>
         <p className="text-sm text-console-muted">
-          Waiting and running moves, and those of the last 90 days. To move a VM, open it and choose
-          “Move to another server”.
+          Waiting and running moves, and those of the last 90 days, also those that somebody made in
+          the hypervisor. To move a VM, open it and choose “Move to another server”.
         </p>
       </div>
       {error && !moves ? (

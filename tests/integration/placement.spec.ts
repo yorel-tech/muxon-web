@@ -80,9 +80,7 @@ test("an administrator keeps Windows VMs on some hosts", async ({ page, core }) 
     "Must run on licensed"
   );
   await expect(
-    page
-      .getByRole("region", { name: "VMs that break a policy" })
-      .getByRole("row", { name: /win-2/ })
+    page.getByRole("region", { name: "VMs that break a rule" }).getByRole("row", { name: /win-2/ })
   ).toContainText("pve-2");
   expect(await core.lastBody("POST", "/dc-1/placement-policies")).toMatchObject({
     name: "Windows license",

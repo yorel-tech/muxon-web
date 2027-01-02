@@ -8,6 +8,8 @@ export interface Tab {
   id: string;
   label: string;
   content: ReactNode;
+  /** Draws the content only while the tab is open. */
+  lazy?: boolean;
   disabled?: boolean;
   icon?: ReactNode;
   badge?: number | string;
@@ -60,7 +62,7 @@ export const Tabs = forwardRef<HTMLDivElement, TabsProps>(
               <span className="flex items-center gap-2">
                 {tab.icon && <span className="opacity-80">{tab.icon}</span>}
                 <span>{tab.label}</span>
-                {tab.badge && (
+                {Boolean(tab.badge) && (
                   <span className="ml-2 px-2 py-0.5 text-xs bg-sunken text-console-muted rounded-full">
                     {tab.badge}
                   </span>
@@ -88,7 +90,7 @@ export const Tabs = forwardRef<HTMLDivElement, TabsProps>(
               role="tabpanel"
               aria-hidden={activeTab !== tab.id}
             >
-              {tab.content}
+              {(!tab.lazy || activeTab === tab.id) && tab.content}
             </div>
           ))}
         </div>

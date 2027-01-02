@@ -30,9 +30,11 @@ import {
 } from "@/lib/capacity";
 import { DEVICE_TYPES, deviceLimits, deviceTypes, type DeviceType } from "@/lib/placement";
 import { LEASE_RULES } from "@/lib/lease";
+import { useUiModules } from "@/lib/plugin-modules";
 import { useProductInfo } from "@/lib/product-info-context";
 import { Select } from "@/components/ui/atoms/select";
 import { fetchRoles, type Role } from "@/lib/users";
+import { PluginModule } from "@/components/plugins/PluginModule";
 import { LoadError } from "@/components/ui/molecules/load-error";
 import { Badge } from "@/components/ui/atoms/badge";
 import { Table, Column } from "@/components/ui/organisms/table";
@@ -58,6 +60,7 @@ import {
   UserPlus,
   KeyRound,
   FileText,
+  Plug,
   Plus,
   Settings,
   Sliders,
@@ -371,6 +374,8 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
   const { user: currentUser } = useAuth();
   const { isEnterprise, hasCapability } = useProductInfo();
   const { can } = useCapabilities();
+  const { data: modules } = useUiModules("system", null);
+  const pluginTabs = (modules ?? []).filter((module) => module.place === "tenant-tab");
   const [addDatacenterModal, setAddDatacenterModal] = useState(false);
 
   // Add Datacenter wizard state
@@ -1572,6 +1577,22 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
                 </Card>
               ),
             },
+            ...pluginTabs.map((module) => ({
+              id: `plugin-${module.plugin}-${module.id}`,
+              label: module.displayName,
+              icon: <Plug className="h-4 w-4" />,
+              lazy: true,
+              content: (
+                <Card bordered>
+                  <CardContent className="pt-6">
+                    <PluginModule
+                      module={module}
+                      tenant={{ id, name: tenant.displayName || tenant.name }}
+                    />
+                  </CardContent>
+                </Card>
+              ),
+            })),
           ]}
         />
       </div>

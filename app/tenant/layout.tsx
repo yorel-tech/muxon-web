@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, type ReactElement } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { Clock } from "lucide-react";
 import { AppShell } from "@/components/ui/organisms/app-shell";
 import { TaskResultBanner } from "@/components/tasks/TaskResultBanner";
 import { TemporaryAccessBanner } from "@/components/users/TemporaryAccessBanner";
 import { useAuth } from "@/lib/auth-context";
 import { CapabilitiesProvider, useCapabilities } from "@/lib/capabilities-context";
+import { UI_MODULES } from "@/lib/plugin-modules";
 import { TenantProvider, useTenant } from "@/lib/tenant-context";
 import { formatDetailDate } from "@/components/entity-detail/DetailRow";
 import { useTemporaryRoles, type TemporaryRole } from "@/lib/use-temporary-roles";
@@ -58,6 +60,7 @@ function TemporaryRoleLabel({ role }: { role: TemporaryRole }) {
 /** Loads the user's capabilities again when a temporary role starts or ends. */
 function useRefreshOnRoleChange(tenantId: string | undefined, roles: TemporaryRole[]) {
   const { refresh } = useCapabilities();
+  const queryClient = useQueryClient();
   const roleNames = roles.map((role) => role.roleName).join();
   const seen = useRef({ tenantId, roleNames });
 
@@ -66,8 +69,9 @@ function useRefreshOnRoleChange(tenantId: string | undefined, roles: TemporaryRo
     seen.current = { tenantId, roleNames };
     if (previous.tenantId === tenantId && previous.roleNames !== roleNames) {
       void refresh();
+      void queryClient.invalidateQueries({ queryKey: UI_MODULES });
     }
-  }, [tenantId, roleNames, refresh]);
+  }, [tenantId, roleNames, refresh, queryClient]);
 }
 
 function TenantShell({ children }: { children: React.ReactNode }) {

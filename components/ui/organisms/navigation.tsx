@@ -28,6 +28,7 @@ import {
   Tags,
   Users,
   BookCheck,
+  Plug,
   type LucideIcon,
   Contact,
   LogIn,
@@ -36,6 +37,7 @@ import { APPROVALS } from "@/lib/approvals";
 import { BACKUPS } from "@/lib/backups";
 import { useCapabilities } from "@/lib/capabilities-context";
 import { PLACEMENT_GROUPS } from "@/lib/placement";
+import { modulePath, useUiModules, type UiModule } from "@/lib/plugin-modules";
 import { useProductInfo } from "@/lib/product-info-context";
 import { PUBLISHED_BLUEPRINTS } from "@/lib/published-blueprints";
 import { SHOWBACK_CAPABILITY } from "@/lib/showback";
@@ -48,7 +50,9 @@ export interface NavItem {
   icon: LucideIcon;
   href: string;
   /** Leaves the item out unless the edition has the feature and the user may use it. */
-  requires?: { capability: string; permission?: { bucket: string; flag: string } };
+  requires?: { capability?: string; permission?: { bucket: string; flag: string } };
+  /** Paths below this one belong to other items. */
+  exact?: boolean;
   /** Hidden in the Core edition. */
   enterpriseOnly?: boolean;
 }
@@ -155,6 +159,14 @@ const SYSTEM_NAV: NavGroup[] = [
     label: "Platform",
     items: [
       { id: "servers", label: "Servers", icon: ServerCog, href: "/system/servers" },
+      {
+        id: "plugins",
+        label: "Plugins",
+        icon: Plug,
+        href: "/system/plugins",
+        exact: true,
+        requires: { permission: { bucket: "plugin", flag: "view" } },
+      },
       { id: "settings", label: "System Settings", icon: Settings, href: "/system/settings" },
       {
         id: "license",
@@ -274,43 +286,74 @@ const TENANT_NAV: NavGroup[] = [
   },
 ];
 
-export function getNavigation(role: ConsoleRole, isEnterprise: boolean): NavGroup[] {
+/** Adds the pages of plugins at the end of the groups that they name. */
+function withModules(groups: NavGroup[], role: ConsoleRole, modules: UiModule[]): NavGroup[] {
+  const place = `${role}-navigation`;
+  const extended = groups.map((group) => ({ ...group, items: [...group.items] }));
+  for (const page of modules) {
+    if (page.place !== place || !page.group) continue;
+    let group = extended.find(({ label }) => label === page.group);
+    if (!group) {
+      group = { id: `plugins-${page.group}`, label: page.group, items: [] };
+      extended.push(group);
+    }
+    const href = modulePath(role, page);
+    group.items.push({ id: href, label: page.displayName, icon: Plug, href });
+  }
+  return extended;
+}
+
+export function getNavigation(
+  role: ConsoleRole,
+  isEnterprise: boolean,
+  modules: UiModule[] = []
+): NavGroup[] {
   const groups = role === "system" ? SYSTEM_NAV : TENANT_NAV;
-  return groups.map((group) => ({
+  const ofEdition = groups.map((group) => ({
     ...group,
     items: group.items.filter((item) => isEnterprise || !item.enterpriseOnly),
   }));
+  return withModules(ofEdition, role, modules);
 }
 
-/** The pages this user can open in this edition. */
-export function useNavigation(role: ConsoleRole): NavGroup[] {
+/**
+ * The pages this user can open in this edition.
+ *
+ * @param tenantId of the open tenant, for the tenant portal
+ */
+export function useNavigation(role: ConsoleRole, tenantId: string | null): NavGroup[] {
   const { hasCapability, isEnterprise } = useProductInfo();
   const { can } = useCapabilities();
-  return getNavigation(role, isEnterprise)
+  const { data: modules } = useUiModules(role, tenantId);
+  return getNavigation(role, isEnterprise, modules)
     .map((group) => ({
       ...group,
       items: group.items.filter(
         ({ requires }) =>
           !requires ||
-          (hasCapability(requires.capability) &&
+          ((!requires.capability || hasCapability(requires.capability)) &&
             (!requires.permission || can(requires.permission.bucket, requires.permission.flag)))
       ),
     }))
     .filter((group) => group.items.length > 0);
 }
 
-export function isNavItemActive(pathname: string, href: string): boolean {
-  return pathname === href || pathname.startsWith(`${href}/`);
+export function isNavItemActive(
+  pathname: string,
+  { href, exact }: Pick<NavItem, "href" | "exact">
+): boolean {
+  return pathname === href || (!exact && pathname.startsWith(`${href}/`));
 }
 
 /** Section and page for the current route, shown as the header trail. */
 export function findNavLocation(
   role: ConsoleRole,
   pathname: string,
-  isEnterprise: boolean
+  isEnterprise: boolean,
+  modules: UiModule[] = []
 ): { group?: string; item: NavItem } | null {
-  for (const group of getNavigation(role, isEnterprise)) {
-    const item = group.items.find((candidate) => isNavItemActive(pathname, candidate.href));
+  for (const group of getNavigation(role, isEnterprise, modules)) {
+    const item = group.items.find((candidate) => isNavItemActive(pathname, candidate));
     if (item) return { group: group.label, item };
   }
   return null;

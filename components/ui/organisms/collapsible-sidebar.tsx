@@ -18,7 +18,7 @@ export interface CollapsibleSidebarProps {
   isOpen: boolean;
   onToggle: () => void;
   userRole: ConsoleRole;
-  /** Resolved tenant UUID for tenant portal VM counts (optional). */
+  /** Resolved tenant UUID for the VM counts and the pages of plugins in the tenant portal (optional). */
   tenantIdForSidebarCounts?: string | null;
   /** Enterprise runs the sidebar full height and carries the brand at the top. */
   isEnterprise?: boolean;
@@ -37,7 +37,7 @@ export function CollapsibleSidebar({
   className,
 }: CollapsibleSidebarProps) {
   const pathname = usePathname();
-  const navigation = useNavigation(userRole);
+  const navigation = useNavigation(userRole, tenantIdForSidebarCounts);
   const { counts } = useSidebarCounts(userRole, isOpen, tenantIdForSidebarCounts);
 
   const approvals = useWaitingApprovals(userRole, tenantIdForSidebarCounts);
@@ -50,7 +50,7 @@ export function CollapsibleSidebar({
   };
 
   const renderItem = (item: NavItem) => {
-    const active = isNavItemActive(pathname, item.href);
+    const active = isNavItemActive(pathname, item);
     const Icon = item.icon;
     const badge = badges[item.id];
 
