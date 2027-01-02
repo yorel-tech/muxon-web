@@ -7,6 +7,7 @@ import {
   formatPrice,
   recentMonths,
   vmEstimate,
+  withPreview,
 } from "@/lib/showback";
 
 vi.mock("@/lib/api", () => ({ apiGet: vi.fn(), apiPost: vi.fn() }));
@@ -57,5 +58,37 @@ describe("estimateCost", () => {
   it("passes a failure on to the form", async () => {
     post.mockRejectedValueOnce(new Error("Broken"));
     await expect(estimateCost(vmEstimate("t", []))).rejects.toThrow("Broken");
+  });
+});
+
+describe("request previews", () => {
+  const vm = { cpus: 2, memoryMb: 4096, disks: [], name: "web", devices: [] };
+  const estimate = { priced: true, monthlyTotal: 1, vms: [], approval: null };
+
+  it("sends names and devices to the preview only", () => {
+    const request = vmEstimate("t", [vm], "grant");
+    expect(request.body).toEqual({ vms: [{ cpus: 2, memoryMb: 4096, disks: [] }] });
+    expect(request.preview).toEqual({
+      path: "/api/v1/tenants/t/request-previews",
+      body: { tenantDatacenterGrantId: "grant", vms: [vm] },
+    });
+  });
+
+  it("counts a request that only a plugin holds as one that needs approval", () => {
+    const preview = {
+      outcome: "HELD" as const,
+      approver: "TENANT" as const,
+      reasons: ["budget"],
+      notes: [],
+    };
+    expect(withPreview(estimate, preview).approval).toEqual({
+      needed: true,
+      approver: "TENANT",
+      reasons: ["budget"],
+    });
+  });
+
+  it("keeps the estimate and says so when there is no preview", () => {
+    expect(withPreview(estimate, null)).toEqual({ ...estimate, previewFailed: true });
   });
 });

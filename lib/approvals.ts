@@ -1,6 +1,6 @@
 import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
 import { formatDetailDate } from "@/components/entity-detail/DetailRow";
-import { formatMoney } from "@/lib/showback";
+import { formatMoney, type RequestNote } from "@/lib/showback";
 import { formatMb } from "@/lib/vm";
 import type { BlueprintContent, BlueprintOwner } from "@/types/published-blueprint";
 
@@ -66,6 +66,8 @@ export interface ApprovalRequest {
   vms: { name: string; before?: VmSize | null; after: VmSize; template?: string | null }[];
   /** Of a renewal. */
   lease?: { from: string; to: string; renewals: number } | null;
+  /** What plugins said when the request was sent. */
+  notes?: RequestNote[] | null;
   /** The published blueprint that is deployed. */
   blueprint?: { id: string; name: string; version: number } | null;
   /** The version to publish. A list leaves out the contents. */

@@ -39,6 +39,7 @@ import { fetchStacks } from "@/lib/api/stacks";
 import { fetchVms } from "@/lib/api/vm";
 import { useCapabilities } from "@/lib/capabilities-context";
 import { ApprovalNotice, useApprovalNote } from "@/components/approvals/ApprovalNotice";
+import { PluginNotes } from "@/components/approvals/PluginNotes";
 import { HeldDialog } from "@/components/approvals/HeldDialog";
 import { BackupStatusBadge } from "@/components/backups/BackupStatusBadge";
 import { MonthlyEstimate } from "@/components/showback/MonthlyEstimate";
@@ -288,21 +289,26 @@ function TenantVmsPageInner() {
   const { data: defaultClass } = useLoaded(tenantId && datacenterId ? loadDefaultClass : null);
   const estimate = useEstimate(
     createModalOpen && wizardStep >= 2 && tenantId
-      ? vmEstimate(tenantId, [
-          {
-            cpus: createForm.spec.compute.cpus,
-            memoryMb: createForm.spec.compute.memorySizeMb,
-            disks: createForm.spec.storage.disks.map((disk) => ({
-              sizeMb: disk.sizeMb,
-              storageClass:
-                disk.storageClass ??
-                createForm.spec.storage.vmStorageClass ??
-                defaultClass ??
-                undefined,
-            })),
-            contentItemId: createForm.content_item_id,
-          },
-        ])
+      ? vmEstimate(
+          tenantId,
+          [
+            {
+              cpus: createForm.spec.compute.cpus,
+              memoryMb: createForm.spec.compute.memorySizeMb,
+              disks: createForm.spec.storage.disks.map((disk) => ({
+                sizeMb: disk.sizeMb,
+                storageClass:
+                  disk.storageClass ??
+                  createForm.spec.storage.vmStorageClass ??
+                  defaultClass ??
+                  undefined,
+              })),
+              contentItemId: createForm.content_item_id,
+              name: createForm.name.trim() || undefined,
+            },
+          ],
+          createForm.tenant_datacenter_grant_id || undefined
+        )
       : null
   );
   const approval = useApprovalNote(estimate?.approval);
@@ -1988,6 +1994,7 @@ function TenantVmsPageInner() {
 
             <div className="max-h-[40vh] shrink-0 overflow-y-auto">
               <MonthlyEstimate estimate={estimate} />
+              <PluginNotes preview={estimate?.preview} failed={estimate?.previewFailed} />
               <ApprovalNotice
                 forecast={estimate?.approval}
                 note={approval.text}

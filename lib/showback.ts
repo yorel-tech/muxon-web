@@ -1,6 +1,6 @@
 import { saveFile } from "@/lib/save-file";
 import { apiGet, apiPost } from "@/lib/api";
-import type { ApprovalForecast } from "@/lib/approvals";
+import type { ApprovalForecast, Approver } from "@/lib/approvals";
 
 /** Edition capability of cost reports and price lists. */
 export const SHOWBACK_CAPABILITY = "cost.showback";
@@ -85,6 +85,10 @@ export interface VmToPrice {
   contentItemId?: string;
   /** The VM that would get this size. Leave out for a new VM. */
   vmId?: string;
+  /** The name of a new VM, for plugins. */
+  name?: string;
+  /** For plugins. Devices have no price. */
+  devices?: { type: string; count: number }[];
 }
 
 export interface CostEstimate {
@@ -94,16 +98,50 @@ export interface CostEstimate {
   monthlyTotal: number;
   vms: { compute: number; storage: number; total: number }[];
   approval?: ApprovalForecast | null;
+  /** What plugins and approval rules would do. Added by the console. */
+  preview?: RequestPreview | null;
+  /** The preview could not be loaded. */
+  previewFailed?: boolean;
+}
+
+export interface RequestPreview {
+  outcome: "ACCEPTED" | "HELD" | "REFUSED";
+  approver?: Approver | null;
+  /** Why it would be refused. */
+  code?: string | null;
+  reasons: string[];
+  /** What plugins say about the request. */
+  notes: RequestNote[];
+}
+
+export interface RequestNote {
+  label: string;
+  text: string;
+  level: "INFO" | "WARNING";
 }
 
 /** What to estimate: the endpoint and its request. */
 export interface EstimateRequest {
   path: string;
   body: object;
+  /** Where to ask what would happen with the request. */
+  preview: { path: string; body: object };
 }
 
-export function vmEstimate(tenantId: string, vms: VmToPrice[]): EstimateRequest {
-  return { path: `/api/v1/tenants/${tenantId}/cost-estimates`, body: { vms } };
+/** @param tenantDatacenterGrantId where new VMs would be */
+export function vmEstimate(
+  tenantId: string,
+  vms: VmToPrice[],
+  tenantDatacenterGrantId?: string
+): EstimateRequest {
+  return {
+    path: `/api/v1/tenants/${tenantId}/cost-estimates`,
+    body: { vms: vms.map(({ name: _name, devices: _devices, ...priced }) => priced) },
+    preview: {
+      path: `/api/v1/tenants/${tenantId}/request-previews`,
+      body: { tenantDatacenterGrantId, vms },
+    },
+  };
 }
 
 /** Secret inputs are not needed, because they do not change the size of a VM. */
@@ -120,11 +158,30 @@ export function blueprintEstimate(
 ): EstimateRequest {
   // Only published blueprints have versions.
   const kind = body.version === undefined ? "blueprints" : "published-blueprints";
-  return { path: `/api/v1/tenants/${tenantId}/${kind}/${blueprintId}/cost-estimates`, body };
+  const blueprint = `/api/v1/tenants/${tenantId}/${kind}/${blueprintId}`;
+  return {
+    path: `${blueprint}/cost-estimates`,
+    body,
+    preview: { path: `${blueprint}/request-previews`, body },
+  };
 }
 
 export function estimateCost({ path, body }: EstimateRequest): Promise<CostEstimate> {
   return apiPost<CostEstimate>(path, body);
+}
+
+export function previewRequest({ preview }: EstimateRequest): Promise<RequestPreview> {
+  return apiPost<RequestPreview>(preview.path, preview.body);
+}
+
+/** The estimate with what the preview says. A held request counts also when only a plugin holds it. */
+export function withPreview(estimate: CostEstimate, preview: RequestPreview | null): CostEstimate {
+  if (!preview) return { ...estimate, previewFailed: true };
+  const approval =
+    preview.outcome === "HELD"
+      ? { needed: true, approver: preview.approver, reasons: preview.reasons }
+      : estimate.approval;
+  return { ...estimate, approval, preview };
 }
 
 /** The report of one tenant as that tenant sees it. */

@@ -95,6 +95,56 @@ test("estimates a new VM", async ({ page, core }) => {
   await expect(page.getByText(/^€\d+\.\d\d \/ month$/)).toBeVisible();
 });
 
+test("shows what a plugin says about a new VM", async ({ page, core }) => {
+  await addPrices(core);
+  await core.post("/test/plugin-says", {
+    outcome: "REFUSED",
+    code: "NO_CREDIT",
+    reasons: ["The tenant has no credit left"],
+    notes: [{ label: "This month", text: "€120 of €100", level: "WARNING" }],
+  });
+  await page.goto("/tenant/vms");
+  await page.getByRole("button", { name: "Create VM" }).click();
+  await page.getByPlaceholder("my-vm").fill("web-1");
+  for (let step = 0; step < 2; step++) await page.getByRole("button", { name: "Next" }).click();
+
+  await expect(page.getByText("This would be refused")).toBeVisible();
+  await expect(page.getByText("The tenant has no credit left")).toBeVisible();
+  await expect(page.getByText("€120 of €100")).toBeVisible();
+  expect(await core.lastBody("POST", "/request-previews")).toMatchObject({
+    tenantDatacenterGrantId: "grant-1",
+    vms: [{ name: "web-1" }],
+  });
+});
+
+test("says that a new VM needs approval when only a plugin holds it", async ({ page, core }) => {
+  await addPrices(core);
+  await core.post("/test/plugin-says", {
+    outcome: "HELD",
+    approver: "PLATFORM",
+    reasons: ["This goes over the budget"],
+    notes: [],
+  });
+  await page.goto("/tenant/vms");
+  await page.getByRole("button", { name: "Create VM" }).click();
+  await page.getByPlaceholder("my-vm").fill("web-1");
+  for (let step = 0; step < 2; step++) await page.getByRole("button", { name: "Next" }).click();
+
+  await expect(page.getByText("This goes over the budget")).toBeVisible();
+});
+
+test("says when a request could not be checked, and still allows it", async ({ page, core }) => {
+  await addPrices(core);
+  await page.route("**/request-previews", (route) => route.fulfill({ status: 500, body: "{}" }));
+  await page.goto("/tenant/vms");
+  await page.getByRole("button", { name: "Create VM" }).click();
+  await page.getByPlaceholder("my-vm").fill("web-1");
+  for (let step = 0; step < 2; step++) await page.getByRole("button", { name: "Next" }).click();
+
+  await expect(page.getByText("could not check what would happen")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Next" })).toBeEnabled();
+});
+
 test.describe("deploying a blueprint", () => {
   const openForm = async (page: Page, core: Core): Promise<Locator> => {
     const input = { required: true, secret: false, options: [] };

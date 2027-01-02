@@ -216,6 +216,16 @@ function RequestCards({
               </span>
             ))}
           />
+          {Boolean(request.notes?.length) && (
+            <DetailRow
+              label="Notes"
+              value={request.notes?.map(({ label, text }) => (
+                <span key={`${label}:${text}`} className="block">
+                  {label}: {text}
+                </span>
+              ))}
+            />
+          )}
           <DetailRow label="Requester" value={request.requester} />
           {request.note && <DetailRow label="Note" value={request.note} />}
           <DetailRow label="Sent" value={formatDetailDate(request.createdAt)} />

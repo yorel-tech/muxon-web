@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ApprovalNotice, useApprovalNote } from "@/components/approvals/ApprovalNotice";
+import { PluginNotes } from "@/components/approvals/PluginNotes";
 import { HeldDialog } from "@/components/approvals/HeldDialog";
 import { useEstimate } from "@/components/showback/useEstimate";
 import { Button } from "@/components/ui/atoms/button";
@@ -150,6 +151,7 @@ export function ResizeVmModal({ vm, tenantId, onClose, onSuccess }: ResizeVmModa
             The partitions inside the VM may need to be extended to use the new space.
           </p>
         )}
+        <PluginNotes preview={estimate?.preview} failed={estimate?.previewFailed} />
         <ApprovalNotice
           forecast={estimate?.approval}
           note={approval.text}

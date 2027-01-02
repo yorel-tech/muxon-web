@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { ApprovalNotice, useApprovalNote } from "@/components/approvals/ApprovalNotice";
+import { PluginNotes } from "@/components/approvals/PluginNotes";
 import { formatDetailDate } from "@/components/entity-detail/DetailRow";
 import { MonthlyEstimate } from "@/components/showback/MonthlyEstimate";
 import { useEstimate } from "@/components/showback/useEstimate";
@@ -92,13 +93,20 @@ export function RestoreDialog({
   const { cpus, memoryMb, diskMb } = backup;
   const estimate = useEstimate(
     mode === "NEW" && cpus && memoryMb && diskMb
-      ? vmEstimate(tenantId, [
-          {
-            cpus,
-            memoryMb,
-            disks: [{ sizeMb: diskMb, storageClass: storageClass || (defaultClass ?? undefined) }],
-          },
-        ])
+      ? vmEstimate(
+          tenantId,
+          [
+            {
+              cpus,
+              memoryMb,
+              disks: [
+                { sizeMb: diskMb, storageClass: storageClass || (defaultClass ?? undefined) },
+              ],
+              name: name.trim() || undefined,
+            },
+          ],
+          grantId || undefined
+        )
       : null
   );
   const approval = useApprovalNote(estimate?.approval);
@@ -284,6 +292,7 @@ export function RestoreDialog({
             onChange={(event) => setStart(event.target.checked)}
           />
           <MonthlyEstimate estimate={estimate} />
+          <PluginNotes preview={estimate?.preview} failed={estimate?.previewFailed} />
           <ApprovalNotice
             forecast={estimate?.approval}
             note={approval.text}
