@@ -109,12 +109,14 @@ export interface LimitsForm {
   maxVpcs: string;
   maxSubnetsPerVpc: string;
   vpnAllowed: boolean;
+  outboundAllowed: boolean;
 }
 
 export const toLimitsForm = (policy: NetworkPolicy): LimitsForm => ({
   maxVpcs: String(policy.maxVpcs),
   maxSubnetsPerVpc: String(policy.maxSubnetsPerVpc),
   vpnAllowed: policy.vpnAllowed,
+  outboundAllowed: policy.outboundAllowed,
 });
 
 /** What the API takes, or what is wrong with the form. */
@@ -123,7 +125,12 @@ export function toLimitsInput(form: LimitsForm) {
     /^\d{1,6}$/.test(text.trim()) ? Number(text) : null
   );
   if (maxVpcs === null || maxSubnetsPerVpc === null) return "Enter a whole number for each limit.";
-  return { maxVpcs, maxSubnetsPerVpc, vpnAllowed: form.vpnAllowed };
+  return {
+    maxVpcs,
+    maxSubnetsPerVpc,
+    vpnAllowed: form.vpnAllowed,
+    outboundAllowed: form.outboundAllowed,
+  };
 }
 
 /** How much is used, with a warning when the limit is below it. */

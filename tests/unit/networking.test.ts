@@ -6,6 +6,8 @@ import {
   describePorts,
   describeRouteTarget,
   edgeFormOf,
+  outboundText,
+  trafficProblem,
   edgeNodeFromForm,
   fabricNetworkFromForm,
   parsePort,
@@ -14,7 +16,7 @@ import {
   type FabricForm,
   type RuleForm,
 } from "@/lib/networking";
-import type { EdgeNode, Route, SecurityGroup, SecurityGroupRule } from "@/types/networking";
+import type { EdgeNode, Route, SecurityGroup, SecurityGroupRule, Vpc } from "@/types/networking";
 
 const rule = (part: Partial<SecurityGroupRule>): SecurityGroupRule => ({
   id: "r",
@@ -236,6 +238,28 @@ describe("edge nodes", () => {
     expect(edgeNodeFromForm({ ...form, upstreamOnLinkCidr: "10.0.0.0/24" })).toMatch(/inside/);
   });
 
+  it("takes an outbound address that Core would take", () => {
+    const form = {
+      ...edgeFormOf(node),
+      upstreamNextHop: "192.168.0.1",
+      upstreamOnLinkCidr: "192.168.0.0/24",
+    };
+    expect(edgeNodeFromForm({ ...form, outboundAddress: " 192.168.0.5 " })).toMatchObject({
+      capabilities: { outboundAddress: "192.168.0.5" },
+    });
+    expect(JSON.stringify(edgeNodeFromForm(form))).not.toContain("outboundAddress");
+    expect(edgeNodeFromForm({ ...form, outboundAddress: "lan" })).toMatch(/IPv4 address/);
+    expect(edgeNodeFromForm({ ...form, outboundAddress: "192.168.0.1" })).toMatch(/router/);
+    expect(edgeNodeFromForm({ ...form, outboundAddress: "192.168.7.5" })).toMatch(/inside/);
+    expect(
+      edgeNodeFromForm({
+        ...form,
+        advertisementMode: "STATIC_ROUTE",
+        outboundAddress: "203.0.113.5",
+      })
+    ).toMatchObject({ capabilities: { outboundAddress: "203.0.113.5" } });
+  });
+
   it("explains what is wrong", () => {
     const form = edgeFormOf(node);
     expect(edgeNodeFromForm(edgeFormOf())).toMatch(/Fill in/);
@@ -243,5 +267,28 @@ describe("edge nodes", () => {
     expect(edgeNodeFromForm({ ...form, maxNics: "0" })).toMatch(/limits/);
     expect(edgeNodeFromForm({ ...form, advertisementMode: "STATIC_ROUTE" })).toMatch(/router/);
     expect(edgeNodeFromForm({ ...form, upstreamNextHop: "router" })).toMatch(/IPv4/);
+  });
+});
+
+describe("traffic of a VPC", () => {
+  const vpc: Vpc = { id: "v", name: "production", cidr: "10.0.0.0/16", status: "ACTIVE" };
+
+  it("says whether VMs reach external networks", () => {
+    expect(outboundText(vpc)).toMatch(/only through a gateway/);
+    expect(outboundText({ ...vpc, outboundAccess: true, outboundStatus: "PENDING" })).toMatch(
+      /soon/
+    );
+    expect(outboundText({ ...vpc, outboundAccess: true, outboundStatus: "ACTIVE" })).toBe(
+      "VMs can reach them"
+    );
+  });
+
+  it("explains a problem without naming infrastructure", () => {
+    expect(trafficProblem(vpc)).toBeNull();
+    for (const edgeProblem of ["NO_EDGE_NODE", "EDGE_NODE_FULL", "NO_OUTBOUND_ADDRESS"] as const) {
+      const text = trafficProblem({ ...vpc, edgeProblem });
+      expect(text).toMatch(/Ask your administrator/);
+      expect(text).not.toMatch(/edge|node|card/i);
+    }
   });
 });

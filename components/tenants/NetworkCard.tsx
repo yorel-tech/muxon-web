@@ -88,6 +88,16 @@ function LimitsDialog({
         checked={form.vpnAllowed}
         onChange={(event) => set({ vpnAllowed: event.target.checked })}
       />
+      <Checkbox
+        label="VPCs of the tenant may reach external networks"
+        helperText={
+          policy.outboundAllowed && !form.outboundAllowed
+            ? "VMs that use this now lose their access when you save."
+            : "VMs without a public address share the outbound address of the edge node. They can also reach your own network, so turn this off if the tenant must not."
+        }
+        checked={form.outboundAllowed}
+        onChange={(event) => set({ outboundAllowed: event.target.checked })}
+      />
     </ActionDialog>
   );
 }
@@ -149,7 +159,7 @@ export function NetworkCard({ tenantId, tenantName }: { tenantId: string; tenant
           <LoadError what="the network limits" onRetry={policy.reload} />
         ) : (
           limits && (
-            <dl className="grid gap-4 rounded-lg border border-panel p-4 text-sm sm:grid-cols-3">
+            <dl className="grid gap-4 rounded-lg border border-panel p-4 text-sm sm:grid-cols-4">
               {[
                 ["VPCs", `${limits.usage.vpcs} of ${limits.maxVpcs}`],
                 [
@@ -157,6 +167,7 @@ export function NetworkCard({ tenantId, tenantName }: { tenantId: string; tenant
                   `${limits.usage.subnetsInLargestVpc} of ${limits.maxSubnetsPerVpc}`,
                 ],
                 ["VPN tunnels", limits.vpnAllowed ? "Allowed" : "Not allowed"],
+                ["Outbound access", limits.outboundAllowed ? "Allowed" : "Not allowed"],
               ].map(([label, value]) => (
                 <div key={label}>
                   <dt className="text-console-muted">{label}</dt>

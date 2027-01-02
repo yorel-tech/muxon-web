@@ -113,6 +113,56 @@ test("adds and deletes a security group rule", async ({ page, core }) => {
   await expect(page.getByRole("row", { name: /Incoming/ })).toHaveCount(0);
 });
 
+test("lets the VMs of an isolated VPC reach external networks", async ({ page, core }) => {
+  const vpc = await createVpc(core, { name: "web", public: false }, { name: "db", public: false });
+  await page.goto(`/tenant/vpcs/${vpc.id}`);
+  await expect(page.getByText("VMs reach them only through a gateway")).toBeVisible();
+  await expect(page.getByText(/Traffic between the subnets .* not available yet/)).toBeVisible();
+  const outbound = page.getByLabel("VMs can reach external networks");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page.getByText("This is not set up in the datacenter")).toBeVisible();
+  await expect(outbound).toBeDisabled();
+  await page.getByRole("button", { name: "Cancel" }).click();
+
+  await core.post("/api/v1/datacenters/dc-1/network-edge-nodes", {
+    name: "edge-1",
+    host: "10.0.0.20",
+    type: "STANDARD",
+    capabilities: { outboundAddress: "203.0.113.5" },
+  });
+  await page.reload();
+  await expect(page.getByText(/Traffic between the subnets/)).toBeHidden();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page.getByText("Nobody outside can reach the VMs")).toBeVisible();
+  await outbound.check();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("this is being set up")).toBeVisible();
+  // Without a reload of the page.
+  await expect(page.getByText("VMs can reach them", { exact: true })).toBeVisible({
+    timeout: 10_000,
+  });
+  expect(await core.lastBody("PUT", `/vpcs/${vpc.id}`)).toMatchObject({ outboundAccess: true });
+});
+
+test("an administrator ends outbound access of a tenant", async ({ page, core }) => {
+  await core.create("/vpcs", { name: "open", cidr: "10.1.0.0/16", outboundAccess: true });
+  await page.goto(`/system/tenants/${TENANT}`);
+  await page.getByRole("button", { name: "Network", exact: true }).click();
+  await page.getByRole("button", { name: "Edit limits" }).click();
+  await page.getByLabel("VPCs of the tenant may reach external networks").uncheck();
+  await expect(page.getByText("VMs that use this now lose their access")).toBeVisible();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("VMs that use this now lose their access")).toBeHidden();
+
+  await page.goto("/tenant/vpcs");
+  await page.getByRole("button", { name: "Create VPC" }).click();
+  await expect(page.getByText("Your administrator does not allow this")).toBeVisible();
+  await expect(page.getByLabel("VMs can reach external networks")).toBeDisabled();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("link", { name: "open" }).click();
+  await expect(page.getByText("VMs reach them only through a gateway")).toBeVisible();
+});
+
 test("connects a VPC to the internet once there is an edge node", async ({ page, core }) => {
   const vpc = await createVpc(core, { name: "dmz", public: true });
   await assign(core);
@@ -302,6 +352,7 @@ test("the page of a tenant has its network limits and addresses", async ({ page,
     maxVpcs: 10,
     maxSubnetsPerVpc: 1,
     vpnAllowed: false,
+    outboundAllowed: true,
   });
 });
 

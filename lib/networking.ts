@@ -4,10 +4,12 @@ import type {
   FabricNetworkCreate,
   InternetGateway,
   NatGateway,
+  OutboundBlock,
   Route,
   SecurityGroup,
   SecurityGroupRule,
   SecurityGroupRuleCreate,
+  Vpc,
 } from "@/types/networking";
 import { parseCidr, parseIpv4 } from "@/lib/cidr";
 
@@ -202,6 +204,8 @@ export interface EdgeForm {
   upstreamNextHop: string;
   /** The network of the public bridge, whose machines the node answers without the router. */
   upstreamOnLinkCidr: string;
+  /** The address that isolated VPCs share to reach external networks. */
+  outboundAddress: string;
 }
 
 export function edgeFormOf(node?: EdgeNode): EdgeForm {
@@ -221,14 +225,16 @@ export function edgeFormOf(node?: EdgeNode): EdgeForm {
       node?.capabilities?.advertisementMode === "STATIC_ROUTE" ? "STATIC_ROUTE" : "ON_LINK",
     upstreamNextHop: text("upstreamNextHop"),
     upstreamOnLinkCidr: text("upstreamOnLinkCidr"),
+    outboundAddress: text("outboundAddress"),
   };
 }
 
 /** The edge node to save, or a text that says what is wrong. Settings the form does not show stay. */
 export function edgeNodeFromForm(form: EdgeForm, node?: EdgeNode): EdgeNodeInput | string {
-  const { maxNics, maxSubnets, upstreamNextHop, upstreamOnLinkCidr, ...texts } = Object.fromEntries(
-    Object.entries(form).map(([key, value]) => [key, value.trim()])
-  ) as unknown as EdgeForm;
+  const { maxNics, maxSubnets, upstreamNextHop, upstreamOnLinkCidr, outboundAddress, ...texts } =
+    Object.fromEntries(
+      Object.entries(form).map(([key, value]) => [key, value.trim()])
+    ) as unknown as EdgeForm;
   if (Object.values(texts).some((value) => !value))
     return "Fill in all fields that are not optional.";
   if (!/^[^\s:/]+:\d{1,5}$/.test(texts.managementEndpoint)) {
@@ -254,6 +260,21 @@ export function edgeNodeFromForm(form: EdgeForm, node?: EdgeNode): EdgeNodeInput
       return "The upstream router must be inside the network of the public bridge.";
     }
   }
+  if (outboundAddress) {
+    const address = parseIpv4(outboundAddress);
+    if (address === null) return "The outbound address must be an IPv4 address.";
+    if (outboundAddress === upstreamNextHop) {
+      return "The outbound address must not be the address of the upstream router.";
+    }
+    const onLink = parseCidr(upstreamOnLinkCidr);
+    if (
+      texts.advertisementMode === "ON_LINK" &&
+      onLink &&
+      (address < onLink.first || address > onLink.last)
+    ) {
+      return "The outbound address must be inside the network of the public bridge.";
+    }
+  }
   const { name, host, ...capabilities } = texts;
   return {
     name,
@@ -267,6 +288,36 @@ export function edgeNodeFromForm(form: EdgeForm, node?: EdgeNode): EdgeNodeInput
       // Undefined leaves the key out of the request.
       upstreamNextHop: upstreamNextHop || undefined,
       upstreamOnLinkCidr: upstreamOnLinkCidr || undefined,
+      outboundAddress: outboundAddress || undefined,
     },
   };
+}
+
+/** Why the switch for outbound access is off and cannot be changed. */
+export const OUTBOUND_BLOCKS: Record<OutboundBlock, string> = {
+  FORBIDDEN: "Your administrator does not allow this for your tenant.",
+  NO_OUTBOUND_ADDRESS:
+    "This is not set up in the datacenter of this VPC yet. Ask your administrator.",
+};
+
+/** What the page of a VPC says about connections to external networks. */
+export function outboundText(vpc: Vpc): string {
+  if (!vpc.outboundAccess) return "VMs reach them only through a gateway";
+  return vpc.outboundStatus === "ACTIVE"
+    ? "VMs can reach them"
+    : "VMs can reach them soon, this is being set up";
+}
+
+/** What does not work in a VPC and who can help, without naming infrastructure. */
+export function trafficProblem(vpc: Vpc): string | null {
+  switch (vpc.edgeProblem) {
+    case "NO_EDGE_NODE":
+      return "Traffic between the subnets of this VPC and with external networks is not available yet. Ask your administrator to set it up.";
+    case "EDGE_NODE_FULL":
+      return "Traffic between some subnets of this VPC is not available, because there is no room for more networks. Ask your administrator to make room.";
+    case "NO_OUTBOUND_ADDRESS":
+      return "VMs cannot reach external networks yet, because this is not set up in the datacenter. Ask your administrator.";
+    default:
+      return null;
+  }
 }

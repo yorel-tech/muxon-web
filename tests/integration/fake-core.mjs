@@ -71,7 +71,12 @@ function reset(options = {}) {
     fabricNetworks: [],
     pools: [],
     assignments: [],
-    networkPolicy: { maxVpcs: 10, maxSubnetsPerVpc: 10, vpnAllowed: false },
+    networkPolicy: {
+      maxVpcs: 10,
+      maxSubnetsPerVpc: 10,
+      vpnAllowed: false,
+      outboundAllowed: true,
+    },
     edgeNodes: [],
     tenants: [],
     users: [],
@@ -485,6 +490,28 @@ const networkPolicy = () => ({
     ),
     floatingIps: db.floatingIps.length,
   },
+});
+
+const edgeNode = () => db.edgeNodes.find((node) => node.status === "ACTIVE");
+const subnetsOf = (vpc) => db.subnets.filter((subnet) => subnet.vpcId === vpc.id);
+
+const outboundBlock = (vpc) => {
+  if (!db.networkPolicy.outboundAllowed) return "FORBIDDEN";
+  const isReady = subnetsOf(vpc).length === 0 || edgeNode()?.capabilities.outboundAddress;
+  return isReady ? null : "NO_OUTBOUND_ADDRESS";
+};
+
+const allowOutbound = ({ outboundAccess }) => {
+  if (outboundAccess && !db.networkPolicy.outboundAllowed) {
+    throw new Refusal(403, "The network policy of this tenant does not allow outbound access");
+  }
+};
+
+const vpcModel = ({ outboundActive, ...vpc }) => ({
+  ...vpc,
+  outboundAccess: Boolean(vpc.outboundAccess),
+  outboundStatus: !vpc.outboundAccess ? "OFF" : outboundActive ? "ACTIVE" : "PENDING",
+  edgeProblem: subnetsOf(vpc).length > 1 && !edgeNode() ? "NO_EDGE_NODE" : null,
 });
 
 /** The backup summary of a VM with this policy that has no backup yet. */
@@ -1183,18 +1210,35 @@ const routes = {
   [`GET ${T}/datacenters`]: (p, b, q) => paged(db.grants.map(grantView))(p, b, q),
   [`POST ${T}/datacenters`]: (p, body) => add(db.grants, body),
 
-  [`GET ${T}/vpcs`]: (p, b, q) => paged(db.vpcs)(p, b, q),
+  [`GET ${T}/vpcs`]: (p, b, q) => ({
+    ...paged(() => db.vpcs.map(vpcModel))(p, b, q),
+    outboundAllowed: db.networkPolicy.outboundAllowed,
+  }),
   [`POST ${T}/vpcs`]: (p, body) => {
     if (db.vpcs.some((vpc) => vpc.name === body.name)) {
       throw new Refusal(409, `VPC with name '${body.name}' already exists`);
     }
+    allowOutbound(body);
     const vpc = add(db.vpcs, { ...body, status: "ACTIVE" });
     const table = add(db.routeTables, { vpcId: vpc.id, name: "main", isMain: true });
     add(db.routes, { routeTableId: table.id, destinationCidr: vpc.cidr, targetType: "LOCAL" });
     return vpc;
   },
-  [`GET ${V}`]: (p) => find(db.vpcs, p.vpc),
-  [`PUT ${V}`]: (p, body) => Object.assign(find(db.vpcs, p.vpc), body),
+  [`GET ${V}`]: (p) => {
+    const vpc = find(db.vpcs, p.vpc);
+    const model = { ...vpcModel(vpc), outboundBlockedBy: outboundBlock(vpc) };
+    // The edge node applies the change after the first look.
+    vpc.outboundActive = Boolean(vpc.outboundAccess) && !model.edgeProblem;
+    return model;
+  },
+  [`PUT ${V}`]: (p, body) => {
+    const vpc = find(db.vpcs, p.vpc);
+    if (body.outboundAccess && !vpc.outboundAccess) {
+      allowOutbound(body);
+      if (outboundBlock(vpc)) throw new Refusal(422, "An edge node has no outbound address");
+    }
+    return vpcModel(Object.assign(vpc, body));
+  },
   [`DELETE ${V}`]: (p) => {
     if (db.subnets.some((subnet) => subnet.vpcId === p.vpc)) {
       throw new Refusal(409, "VPC still has subnets");
@@ -1694,6 +1738,7 @@ const routes = {
   "GET /api/v1/admin/tenants/:tenant/network-policy": () => networkPolicy(),
   "PUT /api/v1/admin/tenants/:tenant/network-policy": (p, body) => {
     Object.assign(db.networkPolicy, body);
+    if (!body.outboundAllowed) db.vpcs.forEach((vpc) => (vpc.outboundAccess = false));
     return networkPolicy();
   },
   [`GET ${S}/network-edge-nodes`]: () => db.edgeNodes,

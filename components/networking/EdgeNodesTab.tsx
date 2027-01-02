@@ -97,6 +97,12 @@ function EdgeNodeDialog({
           placeholder="192.168.0.0/24"
           helperText="Machines in this network are answered directly, not through the router"
         />
+        <TextField
+          label="Outbound address (optional)"
+          {...field("outboundAddress")}
+          placeholder="203.0.113.5"
+          helperText="A free address that VMs without a public IP share to reach external networks. No tenant gets it."
+        />
       </div>
     </ActionDialog>
   );

@@ -86,8 +86,9 @@ describe("a tenant without a free address", () => {
 
 describe("network limits", () => {
   it("are whole numbers", () => {
-    const form = { maxVpcs: "3", maxSubnetsPerVpc: "0", vpnAllowed: true };
-    expect(toLimitsInput(form)).toEqual({ maxVpcs: 3, maxSubnetsPerVpc: 0, vpnAllowed: true });
+    const allowed = { vpnAllowed: true, outboundAllowed: false };
+    const form = { maxVpcs: "3", maxSubnetsPerVpc: "0", ...allowed };
+    expect(toLimitsInput(form)).toEqual({ maxVpcs: 3, maxSubnetsPerVpc: 0, ...allowed });
     expect(toLimitsInput({ ...form, maxVpcs: "-1" })).toMatch(/whole number/);
     expect(toLimitsInput({ ...form, maxVpcs: "" })).toMatch(/whole number/);
   });

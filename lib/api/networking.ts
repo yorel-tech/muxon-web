@@ -26,6 +26,7 @@ import type {
   SubnetCreate,
   SubnetPermission,
   TenantDatacenter,
+  OutboundBlock,
   Vpc,
 } from "@/types/networking";
 
@@ -68,8 +69,20 @@ export const fetchVpcs = async (tenantId: string) =>
 
 export const createVpc = (
   tenantId: string,
-  body: { name: string; cidr: string; description?: string }
+  body: { name: string; cidr: string; description?: string; outboundAccess?: boolean }
 ) => apiPost<Vpc>(vpcsPath(tenantId), body);
+
+/** Why outbound access cannot be turned on, for a VPC or for a new one of the tenant. */
+export async function fetchOutboundBlock(
+  tenantId: string,
+  vpcId?: string
+): Promise<OutboundBlock | null> {
+  if (vpcId) return (await apiGet<Vpc>(`${vpcsPath(tenantId)}/${vpcId}`)).outboundBlockedBy ?? null;
+  const list = await apiGet<{ outboundAllowed?: boolean }>(
+    `${vpcsPath(tenantId)}?page=1&perPage=1`
+  );
+  return list.outboundAllowed === false ? "FORBIDDEN" : null;
+}
 
 /** The networking resources of one VPC. */
 export function vpcApi(tenantId: string, vpcId: string) {
@@ -81,7 +94,8 @@ export function vpcApi(tenantId: string, vpcId: string) {
 
   return {
     get: () => apiGet<Vpc>(vpc),
-    update: (body: { name: string; description: string }) => apiPut<Vpc>(vpc, body),
+    update: (body: { name: string; description: string; outboundAccess?: boolean }) =>
+      apiPut<Vpc>(vpc, body),
     remove: () => apiDelete(vpc),
 
     subnets: () => fetchAllPages<Subnet>(`${vpc}/subnets`),
@@ -178,8 +192,9 @@ export function networkPolicyApi(tenantId: string) {
   const path = `/api/v1/admin/tenants/${tenantId}/network-policy`;
   return {
     get: () => apiGet<NetworkPolicy>(path),
-    update: (body: Pick<NetworkPolicy, "maxVpcs" | "maxSubnetsPerVpc" | "vpnAllowed">) =>
-      apiPut<NetworkPolicy>(path, body),
+    update: (
+      body: Pick<NetworkPolicy, "maxVpcs" | "maxSubnetsPerVpc" | "vpnAllowed" | "outboundAllowed">
+    ) => apiPut<NetworkPolicy>(path, body),
   };
 }
 

@@ -9,6 +9,7 @@ import { ResourceStatus } from "@/components/networking/ResourceStatus";
 import { RoutesTab } from "@/components/networking/RoutesTab";
 import { SecurityGroupsTab } from "@/components/networking/SecurityGroupsTab";
 import { SubnetsTab } from "@/components/networking/SubnetsTab";
+import { VpcTraffic } from "@/components/networking/VpcTraffic";
 import { useVpcNetwork } from "@/components/networking/useVpcNetwork";
 import { DeleteVpcDialog, VpcFormDialog } from "@/components/networking/VpcDialogs";
 import { Button } from "@/components/ui/atoms/button";
@@ -52,6 +53,7 @@ function VpcDetail({ tenantId, vpcId }: { tenantId: string; vpcId: string }) {
               )}
             </div>
           </div>
+          <VpcTraffic vpc={vpc} />
           <Tabs
             variant="underline"
             tabs={[

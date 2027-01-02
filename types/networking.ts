@@ -1,11 +1,20 @@
 /** Networking resources as the API returns them. Names follow the API. */
 
+export type OutboundBlock = "FORBIDDEN" | "NO_OUTBOUND_ADDRESS";
+
 export interface Vpc {
   id: string;
   name: string;
   cidr: string;
   description?: string | null;
   status: "ACTIVE" | "DELETING";
+  /** VMs can open connections to external networks, and nobody outside can reach them. */
+  outboundAccess?: boolean;
+  outboundStatus?: "OFF" | "PENDING" | "ACTIVE";
+  /** Why outbound access cannot be turned on. Only known for a single VPC. */
+  outboundBlockedBy?: OutboundBlock | null;
+  /** Why a part of the traffic does not work. */
+  edgeProblem?: "NO_EDGE_NODE" | "EDGE_NODE_FULL" | "NO_OUTBOUND_ADDRESS" | null;
   createdAt?: string;
 }
 
@@ -203,6 +212,7 @@ export interface NetworkPolicy {
   maxVpcs: number;
   maxSubnetsPerVpc: number;
   vpnAllowed: boolean;
+  outboundAllowed: boolean;
   usage: { vpcs: number; subnetsInLargestVpc: number; floatingIps: number };
 }
 
