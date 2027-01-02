@@ -69,14 +69,6 @@ export interface PolicyPreview {
   broken: number;
 }
 
-export interface PlacementViolation {
-  vmId: string;
-  vmName: string;
-  tenant: Named;
-  node: Named;
-  policy: Named;
-}
-
 export interface CpuTypeInput {
   name: string;
   description?: string | null;
@@ -189,8 +181,6 @@ export const previewPolicy = (
     `${system(datacenterId)}/placement-policies/preview${replaces ? `?replaces=${replaces}` : ""}`,
     body
   );
-export const fetchViolations = (datacenterId: string) =>
-  apiGet<PlacementViolation[]>(`${system(datacenterId)}/placement-violations`);
 export const fetchHardware = (datacenterId: string) =>
   apiGet<DatacenterHardware>(`${system(datacenterId)}/hardware`);
 

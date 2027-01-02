@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, use } from "react";
+import { useCallback, useState, useEffect, use } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader } from "@/components/ui/atoms/card";
@@ -33,8 +33,10 @@ import { PlacementTab } from "@/components/placement/PlacementTab";
 import { HealthBadge, formatNodes } from "@/components/datacenter/HealthBadge";
 import { formatGb, measuredCapacity } from "@/lib/capacity";
 import { useCapabilities } from "@/lib/capabilities-context";
+import { fetchNoncompliantVms } from "@/lib/noncompliant-vms";
 import { DEVICE_TYPES, PLACEMENT } from "@/lib/placement";
 import { useProductInfo } from "@/lib/product-info-context";
+import { useLoaded } from "@/lib/use-loaded";
 import type { DatacenterDetail } from "@/types/datacenter";
 
 const splitNames = (text: string) =>
@@ -50,6 +52,10 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
   const showsPlacement =
     (hasCapability(PLACEMENT) && can("placement", "viewPolicies")) ||
     (hasCapability(DEVICE_TYPES) && can("placement", "viewHardware"));
+  const movesVms = can("placement", "moveVms");
+  const loadNoncompliant = useCallback(() => fetchNoncompliantVms(id), [id]);
+  const noncompliant = useLoaded(showsPlacement || movesVms ? loadNoncompliant : null).data;
+  const [noncompliantCount, setNoncompliantCount] = useState<number | null>(null);
   const searchParams = useSearchParams();
   const fromTenant = searchParams.get("from") === "tenant";
   const tenantId = searchParams.get("tenantId");
@@ -442,19 +448,24 @@ export default function DatacenterDetailPage({ params }: { params: Promise<{ id:
                 />
               ),
             },
-            ...(showsPlacement
+            ...(showsPlacement || movesVms
               ? [
                   {
                     id: "placement",
                     label: "Placement",
+                    badge: noncompliantCount ?? noncompliant?.items.length,
                     icon: <Split className="h-4 w-4" />,
                     content: activeTab === "placement" && (
-                      <PlacementTab datacenterId={id} isProxmox={isProxmox} />
+                      <PlacementTab
+                        datacenterId={id}
+                        isProxmox={isProxmox}
+                        onNoncompliant={setNoncompliantCount}
+                      />
                     ),
                   },
                 ]
               : []),
-            ...(can("placement", "moveVms")
+            ...(movesVms
               ? [
                   {
                     id: "moves",

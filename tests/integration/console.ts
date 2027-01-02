@@ -62,6 +62,14 @@ export class Core {
     expect(response.ok()).toBe(true);
   }
 
+  /** Changes a VM, also in ways that only Core can. */
+  async patchVm(id: string, data: object): Promise<void> {
+    const response = await this.request.patch(`${CORE}/api/v1/tenants/${TENANT}/vms/${id}`, {
+      data,
+    });
+    expect(response.ok()).toBe(true);
+  }
+
   /** Changes the access of the tenant to the datacenter. */
   async patchGrant(data: object): Promise<void> {
     const response = await this.request.patch(`${CORE}/api/v1/tenants/${TENANT}/datacenters/dc-1`, {
