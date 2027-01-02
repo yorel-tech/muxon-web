@@ -133,6 +133,18 @@ test("says that a new VM needs approval when only a plugin holds it", async ({ p
   await expect(page.getByText("This goes over the budget")).toBeVisible();
 });
 
+test("says when a request could not be checked, and still allows it", async ({ page, core }) => {
+  await addPrices(core);
+  await page.route("**/request-previews", (route) => route.fulfill({ status: 500, body: "{}" }));
+  await page.goto("/tenant/vms");
+  await page.getByRole("button", { name: "Create VM" }).click();
+  await page.getByPlaceholder("my-vm").fill("web-1");
+  for (let step = 0; step < 2; step++) await page.getByRole("button", { name: "Next" }).click();
+
+  await expect(page.getByText("could not check what would happen")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Next" })).toBeEnabled();
+});
+
 test.describe("deploying a blueprint", () => {
   const openForm = async (page: Page, core: Core): Promise<Locator> => {
     const input = { required: true, secret: false, options: [] };

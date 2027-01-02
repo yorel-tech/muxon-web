@@ -100,6 +100,8 @@ export interface CostEstimate {
   approval?: ApprovalForecast | null;
   /** What plugins and approval rules would do. Added by the console. */
   preview?: RequestPreview | null;
+  /** The preview could not be loaded. */
+  previewFailed?: boolean;
 }
 
 export interface RequestPreview {
@@ -174,7 +176,7 @@ export function previewRequest({ preview }: EstimateRequest): Promise<RequestPre
 
 /** The estimate with what the preview says. A held request counts also when only a plugin holds it. */
 export function withPreview(estimate: CostEstimate, preview: RequestPreview | null): CostEstimate {
-  if (!preview) return estimate;
+  if (!preview) return { ...estimate, previewFailed: true };
   const approval =
     preview.outcome === "HELD"
       ? { needed: true, approver: preview.approver, reasons: preview.reasons }

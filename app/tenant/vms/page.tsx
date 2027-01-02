@@ -1994,7 +1994,7 @@ function TenantVmsPageInner() {
 
             <div className="max-h-[40vh] shrink-0 overflow-y-auto">
               <MonthlyEstimate estimate={estimate} />
-              <PluginNotes preview={estimate?.preview} />
+              <PluginNotes preview={estimate?.preview} failed={estimate?.previewFailed} />
               <ApprovalNotice
                 forecast={estimate?.approval}
                 note={approval.text}

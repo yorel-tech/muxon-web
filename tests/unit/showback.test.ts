@@ -88,7 +88,7 @@ describe("request previews", () => {
     });
   });
 
-  it("keeps the estimate when there is no preview", () => {
-    expect(withPreview(estimate, null)).toBe(estimate);
+  it("keeps the estimate and says so when there is no preview", () => {
+    expect(withPreview(estimate, null)).toEqual({ ...estimate, previewFailed: true });
   });
 });

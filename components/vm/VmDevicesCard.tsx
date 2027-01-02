@@ -257,7 +257,7 @@ function AddDiskDialog({
         <p className="text-sm text-console-muted">
           The disk is empty. Partition and format it inside the VM.
         </p>
-        <PluginNotes preview={estimate?.preview} />
+        <PluginNotes preview={estimate?.preview} failed={estimate?.previewFailed} />
         <ApprovalNotice
           forecast={estimate?.approval}
           note={approval.text}
@@ -453,7 +453,7 @@ function AddDeviceDialog({
             the card, create a new VM with it.
           </p>
         )}
-        <PluginNotes preview={estimate?.preview} />
+        <PluginNotes preview={estimate?.preview} failed={estimate?.previewFailed} />
         <DialogButtons
           submitting={submitting}
           disabled={!chosen}

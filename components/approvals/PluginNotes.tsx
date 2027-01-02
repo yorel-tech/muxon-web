@@ -4,7 +4,20 @@ import { Ban, Info, TriangleAlert } from "lucide-react";
 import type { RequestPreview } from "@/lib/showback";
 
 /** What plugins say about a request before it is sent, and whether it would be refused. */
-export function PluginNotes({ preview }: { preview: RequestPreview | null | undefined }) {
+export function PluginNotes({
+  preview,
+  failed = false,
+}: {
+  preview: RequestPreview | null | undefined;
+  failed?: boolean;
+}) {
+  if (failed) {
+    return (
+      <p role="status" className="mt-4 text-sm text-console-muted">
+        Muxon could not check what would happen with this request. You can still send it.
+      </p>
+    );
+  }
   if (!preview || (preview.outcome !== "REFUSED" && !preview.notes?.length)) return null;
   return (
     <div aria-live="polite" className="mt-4 space-y-2 text-sm">

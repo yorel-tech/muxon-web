@@ -292,7 +292,7 @@ export function RestoreDialog({
             onChange={(event) => setStart(event.target.checked)}
           />
           <MonthlyEstimate estimate={estimate} />
-          <PluginNotes preview={estimate?.preview} />
+          <PluginNotes preview={estimate?.preview} failed={estimate?.previewFailed} />
           <ApprovalNotice
             forecast={estimate?.approval}
             note={approval.text}

@@ -279,7 +279,7 @@ export function DeployBlueprintModal({ onClose, tenantId, blueprint }: DeployBlu
           disabled={submitting}
         />
         <MonthlyEstimate estimate={estimate} />
-        <PluginNotes preview={estimate?.preview} />
+        <PluginNotes preview={estimate?.preview} failed={estimate?.previewFailed} />
         <ApprovalNotice
           forecast={estimate?.approval}
           note={approval.text}
