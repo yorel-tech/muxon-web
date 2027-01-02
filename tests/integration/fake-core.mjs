@@ -125,6 +125,7 @@ function reset(options = {}) {
     },
     /** How much the datacenter may give out. */
     policy: { memoryRatio: null, cpuRatio: null, spareServers: 0 },
+    repair: { automatic: true, preferences: false, copyLocalDisks: false, pausedUntil: null },
     settings: {},
     /** The most vCPUs that a VM can have within the quota. */
     quotaCpus: Infinity,
@@ -690,6 +691,14 @@ const breaking = (policy) => {
     (vm) => nodeIds.includes(vm.nodeId) !== (policy.effect === "RUN_ON")
   );
 };
+const repairStatus = () => ({
+  ...db.repair,
+  state: !db.repair.automatic
+    ? "OFF"
+    : Date.parse(db.repair.pausedUntil) > Date.now()
+      ? "PAUSED"
+      : "ON",
+});
 /** The VMs that break a policy, or that are on one server with a VM that they keep apart from. */
 const noncompliant = () => {
   const found = new Map();
@@ -866,6 +875,11 @@ const routes = {
     return deviceType(add(db.deviceTypes, body));
   },
   [`GET ${S}/hardware`]: () => db.hardware,
+  [`GET ${S}/repair`]: () => repairStatus(),
+  [`PUT ${S}/repair`]: (p, body) => {
+    db.repair = { pausedUntil: null, ...body };
+    return repairStatus();
+  },
   [`GET ${S}/noncompliant-vms`]: (p, body, query) => ({
     items: noncompliant().map((broken) => {
       const open = openMove(broken.vmId);
