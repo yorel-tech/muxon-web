@@ -8,8 +8,9 @@ import { ActionDialog } from "@/components/ui/molecules/action-dialog";
 import { SelectField, TextField } from "@/components/ui/molecules/form-fields";
 import { ResourceTable, TableIntro } from "@/components/ui/organisms/resource-table";
 import type { DatacenterNetworkApi } from "@/lib/api/networking";
-import { fabricNetworkFromForm, type FabricForm } from "@/lib/networking";
+import { describeError, fabricNetworkFromForm, type FabricForm } from "@/lib/networking";
 import { useLoaded } from "@/lib/use-loaded";
+import { usePoll } from "@/lib/use-poll";
 import type { FabricNetwork } from "@/types/networking";
 
 const ROLES: { value: FabricNetwork["role"]; label: string }[] = [
@@ -22,7 +23,7 @@ const ROLES: { value: FabricNetwork["role"]; label: string }[] = [
 const NEW_NETWORK: FabricForm = {
   name: "",
   role: "TENANT_OVERLAY",
-  mode: "BRIDGE_VLAN",
+  mode: "MANAGED_ZONE",
   zoneId: "",
   zoneType: "vlan",
   bridge: "",
@@ -78,9 +79,15 @@ function CreateDialog({
           value={form.mode}
           onChange={set("mode")}
           options={[
+            { value: "MANAGED_ZONE", label: "A new VXLAN zone, created by Muxon" },
+            { value: "SDN", label: "A Proxmox SDN zone that exists" },
             { value: "BRIDGE_VLAN", label: "A VLAN on a bridge" },
-            { value: "SDN", label: "A Proxmox SDN zone" },
           ]}
+          helperText={
+            form.mode === "MANAGED_ZONE"
+              ? "Works across all nodes of a Proxmox cluster, without changes to your switches."
+              : undefined
+          }
         />
       )}
       {form.mode === "SDN" && (
@@ -108,6 +115,11 @@ function CreateDialog({
         value={form.bridge}
         onChange={set("bridge")}
         placeholder="vmbr0"
+        helperText={
+          form.mode === "MANAGED_ZONE"
+            ? "The nodes exchange the traffic over it, so each one needs an IPv4 address there."
+            : undefined
+        }
       />
       {form.mode === "BRIDGE_VLAN" && (
         <div className="grid gap-4 sm:grid-cols-2">
@@ -122,7 +134,7 @@ function CreateDialog({
       )}
       {form.mode !== "EXISTING" && (
         <TextField
-          label="MTU (optional)"
+          label={form.mode === "MANAGED_ZONE" ? "MTU of the bridge (optional)" : "MTU (optional)"}
           value={form.mtu}
           onChange={set("mtu")}
           placeholder="1500"
@@ -132,10 +144,45 @@ function CreateDialog({
   );
 }
 
+const STATES = {
+  CREATING: { status: "CREATING", label: "Creating" },
+  DELETING: { status: "DELETING", label: "Removing" },
+  ERROR: { status: "ERROR", label: "Error" },
+  READY: { status: "ACTIVE", label: "Active" },
+};
+
+function NetworkStatus({ network }: { network: FabricNetwork }) {
+  return (
+    <div>
+      <ResourceStatus {...(network.state ? STATES[network.state] : { status: network.status })} />
+      {network.lastError && (
+        <p className="mt-1 max-w-md whitespace-normal text-xs text-content-secondary">
+          {network.lastError}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function FabricNetworksTab({ api }: { api: DatacenterNetworkApi }) {
   const networks = useLoaded(api.fabricNetworks);
   const [creating, setCreating] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const changing = networks.data?.some(
+    (network) => network.state === "CREATING" || network.state === "DELETING"
+  );
+  usePoll(networks.reload, changing ?? false);
   const [deleting, setDeleting] = useState<FabricNetwork | null>(null);
+
+  async function tryAgain(network: FabricNetwork) {
+    setFailed(null);
+    try {
+      await api.provisionFabricNetwork(network.id);
+      await networks.reload();
+    } catch (error) {
+      setFailed(describeError(error));
+    }
+  }
 
   return (
     <>
@@ -159,7 +206,7 @@ export function FabricNetworksTab({ api }: { api: DatacenterNetworkApi }) {
             sortable: true,
             cell: (row) => <span className="font-medium">{row.name}</span>,
           },
-          { key: "status", header: "Status", cell: (row) => <ResourceStatus {...row} /> },
+          { key: "status", header: "Status", cell: (row) => <NetworkStatus network={row} /> },
           {
             key: "role",
             header: "Used for",
@@ -168,8 +215,14 @@ export function FabricNetworksTab({ api }: { api: DatacenterNetworkApi }) {
           { key: "type", header: "Type", cell: (row) => row.type },
           { key: "externalId", header: "On the hypervisor", cell: (row) => row.externalId || "—" },
         ]}
-        actions={(row) => [{ label: "Remove", variant: "danger", onClick: () => setDeleting(row) }]}
+        actions={(row) => [
+          ...(row.manageZone && row.lastError && row.state !== "DELETING"
+            ? [{ label: "Try again", onClick: () => void tryAgain(row) }]
+            : []),
+          { label: "Remove", variant: "danger" as const, onClick: () => setDeleting(row) },
+        ]}
       />
+      {failed && <p className="mt-2 text-sm text-error-600">{failed}</p>}
       {creating && (
         <CreateDialog api={api} onClose={() => setCreating(false)} onDone={networks.reload} />
       )}
@@ -185,7 +238,9 @@ export function FabricNetworksTab({ api }: { api: DatacenterNetworkApi }) {
           }}
         >
           <p className="text-sm text-content">
-            Muxon stops using this network. The hypervisor keeps it.
+            {deleting.manageZone
+              ? "Muxon deletes its zone and its firewall rule from the Proxmox cluster."
+              : "Muxon stops using this network. The hypervisor keeps it."}
           </p>
         </ActionDialog>
       )}

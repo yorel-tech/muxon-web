@@ -156,6 +156,23 @@ describe("provider networks", () => {
     });
   });
 
+  it("lets Muxon create a VXLAN zone", () => {
+    const network = fabricNetworkFromForm({ ...form, mode: "MANAGED_ZONE", mtu: "9000" });
+    expect(network).toEqual({
+      name: "tenants",
+      role: "TENANT_OVERLAY",
+      type: "VXLAN",
+      config: {
+        schemaVersion: 1,
+        realizationMode: "SDN",
+        mtu: 9000,
+        zoneType: "vxlan",
+        underlayBridge: "vmbr0",
+        manageZone: true,
+      },
+    });
+  });
+
   it("explains what is wrong", () => {
     expect(fabricNetworkFromForm({ ...form, vlanStart: "1" })).toMatch(/VLAN/);
     expect(fabricNetworkFromForm({ ...form, vlanStart: "200" })).toMatch(/VLAN/);

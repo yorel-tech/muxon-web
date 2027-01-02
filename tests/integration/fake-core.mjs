@@ -1544,9 +1544,45 @@ const routes = {
     return grantView(grant);
   },
 
-  [`GET ${S}/fabric-networks`]: () => db.fabricNetworks,
-  [`POST ${S}/fabric-networks`]: (p, body) => add(db.fabricNetworks, { ...body, status: "ACTIVE" }),
-  [`DELETE ${S}/fabric-networks/:id`]: (p) => remove(db.fabricNetworks, p.id),
+  [`GET ${S}/fabric-networks`]: () => {
+    const answer = db.fabricNetworks.map((network) => ({ ...network }));
+    // The worker has finished by the next time.
+    db.fabricNetworks = db.fabricNetworks.filter((network) => network.state !== "DELETING");
+    db.fabricNetworks
+      .filter((network) => network.state === "CREATING")
+      .forEach((network) =>
+        network.config.underlayBridge === "vmbr9"
+          ? Object.assign(network, {
+              state: "ERROR",
+              lastError: "node 'pve2' has no IPv4 address on bridge 'vmbr9'.",
+            })
+          : Object.assign(network, { state: "READY", status: "ACTIVE", lastError: null })
+      );
+    return answer;
+  },
+  [`POST ${S}/fabric-networks`]: (p, body) =>
+    add(
+      db.fabricNetworks,
+      body.config?.manageZone
+        ? {
+            ...body,
+            manageZone: true,
+            externalId: "mxabc234",
+            status: "INACTIVE",
+            state: "CREATING",
+          }
+        : { ...body, status: "ACTIVE", state: "READY" }
+    ),
+  [`POST ${S}/fabric-networks/:id/provision`]: (p) => {
+    const network = find(db.fabricNetworks, p.id);
+    network.config.underlayBridge = "vmbr0";
+    return Object.assign(network, { state: "CREATING", lastError: null });
+  },
+  [`DELETE ${S}/fabric-networks/:id`]: (p) => {
+    const network = find(db.fabricNetworks, p.id);
+    if (network.manageZone) network.state = "DELETING";
+    else remove(db.fabricNetworks, p.id);
+  },
   [`GET ${S}/public-ip-pools`]: () => db.pools,
   [`POST ${S}/public-ip-pools`]: (p, body) =>
     add(db.pools, { ...body, totalIps: 254, allocatedIps: 0, status: "ACTIVE" }),

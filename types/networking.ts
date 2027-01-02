@@ -147,6 +147,12 @@ export interface FabricNetwork {
   externalId?: string | null;
   vlanId?: number | null;
   status: "ACTIVE" | "INACTIVE";
+  /** What Muxon does with the zone of this network. */
+  state?: "CREATING" | "READY" | "ERROR" | "DELETING";
+  lastError?: string | null;
+  manageZone?: boolean;
+  mtu?: number | null;
+  peers?: { node: string; address: string }[];
 }
 
 export interface FabricNetworkCreate {

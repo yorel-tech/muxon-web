@@ -179,6 +179,9 @@ export function datacenterNetworkApi(datacenterId: string) {
     fabricNetworks: () => apiGet<FabricNetwork[]>(`${datacenter}/fabric-networks`),
     createFabricNetwork: (body: FabricNetworkCreate) =>
       apiPost<FabricNetwork>(`${datacenter}/fabric-networks`, body),
+    /** Creates or adjusts the zone of the network again. */
+    provisionFabricNetwork: (id: string) =>
+      apiPost<FabricNetwork>(`${datacenter}/fabric-networks/${id}/provision`, {}),
     deleteFabricNetwork: (id: string) => apiDelete(`${datacenter}/fabric-networks/${id}`),
 
     publicIpPools: () => apiGet<PublicIpPool[]>(`${datacenter}/public-ip-pools`),

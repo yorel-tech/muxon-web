@@ -118,7 +118,8 @@ export function describeRouteTarget(
 export interface FabricForm {
   name: string;
   role: FabricNetworkCreate["role"];
-  mode: "SDN" | "BRIDGE_VLAN" | "EXISTING";
+  /** MANAGED_ZONE is a VXLAN zone that Muxon creates. */
+  mode: "MANAGED_ZONE" | "SDN" | "BRIDGE_VLAN" | "EXISTING";
   zoneId: string;
   zoneType: "vlan" | "vxlan" | "simple";
   bridge: string;
@@ -140,7 +141,19 @@ export function fabricNetworkFromForm(form: FabricForm): FabricNetworkCreate | s
   if (mtu !== undefined && !(Number.isInteger(mtu) && mtu >= 576 && mtu <= 9000)) {
     return "The MTU must be a number from 576 to 9000.";
   }
-  const common = { schemaVersion: 1, realizationMode: form.mode, ...(mtu ? { mtu } : {}) };
+  const common = {
+    schemaVersion: 1,
+    realizationMode: form.mode === "MANAGED_ZONE" ? "SDN" : form.mode,
+    ...(mtu ? { mtu } : {}),
+  };
+  if (form.mode === "MANAGED_ZONE") {
+    return {
+      name,
+      role: form.role,
+      type: "VXLAN",
+      config: { ...common, zoneType: "vxlan", underlayBridge: bridge, manageZone: true },
+    };
+  }
   if (form.mode === "SDN") {
     const zoneId = form.zoneId.trim();
     if (!zoneId) return "Enter the ID of the Proxmox SDN zone.";

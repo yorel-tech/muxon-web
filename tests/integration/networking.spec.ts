@@ -210,10 +210,37 @@ test("shows no controls to someone who may only look", async ({ page, core }) =>
   await expect(page.getByText("This VPC was not found in the open tenant.")).toBeVisible();
 });
 
+test("creates a VXLAN zone, shows why it failed, and tries again", async ({ page, core }) => {
+  await page.goto("/system/networking");
+  await page.getByRole("button", { name: "Add provider network" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("overlay");
+  await page.getByLabel("Bridge on the hypervisor").fill("vmbr9");
+  await page.getByRole("button", { name: "Add provider network" }).last().click();
+  const row = page.getByRole("row", { name: /overlay/ });
+  await expect(row).toContainText("Creating");
+  expect(await core.lastBody("POST", "/fabric-networks")).toMatchObject({
+    type: "VXLAN",
+    config: { zoneType: "vxlan", underlayBridge: "vmbr9", manageZone: true },
+  });
+
+  await expect(row).toContainText("node 'pve2' has no IPv4 address on bridge 'vmbr9'");
+  await row.getByRole("button").last().click();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(row).toContainText("Active");
+
+  await row.getByRole("button").last().click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(page.getByText("Muxon deletes its zone and its firewall rule")).toBeVisible();
+  await page.getByRole("button", { name: "Remove", exact: true }).last().click();
+  await expect(row).toContainText("Removing");
+  await expect(row).toHaveCount(0);
+});
+
 test("sets up a datacenter for tenant networks", async ({ page, core }) => {
   await page.goto("/system/networking");
   await page.getByRole("button", { name: "Add provider network" }).click();
   await page.getByLabel("Name", { exact: true }).fill("tenants");
+  await page.getByLabel("How subnets are made").selectOption("BRIDGE_VLAN");
   await page.getByLabel("Bridge on the hypervisor").fill("vmbr0");
   await page.getByRole("button", { name: "Add provider network" }).last().click();
   await expect(page.getByRole("row", { name: /tenants.*Tenant subnets/ })).toBeVisible();
