@@ -57,6 +57,8 @@ export interface Vm {
   /** The hypervisor's own ID. Only returned to system administrators. */
   external_id?: string | null;
   ip_addresses?: string[] | null;
+  /** Addresses of its network cards that the guest does not report. */
+  missing_ip_addresses?: string[] | null;
   hostname?: string | null;
   content_item_id?: string | null;
   content_item_name?: string | null;

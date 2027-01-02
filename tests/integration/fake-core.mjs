@@ -514,6 +514,29 @@ const datacenterView = (id) => {
   };
 };
 const named = (list, ids = []) => ids.map((id) => ({ id, name: find(list, id).name }));
+/** Gives each card in a subnet the address that it asks for, or the lowest free one. */
+function giveAddresses(nics = []) {
+  for (const nic of nics) {
+    const subnet = nic.subnetId && find(db.subnets, nic.subnetId);
+    if (!subnet || !["static", "pool"].includes(nic.ip_allocation)) continue;
+    const used = [
+      subnet.gatewayIp,
+      ...db.vms
+        .flatMap((vm) => vm.spec?.network?.nics ?? [])
+        .filter((other) => other.subnetId === subnet.id)
+        .map((other) => other.ip_address),
+    ];
+    if (nic.ip_allocation === "pool") {
+      const base = subnet.cidr.replace(/\d+\/\d+$/, "");
+      nic.ip_address = Array.from({ length: 254 }, (_, i) => base + (i + 1)).find(
+        (address) => !used.includes(address)
+      );
+    } else if (used.includes(nic.ip_address)) {
+      throw new Refusal(409, `${nic.ip_address} is already used in the subnet ${subnet.name}`);
+    }
+  }
+}
+
 const noPlace = (message, details) => new Refusal(422, message, "PLACEMENT_IMPOSSIBLE", details);
 const hasServersForGroups = () => db.hardware.nodes.length >= 3;
 /** Each server can hold one VM of a group that keeps its VMs apart. */
@@ -1319,9 +1342,10 @@ const routes = {
 
   [`GET ${T}/vms`]: (p, b, q) => paged(db.vms.map(vmWithLease))(p, b, q),
   [`POST ${T}/vms`]: (p, body) => {
-    const { placement_group_id: groupId, ...values } = body;
+    const { placement_group_id: groupId, ...values } = structuredClone(body);
     checkPlacement(body);
     const create = () => {
+      giveAddresses(values.spec?.network?.nics);
       const vm = add(db.vms, {
         ...values,
         ...groupOf(groupId),

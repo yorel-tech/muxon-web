@@ -387,3 +387,65 @@ test("sets up a datacenter for tenant networks", async ({ page, core }) => {
   await page.getByRole("button", { name: "Deactivate", exact: true }).click();
   await expect(page.getByRole("row", { name: /edge-1.*Inactive/ })).toBeVisible();
 });
+
+test("gives a new VM a free address, or the one that the user chose", async ({ page, core }) => {
+  const vpc = await createVpc(core, { name: "web", public: false });
+  // Pending subnets are not offered to VMs, and the first look shows it as pending.
+  await page.goto(`/tenant/vpcs/${vpc.id}`);
+  await expect(page.getByRole("row", { name: /web/ })).toBeVisible();
+  const create = async (name: string, fill?: () => Promise<void>) => {
+    await page.goto("/tenant/vms");
+    await page.getByRole("button", { name: "Create VM" }).click();
+    await page.getByPlaceholder("my-vm").fill(name);
+    for (let step = 0; step < 4; step++) await page.getByRole("button", { name: "Next" }).click();
+    await page
+      .getByLabel("Network", { exact: true })
+      .selectOption({ label: "production / web (10.0.0.0/24)" });
+    await expect(page.getByLabel("IP allocation").locator("option")).toHaveText([
+      "Automatic",
+      "Static",
+    ]);
+    await fill?.();
+    for (let step = 0; step < 2; step++) await page.getByRole("button", { name: "Next" }).click();
+    await page.getByRole("button", { name: "Create VM" }).last().click();
+  };
+  const sentCard = async () => {
+    const { spec } = (await core.lastBody("POST", "/vms")) as {
+      spec: { network: { nics: object[] } };
+    };
+    return spec.network.nics[0];
+  };
+  const card = { isPrimary: true, subnetId: vpc.subnets[0].id, securityGroupIds: [] };
+
+  await create("auto-1");
+  await expect(page.getByRole("row", { name: /auto-1/ })).toBeVisible();
+  expect(await sentCard()).toEqual({ ...card, ip_allocation: "pool" });
+
+  const choose = async () => {
+    await page.getByLabel("IP allocation").selectOption("static");
+    await page.getByLabel("IP address", { exact: true }).fill("10.0.0.2");
+  };
+  await create("fixed-1", choose);
+  await expect(page.getByText("10.0.0.2 is already used in the subnet web")).toBeVisible();
+  expect(await sentCard()).toEqual({ ...card, ip_allocation: "static", ip_address: "10.0.0.2" });
+});
+
+test("says when the system of a VM does not have its address", async ({ page, core }) => {
+  const vpc = await createVpc(core, { name: "web", public: false });
+  const spec = { network: { nics: [{ subnetId: vpc.subnets[0].id, ip_address: "10.0.0.20" }] } };
+  const wrong = await core.create("/vms", {
+    name: "web-1",
+    spec,
+    ip_addresses: ["10.0.0.99"],
+    missing_ip_addresses: ["10.0.0.20"],
+  });
+  const right = await core.create("/vms", { name: "web-2", ip_addresses: ["10.0.0.21"] });
+
+  await page.goto(`/tenant/vms/${wrong.id}`);
+  await expect(
+    page.getByText(/reports 10\.0\.0\.99, but .* should have 10\.0\.0\.20/)
+  ).toBeVisible();
+  await page.goto(`/tenant/vms/${right.id}`);
+  await expect(page.getByText("10.0.0.21")).toBeVisible();
+  await expect(page.getByText(/should have/)).toHaveCount(0);
+});
