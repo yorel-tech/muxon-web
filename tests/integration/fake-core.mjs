@@ -78,6 +78,13 @@ function reset(options = {}) {
     jobs: [],
     fabricNetworks: [],
     pools: [],
+    assignments: [],
+    networkPolicy: {
+      maxVpcs: 10,
+      maxSubnetsPerVpc: 10,
+      vpnAllowed: false,
+      outboundAllowed: true,
+    },
     edgeNodes: [],
     tenants: [],
     users: [],
@@ -482,6 +489,63 @@ const D = `${T}/datacenters/:dc`;
 const S = "/api/v1/datacenters/:dc";
 const inVpc = (list) => (p) => list().filter((item) => item.vpcId === p.vpc);
 
+const hostOf = (address) => Number(address.split(".")[3]);
+const poolSize = ({ firstAddress, lastAddress }) =>
+  hostOf(lastAddress ?? "0.0.0.254") - hostOf(firstAddress ?? "0.0.0.1") + 1;
+
+/** The addresses of a tenant with their state. Ranges stay within one /24 here. */
+const addressesOf = (tenantId, dc) =>
+  db.assignments
+    .filter((item) => item.tenantId === tenantId && item.datacenterId === dc)
+    .flatMap(({ id, firstAddress, lastAddress }) => {
+      const [first, last] = [hostOf(firstAddress), hostOf(lastAddress)];
+      return Array.from({ length: last - first + 1 }, (_, index) => {
+        const ipAddress = firstAddress.replace(/\d+$/, String(first + index));
+        const ip = db.floatingIps.find((item) => item.ipAddress === ipAddress);
+        return {
+          assignmentId: id,
+          ipAddress,
+          state: ip ? "ALLOCATED" : "FREE",
+          floatingIpId: ip?.id ?? null,
+          vmId: ip?.associatedVmId ?? null,
+          usedBy: ip?.associatedVmId ? "VM" : null,
+        };
+      });
+    });
+const networkPolicy = () => ({
+  ...db.networkPolicy,
+  usage: {
+    vpcs: db.vpcs.length,
+    subnetsInLargestVpc: Math.max(
+      0,
+      ...db.vpcs.map((vpc) => db.subnets.filter((subnet) => subnet.vpcId === vpc.id).length)
+    ),
+    floatingIps: db.floatingIps.length,
+  },
+});
+
+const edgeNode = () => db.edgeNodes.find((node) => node.status === "ACTIVE");
+const subnetsOf = (vpc) => db.subnets.filter((subnet) => subnet.vpcId === vpc.id);
+
+const outboundBlock = (vpc) => {
+  if (!db.networkPolicy.outboundAllowed) return "FORBIDDEN";
+  const isReady = subnetsOf(vpc).length === 0 || edgeNode()?.capabilities.outboundAddress;
+  return isReady ? null : "NO_OUTBOUND_ADDRESS";
+};
+
+const allowOutbound = ({ outboundAccess }) => {
+  if (outboundAccess && !db.networkPolicy.outboundAllowed) {
+    throw new Refusal(403, "The network policy of this tenant does not allow outbound access");
+  }
+};
+
+const vpcModel = ({ outboundActive, ...vpc }) => ({
+  ...vpc,
+  outboundAccess: Boolean(vpc.outboundAccess),
+  outboundStatus: !vpc.outboundAccess ? "OFF" : outboundActive ? "ACTIVE" : "PENDING",
+  edgeProblem: subnetsOf(vpc).length > 1 && !edgeNode() ? "NO_EDGE_NODE" : null,
+});
+
 /** The backup summary of a VM with this policy that has no backup yet. */
 const backupOf = (policyId) =>
   policyId
@@ -509,6 +573,29 @@ const datacenterView = (id) => {
   };
 };
 const named = (list, ids = []) => ids.map((id) => ({ id, name: find(list, id).name }));
+/** Gives each card in a subnet the address that it asks for, or the lowest free one. */
+function giveAddresses(nics = []) {
+  for (const nic of nics) {
+    const subnet = nic.subnetId && find(db.subnets, nic.subnetId);
+    if (!subnet || !["static", "pool"].includes(nic.ip_allocation)) continue;
+    const used = [
+      subnet.gatewayIp,
+      ...db.vms
+        .flatMap((vm) => vm.spec?.network?.nics ?? [])
+        .filter((other) => other.subnetId === subnet.id)
+        .map((other) => other.ip_address),
+    ];
+    if (nic.ip_allocation === "pool") {
+      const base = subnet.cidr.replace(/\d+\/\d+$/, "");
+      nic.ip_address = Array.from({ length: 254 }, (_, i) => base + (i + 1)).find(
+        (address) => !used.includes(address)
+      );
+    } else if (used.includes(nic.ip_address)) {
+      throw new Refusal(409, `${nic.ip_address} is already used in the subnet ${subnet.name}`);
+    }
+  }
+}
+
 const noPlace = (message, details) => new Refusal(422, message, "PLACEMENT_IMPOSSIBLE", details);
 const hasServersForGroups = () => db.hardware.nodes.length >= 3;
 /** Each server can hold one VM of a group that keeps its VMs apart. */
@@ -1226,18 +1313,35 @@ const routes = {
   [`GET ${T}/datacenters`]: (p, b, q) => paged(db.grants.map(grantView))(p, b, q),
   [`POST ${T}/datacenters`]: (p, body) => add(db.grants, body),
 
-  [`GET ${T}/vpcs`]: (p, b, q) => paged(db.vpcs)(p, b, q),
+  [`GET ${T}/vpcs`]: (p, b, q) => ({
+    ...paged(() => db.vpcs.map(vpcModel))(p, b, q),
+    outboundAllowed: db.networkPolicy.outboundAllowed,
+  }),
   [`POST ${T}/vpcs`]: (p, body) => {
     if (db.vpcs.some((vpc) => vpc.name === body.name)) {
       throw new Refusal(409, `VPC with name '${body.name}' already exists`);
     }
+    allowOutbound(body);
     const vpc = add(db.vpcs, { ...body, status: "ACTIVE" });
     const table = add(db.routeTables, { vpcId: vpc.id, name: "main", isMain: true });
     add(db.routes, { routeTableId: table.id, destinationCidr: vpc.cidr, targetType: "LOCAL" });
     return vpc;
   },
-  [`GET ${V}`]: (p) => find(db.vpcs, p.vpc),
-  [`PUT ${V}`]: (p, body) => Object.assign(find(db.vpcs, p.vpc), body),
+  [`GET ${V}`]: (p) => {
+    const vpc = find(db.vpcs, p.vpc);
+    const model = { ...vpcModel(vpc), outboundBlockedBy: outboundBlock(vpc) };
+    // The edge node applies the change after the first look.
+    vpc.outboundActive = Boolean(vpc.outboundAccess) && !model.edgeProblem;
+    return model;
+  },
+  [`PUT ${V}`]: (p, body) => {
+    const vpc = find(db.vpcs, p.vpc);
+    if (body.outboundAccess && !vpc.outboundAccess) {
+      allowOutbound(body);
+      if (outboundBlock(vpc)) throw new Refusal(422, "An edge node has no outbound address");
+    }
+    return vpcModel(Object.assign(vpc, body));
+  },
   [`DELETE ${V}`]: (p) => {
     if (db.subnets.some((subnet) => subnet.vpcId === p.vpc)) {
       throw new Refusal(409, "VPC still has subnets");
@@ -1328,12 +1432,21 @@ const routes = {
   [`DELETE ${V}/load-balancers/:lb/targets/:id`]: (p) => remove(db.targets, p.id),
 
   [`GET ${D}/floating-ips`]: (p) => db.floatingIps.filter((ip) => ip.datacenterId === p.dc),
-  [`POST ${D}/floating-ips`]: (p) =>
-    add(db.floatingIps, {
+  [`GET ${D}/public-addresses`]: (p) => addressesOf(p.tenant, p.dc),
+  [`POST ${D}/floating-ips`]: (p, body) => {
+    const own = addressesOf(p.tenant, p.dc);
+    const free = own.filter(({ state }) => state === "FREE").map(({ ipAddress }) => ipAddress);
+    if (body.ipAddress && !free.includes(body.ipAddress)) {
+      throw new Refusal(409, `CONFLICT: the address ${body.ipAddress} is not available`);
+    }
+    if (own.length === 0) throw new Refusal(422, "No address", "NO_PUBLIC_ADDRESS");
+    if (free.length === 0) throw new Refusal(422, "All are used", "PUBLIC_ADDRESSES_USED");
+    return add(db.floatingIps, {
       datacenterId: p.dc,
-      ipAddress: `203.0.113.${10 + db.floatingIps.length}`,
+      ipAddress: body.ipAddress ?? free[0],
       status: "AVAILABLE",
-    }),
+    });
+  },
   [`POST ${D}/floating-ips/:id/associate`]: (p, body) =>
     Object.assign(find(db.floatingIps, p.id), {
       status: "ASSOCIATED",
@@ -1376,9 +1489,10 @@ const routes = {
 
   [`GET ${T}/vms`]: (p, b, q) => paged(db.vms.map(vmWithLease))(p, b, q),
   [`POST ${T}/vms`]: (p, body) => {
-    const { placement_group_id: groupId, ...values } = body;
+    const { placement_group_id: groupId, ...values } = structuredClone(body);
     checkPlacement(body);
     const create = () => {
+      giveAddresses(values.spec?.network?.nics);
       const vm = add(db.vms, {
         ...values,
         ...groupOf(groupId),
@@ -1628,18 +1742,144 @@ const routes = {
     return grantView(grant);
   },
 
-  [`GET ${S}/fabric-networks`]: () => db.fabricNetworks,
-  [`POST ${S}/fabric-networks`]: (p, body) => add(db.fabricNetworks, { ...body, status: "ACTIVE" }),
-  [`DELETE ${S}/fabric-networks/:id`]: (p) => remove(db.fabricNetworks, p.id),
+  [`GET ${S}/fabric-networks`]: () => {
+    const answer = db.fabricNetworks.map((network) => ({ ...network }));
+    // The worker has finished by the next time.
+    db.fabricNetworks = db.fabricNetworks.filter((network) => network.state !== "DELETING");
+    db.fabricNetworks
+      .filter((network) => network.state === "CREATING")
+      .forEach((network) =>
+        network.config.underlayBridge === "vmbr9"
+          ? Object.assign(network, {
+              state: "ERROR",
+              lastError: "node 'pve2' has no IPv4 address on bridge 'vmbr9'.",
+            })
+          : Object.assign(network, { state: "READY", status: "ACTIVE", lastError: null })
+      );
+    return answer;
+  },
+  [`POST ${S}/fabric-networks`]: (p, body) =>
+    add(
+      db.fabricNetworks,
+      body.config?.manageZone
+        ? {
+            ...body,
+            manageZone: true,
+            externalId: "mxabc234",
+            status: "INACTIVE",
+            state: "CREATING",
+          }
+        : { ...body, status: "ACTIVE", state: "READY" }
+    ),
+  [`POST ${S}/fabric-networks/:id/provision`]: (p) => {
+    const network = find(db.fabricNetworks, p.id);
+    network.config.underlayBridge = "vmbr0";
+    return Object.assign(network, { state: "CREATING", lastError: null });
+  },
+  [`DELETE ${S}/fabric-networks/:id`]: (p) => {
+    const network = find(db.fabricNetworks, p.id);
+    if (network.manageZone) network.state = "DELETING";
+    else remove(db.fabricNetworks, p.id);
+  },
   [`GET ${S}/public-ip-pools`]: () => db.pools,
   [`POST ${S}/public-ip-pools`]: (p, body) =>
-    add(db.pools, { ...body, totalIps: 254, allocatedIps: 0, status: "ACTIVE" }),
-  [`DELETE ${S}/public-ip-pools/:id`]: (p) => remove(db.pools, p.id),
-  [`GET ${S}/network-edge-nodes`]: () => db.edgeNodes,
+    add(db.pools, {
+      ...body,
+      datacenterId: p.dc,
+      totalIps: poolSize(body),
+      allocatedIps: 0,
+      status: "ACTIVE",
+    }),
+  [`PUT ${S}/public-ip-pools/:id`]: (p, body) => {
+    const pool = find(db.pools, p.id);
+    const changed = { firstAddress: null, lastAddress: null, ...body };
+    return Object.assign(pool, changed, { totalIps: poolSize(changed) });
+  },
+  [`DELETE ${S}/public-ip-pools/:id`]: (p) => {
+    if (db.assignments.some(({ poolId }) => poolId === p.id)) {
+      throw new Refusal(409, "CONFLICT: addresses of the pool are assigned to tenants");
+    }
+    remove(db.pools, p.id);
+  },
+  [`GET ${S}/public-ip-pools/:id/assignments`]: (p) =>
+    db.assignments.filter(({ poolId }) => poolId === p.id),
+  [`POST ${S}/public-ip-pools/:id/assignments`]: (p, body) =>
+    add(db.assignments, {
+      ...body,
+      poolId: p.id,
+      datacenterId: p.dc,
+      tenantName: db.tenants.find(({ id }) => id === body.tenantId)?.name,
+    }),
+  [`DELETE ${S}/public-ip-pools/:pool/assignments/:id`]: (p) => {
+    const used = addressesOf(find(db.assignments, p.id).tenantId, p.dc).find(
+      ({ assignmentId, state }) => assignmentId === p.id && state === "ALLOCATED"
+    );
+    if (used) throw new Refusal(409, `CONFLICT: ${used.ipAddress} is a floating IP of the tenant`);
+    remove(db.assignments, p.id);
+  },
+  "GET /api/v1/admin/tenants/:tenant/public-ip-assignments": (p) =>
+    db.assignments.filter(({ tenantId }) => tenantId === p.tenant),
+  "GET /api/v1/admin/tenants/:tenant/network-policy": () => networkPolicy(),
+  "PUT /api/v1/admin/tenants/:tenant/network-policy": (p, body) => {
+    Object.assign(db.networkPolicy, body);
+    if (!body.outboundAllowed) db.vpcs.forEach((vpc) => (vpc.outboundAccess = false));
+    return networkPolicy();
+  },
+  [`GET ${S}/network-edge-nodes`]: () => {
+    const answer = structuredClone(db.edgeNodes);
+    // The worker has finished by the next time.
+    db.edgeNodes = db.edgeNodes.filter((node) => node.deployment?.state !== "DELETING");
+    db.edgeNodes
+      .filter((node) => ["CREATING", "UPDATING"].includes(node.deployment?.state))
+      .forEach((node) => {
+        node.status = "ACTIVE";
+        Object.assign(node.deployment, {
+          state: "READY",
+          vmId: (node.deployment.vmId ?? 899) + 1,
+          imageVersion: node.deployment.vmId ? "3.25.1-2" : "3.25.1-1",
+          updateAvailable: !node.deployment.vmId,
+        });
+      });
+    return answer;
+  },
+  [`GET ${S}/edge-node-locations`]: () => [
+    { name: "pve1", online: true, bridges: ["vmbr0", "vmbr1"], storages: ["local-lvm"] },
+    { name: "pve2", online: true, bridges: ["vmbr0"], storages: ["local-lvm", "nas"] },
+    { name: "pve3", online: false, bridges: [], storages: [], problem: "The node is off" },
+  ],
+  [`POST ${S}/managed-edge-nodes`]: (p, body) => {
+    if (db.edgeNodes.length) {
+      throw new Refusal(409, "CONFLICT: the datacenter already has an edge node. Delete it first.");
+    }
+    return add(db.edgeNodes, {
+      name: body.name,
+      host: body.managementAddress.split("/")[0],
+      type: "STANDARD",
+      status: "INACTIVE",
+      managed: true,
+      capabilities: { upstreamNextHop: body.upstreamNextHop ?? body.managementGateway },
+      deployment: { state: "CREATING", node: body.node, storage: body.storage },
+      networkCardsUsed: 0,
+      networkCardsMax: 30,
+      vpcCount: 0,
+    });
+  },
+  [`POST ${S}/network-edge-nodes/:id/rebuild`]: (p, body) => {
+    const node = find(db.edgeNodes, p.id);
+    Object.assign(node.deployment, body, { state: "UPDATING" });
+    return node;
+  },
+  [`POST ${S}/network-edge-nodes/:id/deactivate`]: (p) =>
+    Object.assign(find(db.edgeNodes, p.id), { status: "INACTIVE", deactivated: true }),
+  [`POST ${S}/network-edge-nodes/:id/activate`]: (p) =>
+    Object.assign(find(db.edgeNodes, p.id), { status: "ACTIVE", deactivated: false }),
   [`POST ${S}/network-edge-nodes`]: (p, body) => add(db.edgeNodes, { ...body, status: "ACTIVE" }),
   [`PUT ${S}/network-edge-nodes/:id`]: (p, body) => Object.assign(find(db.edgeNodes, p.id), body),
   [`DELETE ${S}/network-edge-nodes/:id`]: (p) => {
-    find(db.edgeNodes, p.id).status = "INACTIVE";
+    const node = find(db.edgeNodes, p.id);
+    if (node.vpcCount) throw new Refusal(409, "CONFLICT: a VPC uses this edge node");
+    if (node.managed) node.deployment.state = "DELETING";
+    else remove(db.edgeNodes, p.id);
   },
 };
 

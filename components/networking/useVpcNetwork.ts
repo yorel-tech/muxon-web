@@ -50,6 +50,8 @@ export function useVpcNetwork(tenantId: string, vpcId: string) {
     void reloadBalancers();
   }, [reloadSubnets, reloadInternet, reloadNat, reloadBalancers]);
   usePoll(refresh, settling);
+  // What works between the subnets can change with each of them, and without a change here.
+  usePoll(vpc.reload, settling || vpc.data?.outboundStatus === "PENDING");
 
   const subnetIds = new Set(subnets.data?.map((subnet) => subnet.id));
   /** VMs with a network card in this VPC. */

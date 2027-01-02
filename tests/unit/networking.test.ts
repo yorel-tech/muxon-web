@@ -6,7 +6,12 @@ import {
   describePorts,
   describeRouteTarget,
   edgeFormOf,
+  outboundText,
+  trafficProblem,
   edgeNodeFromForm,
+  edgeNodeState,
+  managedEdgeFromForm,
+  NEW_MANAGED_EDGE,
   fabricNetworkFromForm,
   parsePort,
   parsePorts,
@@ -14,7 +19,7 @@ import {
   type FabricForm,
   type RuleForm,
 } from "@/lib/networking";
-import type { EdgeNode, Route, SecurityGroup, SecurityGroupRule } from "@/types/networking";
+import type { EdgeNode, Route, SecurityGroup, SecurityGroupRule, Vpc } from "@/types/networking";
 
 const rule = (part: Partial<SecurityGroupRule>): SecurityGroupRule => ({
   id: "r",
@@ -156,6 +161,23 @@ describe("provider networks", () => {
     });
   });
 
+  it("lets Muxon create a VXLAN zone", () => {
+    const network = fabricNetworkFromForm({ ...form, mode: "MANAGED_ZONE", mtu: "9000" });
+    expect(network).toEqual({
+      name: "tenants",
+      role: "TENANT_OVERLAY",
+      type: "VXLAN",
+      config: {
+        schemaVersion: 1,
+        realizationMode: "SDN",
+        mtu: 9000,
+        zoneType: "vxlan",
+        underlayBridge: "vmbr0",
+        manageZone: true,
+      },
+    });
+  });
+
   it("explains what is wrong", () => {
     expect(fabricNetworkFromForm({ ...form, vlanStart: "1" })).toMatch(/VLAN/);
     expect(fabricNetworkFromForm({ ...form, vlanStart: "200" })).toMatch(/VLAN/);
@@ -219,6 +241,28 @@ describe("edge nodes", () => {
     expect(edgeNodeFromForm({ ...form, upstreamOnLinkCidr: "10.0.0.0/24" })).toMatch(/inside/);
   });
 
+  it("takes an outbound address that Core would take", () => {
+    const form = {
+      ...edgeFormOf(node),
+      upstreamNextHop: "192.168.0.1",
+      upstreamOnLinkCidr: "192.168.0.0/24",
+    };
+    expect(edgeNodeFromForm({ ...form, outboundAddress: " 192.168.0.5 " })).toMatchObject({
+      capabilities: { outboundAddress: "192.168.0.5" },
+    });
+    expect(JSON.stringify(edgeNodeFromForm(form))).not.toContain("outboundAddress");
+    expect(edgeNodeFromForm({ ...form, outboundAddress: "lan" })).toMatch(/IPv4 address/);
+    expect(edgeNodeFromForm({ ...form, outboundAddress: "192.168.0.1" })).toMatch(/router/);
+    expect(edgeNodeFromForm({ ...form, outboundAddress: "192.168.7.5" })).toMatch(/inside/);
+    expect(
+      edgeNodeFromForm({
+        ...form,
+        advertisementMode: "STATIC_ROUTE",
+        outboundAddress: "203.0.113.5",
+      })
+    ).toMatchObject({ capabilities: { outboundAddress: "203.0.113.5" } });
+  });
+
   it("explains what is wrong", () => {
     const form = edgeFormOf(node);
     expect(edgeNodeFromForm(edgeFormOf())).toMatch(/Fill in/);
@@ -226,5 +270,108 @@ describe("edge nodes", () => {
     expect(edgeNodeFromForm({ ...form, maxNics: "0" })).toMatch(/limits/);
     expect(edgeNodeFromForm({ ...form, advertisementMode: "STATIC_ROUTE" })).toMatch(/router/);
     expect(edgeNodeFromForm({ ...form, upstreamNextHop: "router" })).toMatch(/IPv4/);
+  });
+});
+
+describe("edge nodes that Muxon creates", () => {
+  const form = {
+    ...NEW_MANAGED_EDGE,
+    node: "pve1",
+    storage: "local-lvm",
+    managementBridge: "vmbr0",
+    managementAddress: " 192.168.1.5/23 ",
+    managementGateway: "192.168.0.1",
+    publicBridge: "vmbr0",
+  };
+  const node: EdgeNode = {
+    id: "n",
+    name: "edge-1",
+    host: "192.168.1.5",
+    type: "STANDARD",
+    status: "INACTIVE",
+    managed: true,
+    capabilities: { publicBridge: "vmbr0" },
+    deployment: { state: "READY", node: "pve1", storage: "local-lvm" },
+  };
+
+  it("sends what the user chose", () => {
+    expect(
+      managedEdgeFromForm({ ...form, publicVlan: "20", dnsServers: "9.9.9.9, 1.1.1.1" })
+    ).toMatchObject({
+      managementAddress: "192.168.1.5/23",
+      publicVlan: 20,
+      managementVlan: undefined,
+      dnsServers: ["9.9.9.9", "1.1.1.1"],
+      cpus: 1,
+      memoryMb: 512,
+    });
+  });
+
+  it.each([
+    [{ name: " " }, /name/],
+    [{ storage: "" }, /storage/],
+    [{ publicVlan: "5000" }, /VLAN/],
+    [{ managementVlan: "x" }, /VLAN/],
+    [{ managementAddress: "192.168.1.5" }, /prefix/],
+    [{ managementAddress: "192.168.0.0/23" }, /prefix/],
+    [{ managementAddress: "192.168.1.255/23" }, /prefix/],
+    [{ managementGateway: "192.168.2.1" }, /same network/],
+    [{ managementGateway: "192.168.1.5" }, /another address/],
+    [{ dnsServers: "dns.example.net" }, /DNS/],
+    [{ memoryMb: "100" }, /384/],
+    [{ advertisementMode: "STATIC_ROUTE" as const }, /router/],
+  ])("refuses %j", (change, reason) => {
+    expect(managedEdgeFromForm({ ...form, ...change })).toMatch(reason);
+  });
+
+  it("changes only the name and the connection of its VM", () => {
+    expect(
+      edgeNodeFromForm({ ...edgeFormOf(node), name: "west", upstreamNextHop: "192.168.0.1" }, node)
+    ).toMatchObject({
+      name: "west",
+      host: "192.168.1.5",
+      capabilities: { publicBridge: "vmbr0", upstreamNextHop: "192.168.0.1" },
+    });
+    expect(edgeNodeFromForm({ ...edgeFormOf(node), name: "" }, node)).toMatch(/name/);
+  });
+
+  it("knows what is going on", () => {
+    const deployment = (state: "UPDATING" | "ERROR") => ({ ...node.deployment!, state });
+    expect(edgeNodeState(node)).toMatchObject({ label: "Waiting for the agent", waiting: true });
+    expect(edgeNodeState({ ...node, status: "ACTIVE" })).toMatchObject({ waiting: false });
+    expect(
+      edgeNodeState({ ...node, status: "ACTIVE", deployment: deployment("UPDATING") })
+    ).toMatchObject({ label: "Updating", busy: true, waiting: true });
+    expect(edgeNodeState({ ...node, deployment: deployment("ERROR") })).toMatchObject({
+      status: "ERROR",
+      waiting: false,
+    });
+    expect(edgeNodeState({ ...node, deactivated: true })).toMatchObject({
+      label: "Deactivated",
+      waiting: false,
+    });
+  });
+});
+
+describe("traffic of a VPC", () => {
+  const vpc: Vpc = { id: "v", name: "production", cidr: "10.0.0.0/16", status: "ACTIVE" };
+
+  it("says whether VMs reach external networks", () => {
+    expect(outboundText(vpc)).toMatch(/only through a gateway/);
+    expect(outboundText({ ...vpc, outboundAccess: true, outboundStatus: "PENDING" })).toMatch(
+      /soon/
+    );
+    expect(outboundText({ ...vpc, outboundAccess: true, outboundStatus: "ACTIVE" })).toBe(
+      "VMs can reach them"
+    );
+  });
+
+  it("explains a problem without naming infrastructure", () => {
+    expect(trafficProblem(vpc)).toBeNull();
+    for (const edgeProblem of ["NO_EDGE_NODE", "EDGE_NODE_FULL", "NO_OUTBOUND_ADDRESS"] as const) {
+      const text = trafficProblem({ ...vpc, edgeProblem });
+      expect(text).toMatch(/Ask your administrator/);
+      expect(text).not.toMatch(/edge|node|card/i);
+    }
   });
 });
