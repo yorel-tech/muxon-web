@@ -26,6 +26,9 @@ describe("describeDisk", () => {
 describe("describeDevice", () => {
   it("names the type, the kind and a change that is under way", () => {
     expect(describeDevice({ slot: 0, type: "l40s", kind: "PCI" })).toBe("l40s · PCI");
+    expect(describeDevice({ slot: 0, type: "a5000-8gb", kind: "PCI", shared: true })).toBe(
+      "a5000-8gb · PCI · shared"
+    );
     expect(describeDevice({ slot: 1, type: "dongle", kind: "USB", state: "removing" })).toBe(
       "dongle · USB · removing…"
     );

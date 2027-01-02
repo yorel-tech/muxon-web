@@ -119,6 +119,8 @@ export interface VmDevice {
   /** The name of its device type. */
   type: string;
   kind: DeviceKind;
+  /** Whether it is a share of a card, which other VMs use as well. */
+  shared?: boolean;
   state?: DeviceState | null;
 }
 

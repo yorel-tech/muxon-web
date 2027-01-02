@@ -1,5 +1,6 @@
 import { ApiError, apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
 import { fetchAllContentItems, fetchPlatformContentLibraries } from "@/lib/api/content-library";
+import { formatMb } from "@/lib/vm";
 import type { Vm } from "@/types/vm";
 
 /** The capability to keep VMs on different servers, or on one. */
@@ -93,6 +94,20 @@ export interface DeviceTypeInput {
   kind: DeviceKind;
   /** Only a USB type on Proxmox can have several. */
   sources: string[];
+  /** For a share of a card: what the hypervisor calls it. */
+  profile?: string | null;
+  /** How many VMs share one card. */
+  sharesPerDevice?: number | null;
+  sharesPerVm?: number | null;
+}
+
+/** A way to split a card between VMs. */
+export interface DeviceProfile {
+  id: string;
+  name?: string | null;
+  memoryMb?: number | null;
+  sharesPerDevice?: number | null;
+  sharesPerVm?: number | null;
 }
 
 /** A USB device that is not plugged in. */
@@ -108,13 +123,26 @@ export interface DeviceType extends DeviceTypeInput {
   nodes: { id: string; name: string; total: number; used: number }[];
   vms: number;
   missing: MissingDevice[];
+  /** Whether a server has named the profile. Null for whole devices. */
+  profileChecked?: boolean | null;
+  /** Why servers that have the devices cannot give them to a VM. */
+  problem?: string | null;
 }
 
 /** What the nodes of a datacenter have. */
 export interface DatacenterHardware {
   nodes: { id: string; name: string; cpuVendor?: string | null; cpuFlags?: string[] | null }[];
   cpuModels: string[];
-  devices: { source: string; kind: DeviceKind; description?: string | null; count: number }[];
+  devices: {
+    source: string;
+    kind: DeviceKind;
+    description?: string | null;
+    count: number;
+    /** Whether the cards are for sharing, so that a type for them needs a profile. */
+    shared?: boolean;
+    /** Those that the cards can take now. A full card has none. */
+    profiles?: DeviceProfile[];
+  }[];
 }
 
 // What a tenant sees
@@ -144,6 +172,8 @@ export interface TenantHardware {
     name: string;
     description?: string | null;
     kind: DeviceKind;
+    /** Whether a VM gets a share of a card. */
+    shared?: boolean;
     limit: number;
     used: number;
     available: boolean;
@@ -320,6 +350,45 @@ export const usableDevices = (hardware: TenantHardware | null) =>
 export const describeDevices = (devices: { type: string; count?: number }[] | null | undefined) =>
   devices?.map(({ type, count = 1 }) => (count > 1 ? `${count} × ${type}` : type)).join(", ") ||
   undefined;
+
+/** Such as "NVIDIA RTXA5000-8Q, 8 GB (nvidia-660)". */
+export function describeProfile({ id, name, memoryMb }: DeviceProfile): string {
+  const facts = [name, memoryMb ? formatMb(memoryMb) : null].filter(Boolean).join(", ");
+  return facts ? `${facts} (${id})` : id;
+}
+
+/** Such as "nvidia-660, 3 VMs per card", or null for a type of whole devices. */
+export const describeShares = ({
+  profile,
+  sharesPerDevice,
+}: Pick<DeviceTypeInput, "profile" | "sharesPerDevice">) =>
+  profile
+    ? `${profile}, ${sharesPerDevice === 1 ? "1 VM" : `${sharesPerDevice} VMs`} per card`
+    : null;
+
+/** The fields of a shared type as they are typed. */
+export interface ShareFields {
+  profile: string;
+  perDevice: string;
+  perVm: string;
+}
+
+/** What to save for the shares, or what is wrong with them. */
+export function readShares({
+  profile,
+  perDevice,
+  perVm,
+}: ShareFields): Pick<DeviceTypeInput, "profile" | "sharesPerDevice" | "sharesPerVm"> | string {
+  if (!profile.trim()) return "Say which profile a VM gets.";
+  const isCount = (text: string) => /^[1-9]\d*$/.test(text.trim());
+  if (!isCount(perDevice)) return "Say how many VMs share one card.";
+  if (perVm.trim() && !isCount(perVm)) return "Enter how many shares a VM can have, or nothing.";
+  return {
+    profile: profile.trim(),
+    sharesPerDevice: Number(perDevice),
+    sharesPerVm: perVm.trim() ? Number(perVm) : null,
+  };
+}
 
 /** Whether the VM has to stop before a device of this kind is added or removed. */
 export const needsStop = (kind: DeviceKind, vm: Pick<Vm, "status">) =>

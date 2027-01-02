@@ -7,15 +7,19 @@ import { ActionDialog } from "@/components/ui/molecules/action-dialog";
 import { SelectField, TextField } from "@/components/ui/molecules/form-fields";
 import {
   cpuTypes,
+  describeProfile,
   deviceTypes,
   hostGroups,
+  readShares,
   type CpuType,
   type CpuTypeInput,
   type DatacenterHardware,
   type DeviceKind,
   type DeviceType,
   type DeviceTypeInput,
+  type DeviceProfile,
   type HostGroup,
+  type ShareFields,
 } from "@/lib/placement";
 
 interface ModalProps {
@@ -173,6 +177,83 @@ export function CpuTypeModal({
   );
 }
 
+const OTHER_PROFILE = "other";
+
+/** How the cards of a device type are split. */
+function ShareInputs({
+  profiles,
+  value,
+  onChange,
+  isInUse,
+}: {
+  /** Those that the servers have named. */
+  profiles: DeviceProfile[];
+  value: ShareFields;
+  onChange: (values: Partial<ShareFields>) => void;
+  isInUse: boolean;
+}) {
+  const isKnown = profiles.some(({ id }) => id === value.profile);
+  const [isTyped, setIsTyped] = useState(Boolean(value.profile) && !isKnown);
+  const types = isTyped || profiles.length === 0;
+
+  return (
+    <>
+      {profiles.length > 0 && (
+        <SelectField
+          label="Share of a card"
+          value={isTyped ? OTHER_PROFILE : value.profile}
+          onChange={(id) => {
+            setIsTyped(id === OTHER_PROFILE);
+            const found = profiles.find((profile) => profile.id === id);
+            onChange({
+              profile: found?.id ?? "",
+              perDevice: String(found?.sharesPerDevice ?? ""),
+              perVm: String(found?.sharesPerVm ?? ""),
+            });
+          }}
+          placeholder="Select a profile"
+          options={[
+            ...profiles.map((profile) => ({ value: profile.id, label: describeProfile(profile) })),
+            { value: OTHER_PROFILE, label: "Another profile" },
+          ]}
+          disabled={isInUse}
+          helperText={
+            isInUse
+              ? "VMs have such a share, so it stays."
+              : "These are the profiles that the cards can take now."
+          }
+        />
+      )}
+      {types && (
+        <TextField
+          label="Profile"
+          value={value.profile}
+          onChange={(profile) => onChange({ profile })}
+          placeholder="nvidia-660"
+          disabled={isInUse}
+          helperText={
+            isInUse
+              ? "VMs have such a share, so it stays."
+              : "What the hypervisor calls it. Muxon cannot check it or its numbers now."
+          }
+        />
+      )}
+      <TextField
+        label="VMs per card"
+        value={value.perDevice}
+        onChange={(perDevice) => onChange({ perDevice })}
+        helperText="VMs keep their shares when you lower it, and no new VM gets one until it fits."
+      />
+      <TextField
+        label="Shares per VM (optional)"
+        value={value.perVm}
+        onChange={(perVm) => onChange({ perVm })}
+        helperText="Most profiles allow one. Empty means no limit."
+      />
+    </>
+  );
+}
+
 /** Adds or changes a device type. */
 export function DeviceTypeModal({
   type,
@@ -195,16 +276,31 @@ export function DeviceTypeModal({
     type ?? { name: "", kind: hasPci ? "PCI" : "USB", sources: [] }
   );
   const change = (values: Partial<DeviceTypeInput>) => setForm((all) => ({ ...all, ...values }));
+  const [shares, setShares] = useState<ShareFields>({
+    profile: type?.profile ?? "",
+    perDevice: String((type?.profile && type.sharesPerDevice) || ""),
+    perVm: String(type?.sharesPerVm ?? ""),
+  });
   const isUsb = form.kind === "USB";
+  const chosen = hardware.devices.find(
+    ({ source, kind }) => kind === form.kind && source === form.sources[0]
+  );
+  // On libvirt, whole cards and split ones have the same name.
+  const canBeWhole = !isProxmox;
+  const [isShared, setIsShared] = useState(Boolean(type?.profile));
+  const takesShares =
+    !isUsb &&
+    Boolean(canBeWhole ? isShared && form.sources.length > 0 : chosen?.shared || type?.profile);
+  const isInUse = Boolean(type && type.vms > 0);
   const takesSeveral = isUsb && isProxmox;
   const free = hardware.devices.filter(
     ({ source, kind }) => kind === form.kind && !taken.includes(source)
   );
   const options = [
-    ...free.map(({ source, description, count }) => ({
+    ...free.map(({ source, description, count, shared }) => ({
       value: source,
       label: `${description ? `${description}, ` : ""}${source} (${
-        count === 0 && isUsb ? "not plugged in" : `${count} found`
+        count === 0 && isUsb ? "not plugged in" : `${count} found${shared ? ", for sharing" : ""}`
       })`,
     })),
     ...(type?.sources ?? [])
@@ -219,11 +315,14 @@ export function DeviceTypeModal({
       onSubmit={async () => {
         if (!form.name.trim()) return "Enter a name.";
         if (form.sources.length === 0) return "Select the devices.";
+        const split = takesShares ? readShares(shares) : {};
+        if (typeof split === "string") return split;
         await deviceTypes.save(datacenterId, type?.id ?? null, {
           name: form.name.trim(),
           description: form.description || null,
           kind: form.kind,
           sources: form.sources,
+          ...split,
         });
         await onSaved();
       }}
@@ -276,7 +375,10 @@ export function DeviceTypeModal({
         <SelectField
           label="Devices"
           value={form.sources[0] ?? ""}
-          onChange={(source) => change({ sources: source ? [source] : [] })}
+          onChange={(source) => {
+            change({ sources: source ? [source] : [] });
+            setShares({ profile: "", perDevice: "", perVm: "" });
+          }}
           placeholder="Select the devices"
           options={options}
           disabled={Boolean(type && type.vms > 0)}
@@ -285,6 +387,23 @@ export function DeviceTypeModal({
               ? "These are PCI resource mappings, which you add in Proxmox under Datacenter, Resource Mappings."
               : "The vendor and product of the devices that the servers have."
           }
+        />
+      )}
+      {canBeWhole && !isUsb && (
+        <Checkbox
+          label="Several VMs share a card, which the servers have split already"
+          checked={isShared}
+          onChange={(event) => setIsShared(event.target.checked)}
+          disabled={isInUse}
+        />
+      )}
+      {takesShares && (
+        <ShareInputs
+          key={form.sources[0]}
+          profiles={chosen?.profiles ?? []}
+          value={shares}
+          onChange={(values) => setShares((all) => ({ ...all, ...values }))}
+          isInUse={isInUse}
         />
       )}
     </ActionDialog>

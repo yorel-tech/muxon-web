@@ -4,6 +4,27 @@
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 
+/** One card in two mappings for sharing. The second is full, so Proxmox names no profile for it. */
+const SHARED_GPUS = [
+  {
+    source: "a5000",
+    kind: "PCI",
+    description: "RTX A5000",
+    count: 1,
+    shared: true,
+    profiles: [
+      {
+        id: "nvidia-660",
+        name: "NVIDIA RTXA5000-8Q",
+        memoryMb: 8192,
+        sharesPerDevice: 3,
+        sharesPerVm: 1,
+      },
+    ],
+  },
+  { source: "a5000-full", kind: "PCI", count: 1, shared: true, profiles: [] },
+];
+
 const ALLOWED = {
   contentLibrary: ["view", "write"],
   network: ["view", "create", "update", "delete", "editContents", "manageSubnetAccess"],
@@ -120,6 +141,7 @@ function reset(options = {}) {
         // Each mapping is one device, and one that is not plugged in counts zero.
         { source: "dongle-1", kind: "USB", description: "License key", count: 1 },
         { source: "dongle-2", kind: "USB", description: "License key", count: 1 },
+        ...(options.sharedGpu ? SHARED_GPUS : []),
         ...(options.unplugged ? [{ source: options.unplugged, kind: "USB", count: 0 }] : []),
       ],
     },
@@ -629,11 +651,17 @@ const devicesInUse = (type) =>
     .flatMap((vm) => vm.spec?.devices ?? [])
     .filter((device) => device.type === type)
     .reduce((sum, { count = 1 }) => sum + count, 0);
-/** How many devices of a type the servers have. */
-const devicesOfType = ({ sources }) =>
+/** How many devices of a type the servers have, or shares of their cards. */
+const devicesOfType = ({ sources, sharesPerDevice }) =>
   db.hardware.devices
     .filter(({ source }) => sources.includes(source))
-    .reduce((sum, { count }) => sum + count, 0);
+    .reduce((sum, { count }) => sum + count * (sharesPerDevice ?? 1), 0);
+/** The type that has a card of these devices. Here, both mappings for sharing have the same card. */
+const splitsSameCard = ({ sources }) => {
+  const isShared = (names) =>
+    db.hardware.devices.some(({ source, shared }) => shared && names.includes(source));
+  return isShared(sources) && db.deviceTypes.find((type) => isShared(type.sources));
+};
 const typeNamed = (name) => db.deviceTypes.find((type) => type.name === name);
 const requireKind = (kind) => {
   if (kind === "PCI" && !license) throw new Refusal(422, "This edition has no PCI devices");
@@ -644,6 +672,10 @@ const requireStopped = (vm, { kind, name }, change) => {
   }
 };
 /** Gives the devices of a VM their numbers, and keeps the counts in its spec. */
+const vmDevice = (slot, type) => {
+  const { kind, profile } = typeNamed(type);
+  return { slot, type, kind, shared: Boolean(profile) };
+};
 const setVmDevices = (vm, devices) => {
   vm.devices = devices;
   vm.spec.devices = [...new Set(devices.map(({ type }) => type))].map((type) => ({
@@ -772,6 +804,9 @@ const cpuType = (type) => ({
 });
 const deviceType = (type) => ({
   ...type,
+  profileChecked: type.profile
+    ? db.hardware.devices.some(({ profiles }) => profiles?.some(({ id }) => id === type.profile))
+    : null,
   nodes: [
     {
       id: "node-1",
@@ -872,6 +907,13 @@ const routes = {
   ...objectRoutes(`${S}/device-types`, () => db.deviceTypes, deviceType),
   [`POST ${S}/device-types`]: (p, body) => {
     requireKind(body.kind);
+    const other = splitsSameCard(body);
+    if (other) {
+      throw new Refusal(
+        409,
+        `The device type "${other.name}" has one of the same cards, and a card can be split in one way only`
+      );
+    }
     return deviceType(add(db.deviceTypes, body));
   },
   [`GET ${S}/hardware`]: () => db.hardware,
@@ -903,10 +945,11 @@ const routes = {
       isDefault: type.isDefault,
       available: cpuType(type).nodes.length > 0,
     })),
-    deviceTypes: db.deviceTypes.map(({ name, description, kind }) => ({
+    deviceTypes: db.deviceTypes.map(({ name, description, kind, profile }) => ({
       name,
       description,
       kind,
+      shared: Boolean(profile),
       limit: db.grants[0].limits?.devices?.[name] ?? 0,
       used: devicesInUse(name),
       available: true,
@@ -1394,7 +1437,7 @@ const routes = {
         const types = body.spec.devices.flatMap(({ type, count = 1 }) => Array(count).fill(type));
         setVmDevices(
           vm,
-          types.map((type, slot) => ({ slot, type, kind: typeNamed(type).kind }))
+          types.map((type, slot) => vmDevice(slot, type))
         );
       }
       try {
@@ -1508,7 +1551,6 @@ const routes = {
 
   [`POST ${T}/vms/:vm/devices`]: (p, { type }) => {
     const vm = find(db.vms, p.vm);
-    const { kind } = typeNamed(type);
     requireStopped(vm, typeNamed(type), "add");
     if (devicesInUse(type) >= (db.grants[0].limits?.devices?.[type] ?? 0)) {
       throw new Refusal(422, `The limit for ${type} is used up`, "QUOTA_EXCEEDED");
@@ -1521,7 +1563,7 @@ const routes = {
     }
     const devices = vm.devices ?? [];
     const slot = Math.max(-1, ...devices.map((device) => device.slot)) + 1;
-    setVmDevices(vm, [...devices, { slot, type, kind }]);
+    setVmDevices(vm, [...devices, vmDevice(slot, type)]);
     return deviceJob(vm.id, "VM_ADD_DEVICE");
   },
   [`DELETE ${T}/vms/:vm/devices/:slot`]: (p) => {

@@ -49,10 +49,10 @@ export function HardwareFields({
       {usable.length > 0 && (
         <fieldset className="space-y-3">
           <legend className="mb-1 text-sm font-medium text-content-secondary">Devices</legend>
-          {usable.map(({ name, description, limit, left, available }) => (
+          {usable.map(({ name, description, shared, limit, left, available }) => (
             <Input
               key={name}
-              label={description ? `${name}: ${description}` : name}
+              label={`${name}${description ? `: ${description}` : ""}${shared ? " (shared)" : ""}`}
               aria-label={name}
               type="number"
               min={0}
@@ -74,6 +74,11 @@ export function HardwareFields({
               fullWidth
             />
           ))}
+          {usable.some(({ shared }) => shared) && (
+            <p className="text-xs text-console-muted">
+              A shared device is a part of a card that other VMs use as well.
+            </p>
+          )}
           <p className="text-xs text-console-muted">
             The VM keeps them until you remove them, also while it is stopped. It cannot be
             suspended.

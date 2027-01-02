@@ -23,6 +23,7 @@ import {
   describeConditions,
   describeEffect,
   describeMissing,
+  describeShares,
   deviceTypes,
   fetchHardware,
   fetchPolicyChoices,
@@ -215,13 +216,28 @@ export function PlacementTab({
   const deviceColumns: Column<DeviceType>[] = [
     { key: "name", header: "Device type", sortable: true, cell: (row) => <Name {...row} /> },
     { key: "kind", header: "Kind", sortable: true, cell: (row) => row.kind },
-    { key: "source", header: "Devices", cell: (row) => row.sources.join(", ") },
+    {
+      key: "source",
+      header: "Devices",
+      cell: (row) => (
+        <>
+          {row.sources.join(", ")}
+          {row.profile && (
+            <span className="block text-console-muted">
+              {describeShares(row)}
+              {row.profileChecked === false && ". No server has named this profile yet"}
+            </span>
+          )}
+        </>
+      ),
+    },
     {
       key: "nodes",
       header: "In use",
-      cell: ({ nodes, missing }) => (
+      cell: ({ nodes, missing, problem }) => (
         <>
-          {nodes.length === 0 && missing.length === 0 && (
+          {problem && <span className="block text-warning-700">{problem}</span>}
+          {nodes.length === 0 && missing.length === 0 && !problem && (
             <span className="text-warning-700">No node has one</span>
           )}
           {nodes.map(({ id, name, total, used }) => (
@@ -335,7 +351,7 @@ export function PlacementTab({
         <>
           <Section
             title="Device types"
-            description={`${hasAll ? "GPUs, USB devices and other devices" : "USB devices"} of the servers that VMs can have for themselves. A tenant can use them once its access to this datacenter has a limit for them.`}
+            description={`${hasAll ? "GPUs, USB devices and other devices" : "USB devices"} of the servers that VMs can have, alone or as a share of a card. A tenant can use them once its access to this datacenter has a limit for them.`}
             action={editsHardware && add("New device type", { kind: "device", item: null })}
           >
             <Table

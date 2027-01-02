@@ -413,9 +413,9 @@ function AddDeviceDialog({
           placeholder="Select a device"
           value={type}
           onChange={setType}
-          options={types.map(({ name, description, limit, left, problem }) => ({
+          options={types.map(({ name, description, shared, limit, left, problem }) => ({
             value: name,
-            label: `${name}${description ? `: ${description}` : ""} (${
+            label: `${name}${description ? `: ${description}` : ""}${shared ? ", shared" : ""} (${
               problem || `${left} of ${limit} left for this tenant`
             })`,
             disabled: Boolean(problem),
@@ -423,8 +423,10 @@ function AddDeviceDialog({
           fullWidth
         />
         <p className="text-sm text-console-muted">
-          The VM has it for itself, also while it is stopped. With a device, the VM cannot be
-          suspended.
+          {chosen?.shared
+            ? "The VM gets a part of a card that other VMs use as well, and keeps it while it is stopped."
+            : "The VM has it for itself, also while it is stopped."}{" "}
+          With a device, the VM cannot be suspended.
         </p>
         {chosen?.kind === "PCI" && !hasPci && (
           <p className="text-sm text-content">
@@ -616,6 +618,12 @@ export function VmDevicesCard({ vm, tenantId, onStarted }: Props) {
               );
             })}
           </DeviceList>
+        )}
+        {devices.some(({ shared }) => shared) && (
+          <p className="pb-3 text-sm text-console-muted">
+            The console can stay black once the driver of the shared GPU is installed in this VM.
+            Use remote desktop software in the VM then.
+          </p>
         )}
       </CardContent>
       {tenantId && dialog === "disk" && (

@@ -40,6 +40,8 @@ export class Core {
       servers?: number;
       /** The mapping of a USB device that is not plugged in. */
       unplugged?: string;
+      /** Adds a card that the servers have split, in two mappings. */
+      sharedGpu?: boolean;
       instances?: SystemInstances;
     } = {}
   ) {

@@ -20,8 +20,10 @@ export function describeDisk(disk: VmDisk, index: number, defaultClass?: string)
     .join(" · ");
 }
 
-export function describeDevice({ type, kind, state }: VmDevice): string {
-  return [type, kind, state ? STATE_NAMES[state] : null].filter(Boolean).join(" · ");
+export function describeDevice({ type, kind, shared, state }: VmDevice): string {
+  return [type, kind, shared ? "shared" : null, state ? STATE_NAMES[state] : null]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function describeNic(nic: VmNic): string {

@@ -308,3 +308,71 @@ test("an administrator sees which VM misses its unplugged dongle", async ({ page
     page.getByText("pve-1: dongle-3 is not plugged in, so the VM erp cannot start")
   ).toBeVisible();
 });
+
+const openDeviceForm = async (page: Page, name: string, source: string) => {
+  await page.getByRole("button", { name: "New device type" }).click();
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByLabel("Devices", { exact: true }).selectOption(source);
+};
+
+test("an administrator splits a card, and a tenant gets a share", async ({ page, core }) => {
+  await core.reset({ license: ACTIVE_LICENSE, sharedGpu: true });
+  await openPlacement(page);
+  await openDeviceForm(page, "a5000-8gb", "a5000");
+  await page.getByRole("button", { name: "Create device type" }).click();
+  await expect(page.getByText("Say which profile a VM gets.")).toBeVisible();
+  await page
+    .getByLabel("Share of a card")
+    .selectOption({ label: "NVIDIA RTXA5000-8Q, 8 GB (nvidia-660)" });
+  await expect(page.getByLabel("VMs per card")).toHaveValue("3");
+  await expect(page.getByLabel("Shares per VM (optional)")).toHaveValue("1");
+  await page.getByRole("button", { name: "Create device type" }).click();
+  await expect(page.getByText("nvidia-660, 3 VMs per card")).toBeVisible();
+  await expect(page.getByText("pve-1: 0 of 3 used, 3 free")).toBeVisible();
+  expect(await core.lastBody("POST", "/device-types")).toMatchObject({
+    sources: ["a5000"],
+    profile: "nvidia-660",
+    sharesPerDevice: 3,
+    sharesPerVm: 1,
+  });
+
+  // The same card cannot be split in a second way.
+  await openDeviceForm(page, "a5000-12gb", "a5000-full");
+  await page.getByLabel("Profile", { exact: true }).fill("nvidia-661");
+  await page.getByLabel("VMs per card").fill("2");
+  await page.getByRole("button", { name: "Create device type" }).click();
+  await expect(page.getByText(/"a5000-8gb" has one of the same cards/)).toBeVisible();
+
+  await core.patchGrant({ limits: { devices: { "a5000-8gb": 2 } } });
+  await page.goto("/tenant/vms");
+  await openWizard(page, "ai-1");
+  await next(page, 2);
+  await expect(page.getByText("a5000-8gb (shared)")).toBeVisible();
+  await expect(page.getByText(/nvidia-660/)).toHaveCount(0);
+  await page.getByLabel("a5000-8gb", { exact: true }).fill("1");
+  await next(page, 4);
+  await page.getByRole("button", { name: "Create VM" }).last().click();
+  await page.getByRole("link", { name: "ai-1" }).click();
+  await expect(page.getByText("a5000-8gb · PCI · shared")).toBeVisible();
+  await expect(page.getByText(/The console can stay black/)).toBeVisible();
+});
+
+test("an administrator enters the profile of a card that is full", async ({ page, core }) => {
+  await core.reset({ license: ACTIVE_LICENSE, sharedGpu: true });
+  await openPlacement(page);
+  await openDeviceForm(page, "a5000-12gb", "a5000-full");
+  await expect(page.getByLabel("Share of a card")).toHaveCount(0);
+  await page.getByLabel("Profile", { exact: true }).fill("nvidia-661");
+  await page.getByLabel("VMs per card").fill("two");
+  await page.getByRole("button", { name: "Create device type" }).click();
+  await expect(page.getByText("Say how many VMs share one card.")).toBeVisible();
+  await page.getByLabel("VMs per card").fill("2");
+  await page.getByRole("button", { name: "Create device type" }).click();
+
+  await expect(page.getByText(/No server has named this profile yet/)).toBeVisible();
+  expect(await core.lastBody("POST", "/device-types")).toMatchObject({
+    profile: "nvidia-661",
+    sharesPerDevice: 2,
+    sharesPerVm: null,
+  });
+});

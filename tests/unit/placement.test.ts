@@ -3,6 +3,9 @@ import { ApiError, apiDelete, apiPost, apiPut } from "@/lib/api";
 import {
   describeConditions,
   describeDevices,
+  describeProfile,
+  describeShares,
+  readShares,
   describeEffect,
   describeGroupRule,
   describeMissing,
@@ -188,5 +191,40 @@ describe("calls", () => {
     expect(apiDelete).not.toHaveBeenCalled();
     await setVmGroup("t-1", "dc-1", vm, null);
     expect(vi.mocked(apiDelete).mock.calls[0][0]).toBe(path("g-1"));
+  });
+});
+
+describe("shares of a card", () => {
+  it("says what a profile is, as far as it is known", () => {
+    expect(describeProfile({ id: "nvidia-660", name: "RTXA5000-8Q", memoryMb: 8192 })).toBe(
+      "RTXA5000-8Q, 8 GB (nvidia-660)"
+    );
+    expect(describeProfile({ id: "nvidia-660" })).toBe("nvidia-660");
+  });
+
+  it("says how a type splits its cards", () => {
+    expect(describeShares({ profile: "nvidia-660", sharesPerDevice: 3 })).toBe(
+      "nvidia-660, 3 VMs per card"
+    );
+    expect(describeShares({ profile: "nvidia-665", sharesPerDevice: 1 })).toBe(
+      "nvidia-665, 1 VM per card"
+    );
+    expect(describeShares({ profile: null })).toBeNull();
+  });
+
+  it("reads the fields and says what is wrong", () => {
+    expect(readShares({ profile: " nvidia-660 ", perDevice: "3", perVm: "" })).toEqual({
+      profile: "nvidia-660",
+      sharesPerDevice: 3,
+      sharesPerVm: null,
+    });
+    expect(readShares({ profile: "nvidia-660", perDevice: "3", perVm: "1" })).toMatchObject({
+      sharesPerVm: 1,
+    });
+    expect(readShares({ profile: "", perDevice: "3", perVm: "" })).toMatch(/profile/);
+    for (const perDevice of ["", "0", "-1", "1.5", "two"]) {
+      expect(readShares({ profile: "x", perDevice, perVm: "" })).toMatch(/share one card/);
+    }
+    expect(readShares({ profile: "x", perDevice: "3", perVm: "0" })).toMatch(/shares a VM/);
   });
 });
