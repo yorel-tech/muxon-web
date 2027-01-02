@@ -55,6 +55,8 @@ export interface ApiRequestOptions extends RequestInit {
    * Use for long-polling style endpoints (e.g. VM console resolve waiting on orchestrator).
    */
   timeoutMs?: number;
+  /** Answers with a Blob, for content that is not text. */
+  asFile?: boolean;
 }
 
 /**
@@ -95,6 +97,7 @@ export async function apiRequest<T = any>(
     baseUrl,
     headers: customHeaders,
     timeoutMs,
+    asFile = false,
     ...fetchOptions
   } = options;
 
@@ -220,6 +223,7 @@ export async function apiRequest<T = any>(
   if (response.status === 204) {
     return undefined as T;
   }
+  if (asFile) return (await response.blob()) as T;
   // Parse response
   const contentType = response.headers.get("content-type");
   if (contentType?.includes("application/json")) {

@@ -1,3 +1,4 @@
+import { saveFile } from "@/lib/save-file";
 import { apiGet, apiPost } from "@/lib/api";
 import type { ApprovalForecast } from "@/lib/approvals";
 
@@ -139,12 +140,7 @@ export function platformReportPath(month: string): string {
 export async function downloadCsv(path: string, month: string): Promise<void> {
   const [base, query] = path.split("?");
   const csv = await apiGet<string>(`${base}/csv${query ? `?${query}` : ""}`);
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `muxon-costs-${month}.csv`;
-  link.click();
-  URL.revokeObjectURL(url);
+  saveFile(new Blob([csv], { type: "text/csv;charset=utf-8" }), `muxon-costs-${month}.csv`);
 }
 
 export function formatMoney(amount: number, currency?: string | null): string {

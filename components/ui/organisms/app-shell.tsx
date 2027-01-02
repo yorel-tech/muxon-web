@@ -6,6 +6,7 @@ import { CollapsibleSidebar } from "@/components/ui/organisms/collapsible-sideba
 import { Header } from "@/components/ui/organisms/header";
 import { findNavLocation, type ConsoleRole } from "@/components/ui/organisms/navigation";
 import { leaveIfSignedOut, signOut } from "@/lib/oidc";
+import { useUiModules } from "@/lib/plugin-modules";
 import { useProductInfo } from "@/lib/product-info-context";
 import { cn } from "@/lib/utils";
 
@@ -67,6 +68,7 @@ export function AppShell({
 }: AppShellProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const { isEnterprise, loading } = useProductInfo();
+  const { data: modules } = useUiModules(role, tenantIdForSidebarCounts ?? null);
   const pathname = usePathname();
   const router = useRouter();
   useLeaveWhenSignedOut();
@@ -78,7 +80,7 @@ export function AppShell({
     <div className="min-h-screen bg-app">
       <Header
         variant={isEnterprise ? "enterprise" : "core"}
-        location={findNavLocation(role, pathname, isEnterprise)}
+        location={findNavLocation(role, pathname, isEnterprise, modules)}
         tenantSwitcher={tenantSwitcher}
         userStatus={userStatus}
         onSettingsClick={() => router.push(settingsHref)}

@@ -8,6 +8,8 @@ export interface Tab {
   id: string;
   label: string;
   content: ReactNode;
+  /** Draws the content only while the tab is open. */
+  lazy?: boolean;
   disabled?: boolean;
   icon?: ReactNode;
   badge?: number | string;
@@ -88,7 +90,7 @@ export const Tabs = forwardRef<HTMLDivElement, TabsProps>(
               role="tabpanel"
               aria-hidden={activeTab !== tab.id}
             >
-              {tab.content}
+              {(!tab.lazy || activeTab === tab.id) && tab.content}
             </div>
           ))}
         </div>

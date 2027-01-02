@@ -10,6 +10,7 @@ const ALLOWED = {
   stack: ["view", "create", "update", "delete"],
   vm: ["view", "create", "start", "stop", "delete", "attachIso", "resize", "snapshot"],
   placement: ["viewGroups", "manageGroups", "viewHardware", "manageHardware", "moveVms"],
+  plugin: ["view", "manage"],
 };
 
 /** What Enterprise adds for showback. */
@@ -42,6 +43,13 @@ let license;
 let leaseRules;
 /** The copies of Muxon itself. */
 let instances;
+
+/** An answer that is JavaScript. */
+class Script {
+  constructor(code) {
+    this.code = code;
+  }
+}
 
 /** Ends the connection without an answer, as when a copy of Core dies. */
 const DIED = Symbol("died");
@@ -78,6 +86,8 @@ function reset(options = {}) {
     publishNeedsApproval: false,
     priceLists: [],
     accounts: [],
+    plugins: [],
+    notes: [],
     providers: [],
     directory: { configured: false },
     mappings: [],
@@ -1873,6 +1883,168 @@ Object.assign(routes, {
   ],
 });
 
+/** The code of the pages of plugins, as Core delivers it. */
+const PAGES = {
+  notes: `
+    export async function mount(element, context) {
+      const list = document.createElement("ul");
+      const load = async () => {
+        const { items } = await context.api("/notes");
+        list.replaceChildren(...items.map(({ text }) => {
+          const row = document.createElement("li");
+          row.textContent = text;
+          return row;
+        }));
+      };
+      const heading = document.createElement("h1");
+      heading.textContent = "Notes of " + context.tenant.name;
+      element.append(heading, list);
+      if (context.permissions.includes("notes:write")) {
+        const button = document.createElement("button");
+        button.textContent = "Add note";
+        button.onclick = async () => {
+          try {
+            await context.api("/notes", { method: "POST", body: { text: "First" } });
+            await load();
+            context.notify("success", "The note was added");
+          } catch (error) {
+            context.notify("error", error.message);
+          }
+        };
+        const open = document.createElement("button");
+        open.textContent = "Show VMs";
+        open.onclick = () => context.navigate("/tenant/vms");
+        element.append(button, open);
+      }
+      await load();
+      return () => { window.notesEnded = true; };
+    }`,
+  overview: `
+    export function mount(element, context) {
+      const style = document.createElement("style");
+      style.textContent = "h1 { color: rgb(1, 2, 3); }";
+      const heading = document.createElement("h1");
+      heading.textContent = "Overview, " + context.theme;
+      element.append(style, heading);
+    }`,
+  tab: `
+    export async function mount(element, context) {
+      const { notes } = await context.api("/overview", { query: { tenant: context.tenant.id } });
+      element.append(context.tenant.name + " has " + notes + " notes");
+    }`,
+  broken: `
+    export function mount() {
+      throw new Error("The plugin forgot something");
+    }`,
+};
+
+const isActive = ({ status }) => status === "ACTIVE" || status === "DEGRADED";
+
+function activate(plugin, body) {
+  const { acceptedCapabilities: accepted, whenUnavailable } = body;
+  const missing = plugin.capabilities.filter((c) => !c.optional && !accepted.includes(c.type));
+  const problem =
+    missing.length > 0
+      ? `The plugin needs these capabilities, which were not accepted: ${missing.map((c) => c.type)}`
+      : plugin.grpcAddress.startsWith("down")
+        ? "Cannot reach the plugin at down:9100"
+        : null;
+  if (problem) {
+    plugin.lastError = problem;
+    throw new Refusal(422, problem, "PLUGIN_NOT_ACCEPTED");
+  }
+  for (const capability of plugin.capabilities) {
+    capability.accepted = accepted.includes(capability.type);
+  }
+  return Object.assign(plugin, {
+    status: "ACTIVE",
+    lastError: null,
+    whenUnavailable: whenUnavailable ?? plugin.whenUnavailable,
+  });
+}
+
+/** A tenant that is not the first one has no permission for anything of a plugin. */
+const pluginModules = (tenantId) =>
+  db.plugins.filter(isActive).flatMap((plugin) =>
+    plugin.modules
+      .filter(({ place }) => (place === "tenant-navigation") === Boolean(tenantId))
+      .filter(() => !tenantId || tenantId === "tenant-1")
+      .filter(({ id }) => !denied.includes(`${plugin.name}.${id}`))
+      .map((module) => ({
+        ...module,
+        plugin: plugin.name,
+        pluginName: plugin.displayName,
+        moduleUrl: `/api/v1/ui/modules/${module.id}.js`,
+        targetKinds: [],
+        permissions: readOnly ? ["notes:read"] : ["notes:read", "notes:write"],
+      }))
+  );
+
+const working = (name) => {
+  const plugin = db.plugins.find((each) => each.name === name && isActive(each));
+  if (!plugin) throw new Refusal(404, "Not found");
+  return plugin;
+};
+
+const CERTIFICATE = { certificate: "CERT", privateKey: "KEY", caCertificate: "CA" };
+
+Object.assign(routes, {
+  "GET /api/v1/admin/plugins": () => db.plugins,
+  "POST /api/v1/admin/plugins": (p, { manifest: { metadata, spec } }) => {
+    if (!metadata?.name) throw new Refusal(400, "metadata.name is missing", "INVALID_MANIFEST");
+    const first = !db.plugins.some(({ name }) => name === metadata.name);
+    const config = (type) => spec.capabilities.find((c) => c.type === type)?.config;
+    const plugin = add(db.plugins, {
+      ...metadata,
+      source: "EXTERNAL",
+      status: "REGISTERED",
+      whenUnavailable: "ALLOW",
+      grpcAddress: spec.grpc.address,
+      capabilities: spec.capabilities.map(({ type, optional = false, config: of }) => ({
+        type,
+        optional,
+        accepted: false,
+        supported: true,
+        kinds: of?.kinds ?? [],
+      })),
+      permissions: (spec.permissions ?? []).map((permission) => ({ roles: [], ...permission })),
+      routes: config("api")?.routes ?? [],
+      modules: config("ui-extension")?.modules ?? [],
+    });
+    return { plugin, certificate: first ? CERTIFICATE : null };
+  },
+  "POST /api/v1/admin/plugins/:id/activate": (p, body) => activate(find(db.plugins, p.id), body),
+  "PATCH /api/v1/admin/plugins/:id": (p, body) => activate(find(db.plugins, p.id), body),
+  "POST /api/v1/admin/plugins/:id/disable": (p) =>
+    Object.assign(find(db.plugins, p.id), { status: "DISABLED" }),
+  "DELETE /api/v1/admin/plugins/:id": (p) => remove(db.plugins, p.id),
+  "POST /api/v1/admin/plugins/:id/reset-certificates": () => CERTIFICATE,
+  "POST /api/v1/admin/plugins/:id/health-check": (p) => {
+    const plugin = find(db.plugins, p.id);
+    plugin.lastHealthCheck = { checkedAt: new Date().toISOString(), healthy: true };
+    return { healthy: true, statusMessage: "ok" };
+  },
+  "GET /api/v1/ui/extensions": (p, b, query) => ({ modules: pluginModules(query.get("tenantId")) }),
+  "GET /api/v1/ui/modules/:file": (p) => {
+    const code = PAGES[p.file.replace(/\.js$/, "")];
+    if (!code) throw new Refusal(404, "Not found");
+    return new Script(code);
+  },
+  [`GET ${T}/plugins/:name/notes`]: (p) => {
+    working(p.name);
+    return { items: db.notes.filter(({ tenantId }) => tenantId === p.tenant) };
+  },
+  [`POST ${T}/plugins/:name/notes`]: (p, { text }) => {
+    working(p.name);
+    if (db.notes.length > 0) throw new Refusal(409, "There is a note already");
+    return add(db.notes, { text, tenantId: p.tenant });
+  },
+  "GET /api/v1/plugins/:name/overview": (p, b, query) => {
+    working(p.name);
+    return { notes: db.notes.filter(({ tenantId }) => tenantId === query.get("tenant")).length };
+  },
+});
+
 const table = Object.entries(routes).map(([key, handler]) => {
   const [method, path] = key.split(" ");
   return { method, pattern: new RegExp(`^${path.replace(/:(\w+)/g, "(?<$1>[^/]+)")}$`), handler };
@@ -1889,6 +2061,10 @@ async function bodyOf(request) {
 createServer(async (request, response) => {
   const url = new URL(request.url, "http://localhost");
   const send = (status, body) => {
+    if (body instanceof Script) {
+      response.writeHead(status, { "content-type": "text/javascript" });
+      return response.end(body.code);
+    }
     if (typeof body === "string") {
       response.writeHead(status, { "content-type": "text/csv" });
       return response.end(body);
