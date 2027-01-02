@@ -7,6 +7,7 @@ import {
   DeviceTypeModal,
   HostGroupModal,
 } from "@/components/placement/HardwareModals";
+import { AutomaticRepair } from "@/components/placement/AutomaticRepair";
 import { NoncompliantVms } from "@/components/placement/NoncompliantVms";
 import { PolicyModal } from "@/components/placement/PolicyModal";
 import { Badge } from "@/components/ui/atoms/badge";
@@ -284,6 +285,9 @@ export function PlacementTab({
 
   return (
     <div className="space-y-10">
+      {hasAll && (
+        <AutomaticRepair datacenterId={datacenterId} canChange={can("placement", "moveVms")} />
+      )}
       <NoncompliantVms
         datacenterId={datacenterId}
         canMove={can("placement", "moveVms")}

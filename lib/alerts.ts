@@ -43,6 +43,8 @@ const TITLES: Record<string, string> = {
   REDUNDANCY_LOST: "A server or copy is missing",
   GUARANTEES_NOT_COVERED: "The servers no longer cover the guarantees",
   PLACEMENT_RULE_BROKEN: "VM breaks a placement rule",
+  REPAIR_GAVE_UP: "Automatic repair gave up on a VM",
+  AUTOMATIC_MOVES_STOPPED: "Automatic moves have stopped",
   PLUGIN_DOWN: "Plugin is not answering",
   PLUGIN_CERTIFICATE_ENDS: "The certificate of a plugin is about to end",
 };
