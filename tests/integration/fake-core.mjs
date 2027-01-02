@@ -1741,11 +1741,61 @@ const routes = {
     if (!body.outboundAllowed) db.vpcs.forEach((vpc) => (vpc.outboundAccess = false));
     return networkPolicy();
   },
-  [`GET ${S}/network-edge-nodes`]: () => db.edgeNodes,
+  [`GET ${S}/network-edge-nodes`]: () => {
+    const answer = structuredClone(db.edgeNodes);
+    // The worker has finished by the next time.
+    db.edgeNodes = db.edgeNodes.filter((node) => node.deployment?.state !== "DELETING");
+    db.edgeNodes
+      .filter((node) => ["CREATING", "UPDATING"].includes(node.deployment?.state))
+      .forEach((node) => {
+        node.status = "ACTIVE";
+        Object.assign(node.deployment, {
+          state: "READY",
+          vmId: (node.deployment.vmId ?? 899) + 1,
+          imageVersion: node.deployment.vmId ? "3.25.1-2" : "3.25.1-1",
+          updateAvailable: !node.deployment.vmId,
+        });
+      });
+    return answer;
+  },
+  [`GET ${S}/edge-node-locations`]: () => [
+    { name: "pve1", online: true, bridges: ["vmbr0", "vmbr1"], storages: ["local-lvm"] },
+    { name: "pve2", online: true, bridges: ["vmbr0"], storages: ["local-lvm", "nas"] },
+    { name: "pve3", online: false, bridges: [], storages: [], problem: "The node is off" },
+  ],
+  [`POST ${S}/managed-edge-nodes`]: (p, body) => {
+    if (db.edgeNodes.length) {
+      throw new Refusal(409, "CONFLICT: the datacenter already has an edge node. Delete it first.");
+    }
+    return add(db.edgeNodes, {
+      name: body.name,
+      host: body.managementAddress.split("/")[0],
+      type: "STANDARD",
+      status: "INACTIVE",
+      managed: true,
+      capabilities: { upstreamNextHop: body.upstreamNextHop ?? body.managementGateway },
+      deployment: { state: "CREATING", node: body.node, storage: body.storage },
+      networkCardsUsed: 0,
+      networkCardsMax: 30,
+      vpcCount: 0,
+    });
+  },
+  [`POST ${S}/network-edge-nodes/:id/rebuild`]: (p, body) => {
+    const node = find(db.edgeNodes, p.id);
+    Object.assign(node.deployment, body, { state: "UPDATING" });
+    return node;
+  },
+  [`POST ${S}/network-edge-nodes/:id/deactivate`]: (p) =>
+    Object.assign(find(db.edgeNodes, p.id), { status: "INACTIVE", deactivated: true }),
+  [`POST ${S}/network-edge-nodes/:id/activate`]: (p) =>
+    Object.assign(find(db.edgeNodes, p.id), { status: "ACTIVE", deactivated: false }),
   [`POST ${S}/network-edge-nodes`]: (p, body) => add(db.edgeNodes, { ...body, status: "ACTIVE" }),
   [`PUT ${S}/network-edge-nodes/:id`]: (p, body) => Object.assign(find(db.edgeNodes, p.id), body),
   [`DELETE ${S}/network-edge-nodes/:id`]: (p) => {
-    find(db.edgeNodes, p.id).status = "INACTIVE";
+    const node = find(db.edgeNodes, p.id);
+    if (node.vpcCount) throw new Refusal(409, "CONFLICT: a VPC uses this edge node");
+    if (node.managed) node.deployment.state = "DELETING";
+    else remove(db.edgeNodes, p.id);
   },
 };
 

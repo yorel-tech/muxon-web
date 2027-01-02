@@ -42,6 +42,8 @@ const TITLES: Record<string, string> = {
   JOB_FAILED: "Task failed",
   REDUNDANCY_LOST: "A server or copy is missing",
   GUARANTEES_NOT_COVERED: "The servers no longer cover the guarantees",
+  EDGE_NODE_UNREACHABLE: "Edge node is not answering",
+  EDGE_CERTIFICATE_EXPIRING: "Certificate of an edge node ends soon",
 };
 
 export function alertTitle(alert: PlatformAlert): string {
@@ -51,6 +53,7 @@ export function alertTitle(alert: PlatformAlert): string {
 /** The console page of what the alert is about, where the system portal has one. */
 export function alertLink(alert: PlatformAlert): string | null {
   if (alert.resourceType === "PLATFORM") return "/system/servers";
+  if (alert.resourceType === "EDGE_NODE") return "/system/networking";
   if (alert.resourceType === "DATACENTER") return `/system/datacenters/${alert.resourceId}`;
   return alert.resourceType === "PROVIDER" ? `/system/providers/${alert.resourceId}` : null;
 }

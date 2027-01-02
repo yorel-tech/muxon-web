@@ -223,6 +223,54 @@ export interface EdgeNode {
   type: "STANDARD" | "HA_PRIMARY" | "HA_SECONDARY";
   status: "ACTIVE" | "MAINTENANCE" | "INACTIVE";
   capabilities?: Record<string, unknown> | null;
+  /** Muxon created its VM. */
+  managed?: boolean;
+  deployment?: EdgeNodeDeployment | null;
+  networkCardsUsed?: number;
+  networkCardsMax?: number | null;
+  vpcCount?: number;
+  deactivated?: boolean;
+  lastSeenAt?: string | null;
+  certificateExpiresAt?: string | null;
+}
+
+/** The VM of a managed edge node. */
+export interface EdgeNodeDeployment {
+  state: "CREATING" | "READY" | "UPDATING" | "DELETING" | "ERROR";
+  node: string;
+  storage: string;
+  vmId?: number | null;
+  imageVersion?: string | null;
+  updateAvailable?: boolean;
+  lastError?: string | null;
+}
+
+/** A node of the cluster, on which an edge VM can be created. */
+export interface EdgeNodeLocation {
+  name: string;
+  online: boolean;
+  bridges: string[];
+  storages: string[];
+  problem?: string | null;
+}
+
+export interface ManagedEdgeNodeInput {
+  name: string;
+  node: string;
+  storage: string;
+  managementBridge: string;
+  managementVlan?: number;
+  managementAddress: string;
+  managementGateway: string;
+  publicBridge: string;
+  publicVlan?: number;
+  dnsServers: string[];
+  cpus: number;
+  memoryMb: number;
+  advertisementMode: "ON_LINK" | "STATIC_ROUTE";
+  upstreamNextHop?: string;
+  upstreamOnLinkCidr?: string;
+  outboundAddress?: string;
 }
 
 export interface EdgeNodeInput {

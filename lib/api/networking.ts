@@ -2,6 +2,7 @@ import { ApiError, apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
 import type {
   EdgeNode,
   EdgeNodeInput,
+  EdgeNodeLocation,
   FabricNetwork,
   FabricNetworkCreate,
   FloatingIp,
@@ -10,6 +11,7 @@ import type {
   LoadBalancerListener,
   LoadBalancerScheme,
   LoadBalancerTarget,
+  ManagedEdgeNodeInput,
   NatGateway,
   NetworkPolicy,
   PublicAddress,
@@ -256,7 +258,17 @@ export function datacenterNetworkApi(datacenterId: string) {
       apiPost<EdgeNode>(`${datacenter}/network-edge-nodes`, body),
     updateEdgeNode: (id: string, body: EdgeNodeInput) =>
       apiPut<EdgeNode>(`${datacenter}/network-edge-nodes/${id}`, body),
-    deactivateEdgeNode: (id: string) => apiDelete(`${datacenter}/network-edge-nodes/${id}`),
+    deactivateEdgeNode: (id: string) =>
+      apiPost<EdgeNode>(`${datacenter}/network-edge-nodes/${id}/deactivate`, {}),
+    activateEdgeNode: (id: string) =>
+      apiPost<EdgeNode>(`${datacenter}/network-edge-nodes/${id}/activate`, {}),
+    deleteEdgeNode: (id: string) => apiDelete(`${datacenter}/network-edge-nodes/${id}`),
+    edgeNodeLocations: () => apiGet<EdgeNodeLocation[]>(`${datacenter}/edge-node-locations`),
+    createManagedEdgeNode: (body: ManagedEdgeNodeInput) =>
+      apiPost<EdgeNode>(`${datacenter}/managed-edge-nodes`, body),
+    /** Replaces the VM, on another node or storage if one is given. */
+    rebuildEdgeNode: (id: string, place: { node?: string; storage?: string } = {}) =>
+      apiPost<EdgeNode>(`${datacenter}/network-edge-nodes/${id}/rebuild`, place),
   };
 }
 

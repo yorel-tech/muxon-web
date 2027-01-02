@@ -3,6 +3,7 @@ import type {
   EdgeNodeInput,
   FabricNetworkCreate,
   InternetGateway,
+  ManagedEdgeNodeInput,
   NatGateway,
   OutboundBlock,
   Route,
@@ -229,22 +230,15 @@ export function edgeFormOf(node?: EdgeNode): EdgeForm {
   };
 }
 
-/** The edge node to save, or a text that says what is wrong. Settings the form does not show stay. */
-export function edgeNodeFromForm(form: EdgeForm, node?: EdgeNode): EdgeNodeInput | string {
-  const { maxNics, maxSubnets, upstreamNextHop, upstreamOnLinkCidr, outboundAddress, ...texts } =
-    Object.fromEntries(
-      Object.entries(form).map(([key, value]) => [key, value.trim()])
-    ) as unknown as EdgeForm;
-  if (Object.values(texts).some((value) => !value))
-    return "Fill in all fields that are not optional.";
-  if (!/^[^\s:/]+:\d{1,5}$/.test(texts.managementEndpoint)) {
-    return "The agent address must be a host and port, such as 10.0.0.20:7443.";
-  }
-  const [nics, subnets] = [Number(maxNics), Number(maxSubnets)];
-  if (!(Number.isInteger(nics) && nics > 0 && Number.isInteger(subnets) && subnets > 0)) {
-    return "The limits must be whole numbers above 0.";
-  }
-  if (!upstreamNextHop && texts.advertisementMode === "STATIC_ROUTE") {
+/** How an edge node is connected to the public network. */
+type Uplink = Pick<
+  EdgeForm,
+  "advertisementMode" | "upstreamNextHop" | "upstreamOnLinkCidr" | "outboundAddress"
+>;
+
+function uplinkProblem(uplink: Uplink): string | null {
+  const { advertisementMode, upstreamNextHop, upstreamOnLinkCidr, outboundAddress } = uplink;
+  if (!upstreamNextHop && advertisementMode === "STATIC_ROUTE") {
     return "Routed public addresses need the address of the upstream router.";
   }
   if (upstreamNextHop && parseIpv4(upstreamNextHop) === null) {
@@ -268,28 +262,188 @@ export function edgeNodeFromForm(form: EdgeForm, node?: EdgeNode): EdgeNodeInput
     }
     const onLink = parseCidr(upstreamOnLinkCidr);
     if (
-      texts.advertisementMode === "ON_LINK" &&
+      advertisementMode === "ON_LINK" &&
       onLink &&
       (address < onLink.first || address > onLink.last)
     ) {
       return "The outbound address must be inside the network of the public bridge.";
     }
   }
-  const { name, host, ...capabilities } = texts;
+  return null;
+}
+
+/** Undefined leaves the key out of the request. */
+const uplinkOf = (uplink: Uplink) => ({
+  advertisementMode: uplink.advertisementMode,
+  upstreamNextHop: uplink.upstreamNextHop || undefined,
+  upstreamOnLinkCidr: uplink.upstreamOnLinkCidr || undefined,
+  outboundAddress: uplink.outboundAddress || undefined,
+});
+
+const trimmed = <T extends object>(form: T): T =>
+  Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value.trim()])) as T;
+
+/** The edge node to save, or a text that says what is wrong. Settings the form does not show stay. */
+export function edgeNodeFromForm(form: EdgeForm, node?: EdgeNode): EdgeNodeInput | string {
+  const { maxNics, maxSubnets, ...texts } = trimmed(form);
+  const { upstreamNextHop, upstreamOnLinkCidr, outboundAddress, ...needed } = texts;
+  const type = node?.type ?? "STANDARD";
+  if (node?.managed) {
+    // Its form has only these, because Muxon chose the others.
+    if (!texts.name) return "Enter a name.";
+    return (
+      uplinkProblem(texts) ?? {
+        name: texts.name,
+        host: node.host,
+        type,
+        capabilities: { ...node.capabilities, ...uplinkOf(texts) },
+      }
+    );
+  }
+  if (Object.values(needed).some((value) => !value))
+    return "Fill in all fields that are not optional.";
+  if (!/^[^\s:/]+:\d{1,5}$/.test(texts.managementEndpoint)) {
+    return "The agent address must be a host and port, such as 10.0.0.20:7443.";
+  }
+  const [nics, subnets] = [Number(maxNics), Number(maxSubnets)];
+  if (!(Number.isInteger(nics) && nics > 0 && Number.isInteger(subnets) && subnets > 0)) {
+    return "The limits must be whole numbers above 0.";
+  }
+  const problem = uplinkProblem(texts);
+  if (problem) return problem;
+  const { name, host, ...capabilities } = needed;
   return {
     name,
     host,
-    type: node?.type ?? "STANDARD",
+    type,
     capabilities: {
       ...node?.capabilities,
       ...capabilities,
+      ...uplinkOf(texts),
       maxNics: nics,
       maxSubnets: subnets,
-      // Undefined leaves the key out of the request.
-      upstreamNextHop: upstreamNextHop || undefined,
-      upstreamOnLinkCidr: upstreamOnLinkCidr || undefined,
-      outboundAddress: outboundAddress || undefined,
     },
+  };
+}
+
+/** What the user typed in the form for an edge node that Muxon creates. */
+export interface ManagedEdgeForm extends Uplink {
+  name: string;
+  node: string;
+  storage: string;
+  managementBridge: string;
+  managementVlan: string;
+  managementAddress: string;
+  managementGateway: string;
+  publicBridge: string;
+  publicVlan: string;
+  dnsServers: string;
+  cpus: string;
+  memoryMb: string;
+}
+
+export const NEW_MANAGED_EDGE: ManagedEdgeForm = {
+  name: "edge-1",
+  node: "",
+  storage: "",
+  managementBridge: "",
+  managementVlan: "",
+  managementAddress: "",
+  managementGateway: "",
+  publicBridge: "",
+  publicVlan: "",
+  dnsServers: "",
+  cpus: "1",
+  memoryMb: "512",
+  advertisementMode: "ON_LINK",
+  upstreamNextHop: "",
+  upstreamOnLinkCidr: "",
+  outboundAddress: "",
+};
+
+/** The edge node to create, or a text that says what is wrong. */
+export function managedEdgeFromForm(form: ManagedEdgeForm): ManagedEdgeNodeInput | string {
+  const texts = trimmed(form);
+  const { name, node, storage, managementBridge, publicBridge, managementAddress } = texts;
+  if (!name) return "Enter a name.";
+  if (!node || !storage || !managementBridge || !publicBridge) {
+    return "Choose a node, a storage and both bridges.";
+  }
+  const vlans = [texts.managementVlan, texts.publicVlan].map((vlan) =>
+    vlan ? Number(vlan) : undefined
+  );
+  if (
+    vlans.some((vlan) => vlan !== undefined && !(Number.isInteger(vlan) && vlan > 0 && vlan < 4095))
+  )
+    return "A VLAN is a number from 1 to 4094.";
+  const [address, prefix] = managementAddress.split("/");
+  const own = parseIpv4(address);
+  const network = own === null ? null : networkOf(own, Number(prefix));
+  if (own === null || !network || own === network.first || own === network.last) {
+    return "The address of the edge VM needs its prefix, such as 192.168.1.5/24.";
+  }
+  const gateway = parseIpv4(texts.managementGateway);
+  if (gateway === null || gateway === own || gateway < network.first || gateway > network.last) {
+    return "The gateway must be another address in the same network.";
+  }
+  const dnsServers = texts.dnsServers.split(/[\s,]+/).filter(Boolean);
+  if (dnsServers.length > 3 || dnsServers.some((server) => parseIpv4(server) === null)) {
+    return "Enter up to three DNS servers as IPv4 addresses.";
+  }
+  const [cpus, memoryMb] = [Number(texts.cpus), Number(texts.memoryMb)];
+  if (!(Number.isInteger(cpus) && cpus > 0 && Number.isInteger(memoryMb) && memoryMb >= 384)) {
+    return "The edge VM needs at least 1 CPU and 384 MB of memory.";
+  }
+  return (
+    uplinkProblem(texts) ?? {
+      name,
+      node,
+      storage,
+      managementBridge,
+      managementVlan: vlans[0],
+      managementAddress,
+      managementGateway: texts.managementGateway,
+      publicBridge,
+      publicVlan: vlans[1],
+      dnsServers,
+      cpus,
+      memoryMb,
+      ...uplinkOf(texts),
+    }
+  );
+}
+
+function networkOf(address: number, prefix: number): { first: number; last: number } | null {
+  if (!Number.isInteger(prefix) || prefix < 8 || prefix > 30) return null;
+  const size = 2 ** (32 - prefix);
+  const first = address - (address % size);
+  return { first, last: first + size - 1 };
+}
+
+const EDGE_WORK = { CREATING: "Creating", UPDATING: "Updating", DELETING: "Deleting" } as const;
+
+/** What an edge node does now, and whether that changes by itself. */
+export function edgeNodeState(node: EdgeNode): {
+  status: string;
+  label?: string;
+  busy: boolean;
+  waiting: boolean;
+} {
+  const state = node.deployment?.state;
+  if (state && state in EDGE_WORK) {
+    const label = EDGE_WORK[state as keyof typeof EDGE_WORK];
+    return { status: state, label, busy: true, waiting: true };
+  }
+  if (node.deactivated)
+    return { status: "INACTIVE", label: "Deactivated", busy: false, waiting: false };
+  if (state === "ERROR" && node.status !== "ACTIVE") {
+    return { status: "ERROR", busy: false, waiting: false };
+  }
+  return {
+    status: node.status,
+    label: node.status === "INACTIVE" ? "Waiting for the agent" : undefined,
+    busy: false,
+    waiting: node.status === "INACTIVE",
   };
 }
 

@@ -403,7 +403,7 @@ test("sets up a datacenter for tenant networks", async ({ page, core }) => {
   await expect(page.getByRole("row", { name: /public.*0 of 254/ })).toBeVisible();
 
   await page.getByRole("button", { name: "Edge nodes" }).click();
-  await page.getByRole("button", { name: "Add edge node" }).click();
+  await page.getByRole("button", { name: "Register an existing VM" }).click();
   for (const [label, value] of Object.entries({
     Name: "edge-1",
     Host: "10.0.0.20",
@@ -417,10 +417,10 @@ test("sets up a datacenter for tenant networks", async ({ page, core }) => {
   }
   const network = page.getByLabel("Network of the public bridge (optional)");
   await network.fill("192.168.0.0");
-  await page.getByRole("button", { name: "Add edge node" }).last().click();
+  await page.getByRole("button", { name: "Register", exact: true }).click();
   await expect(page.getByText("must be an IPv4 range")).toBeVisible();
   await network.fill("192.168.0.0/24");
-  await page.getByRole("button", { name: "Add edge node" }).last().click();
+  await page.getByRole("button", { name: "Register", exact: true }).click();
   await expect(page.getByRole("row", { name: /edge-1.*Active/ })).toBeVisible();
   expect(await core.lastBody("POST", "/network-edge-nodes")).toMatchObject({
     capabilities: { upstreamOnLinkCidr: "192.168.0.0/24" },
@@ -436,7 +436,79 @@ test("sets up a datacenter for tenant networks", async ({ page, core }) => {
   expect(JSON.stringify(changed)).not.toContain("upstreamOnLinkCidr");
   await rowAction(page, "edge-1", "Deactivate");
   await page.getByRole("button", { name: "Deactivate", exact: true }).click();
-  await expect(page.getByRole("row", { name: /edge-1.*Inactive/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /edge-1.*Deactivated/ })).toBeVisible();
+  await rowAction(page, "edge-1", "Activate");
+  await expect(page.getByRole("row", { name: /edge-1.*Active/ })).toBeVisible();
+  await rowAction(page, "edge-1", "Delete");
+  await expect(page.getByText("The VM stays on the hypervisor")).toBeVisible();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByText("No edge nodes yet")).toBeVisible();
+});
+
+test("creates, updates, moves and deletes an edge node", async ({ page, core }) => {
+  await page.goto("/system/networking");
+  await page.getByRole("button", { name: "Edge nodes" }).click();
+  await page.getByRole("button", { name: "Create edge node" }).click();
+  const submit = page.getByRole("button", { name: "Create edge node" }).last();
+  const choose = (label: string, value: string) =>
+    page.getByLabel(label, { exact: true }).selectOption(value);
+  await choose("Node", "pve3");
+  await expect(page.getByText("The node is off")).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await choose("Node", "pve1");
+  // The only storage of this node is chosen already.
+  await expect(page.getByLabel("Storage", { exact: true })).toHaveValue("local-lvm");
+  await choose("Management bridge", "vmbr0");
+  await choose("Public bridge", "vmbr0");
+  await page.getByLabel("Address of the edge VM").fill("192.168.1.5");
+  await page.getByLabel("Gateway", { exact: true }).fill("192.168.1.1");
+  await submit.click();
+  await expect(page.getByText("needs its prefix")).toBeVisible();
+  await page.getByLabel("Address of the edge VM").fill("192.168.1.5/24");
+  await submit.click();
+
+  // Without a reload of the page.
+  const row = page.getByRole("row", { name: /edge-1/ });
+  await expect(row).toContainText("Creating");
+  await expect(row).toContainText("Active", { timeout: 10_000 });
+  await expect(row).toContainText("pve1 / 900");
+  await expect(row).toContainText("0 of 30");
+  await expect(row).toContainText("Update available");
+  expect(await core.lastBody("POST", "/managed-edge-nodes")).toEqual({
+    name: "edge-1",
+    node: "pve1",
+    storage: "local-lvm",
+    managementBridge: "vmbr0",
+    managementAddress: "192.168.1.5/24",
+    managementGateway: "192.168.1.1",
+    publicBridge: "vmbr0",
+    dnsServers: [],
+    cpus: 1,
+    memoryMb: 512,
+    advertisementMode: "ON_LINK",
+  });
+
+  await rowAction(page, "edge-1", "Edit");
+  await expect(page.getByLabel("Agent address")).toBeHidden();
+  await page.getByRole("button", { name: "Cancel" }).click();
+
+  await rowAction(page, "edge-1", "Update");
+  await expect(page.getByText("open connections break")).toBeVisible();
+  await page.getByRole("button", { name: "Update", exact: true }).click();
+  await expect(row).toContainText("Updating");
+  await expect(row).toContainText("3.25.1-2", { timeout: 10_000 });
+  await expect(row).not.toContainText("Update available");
+
+  await rowAction(page, "edge-1", "Recreate");
+  await choose("Node", "pve2");
+  await choose("Storage", "nas");
+  await page.getByRole("button", { name: "Recreate", exact: true }).click();
+  await expect(row).toContainText("pve2 / 902", { timeout: 10_000 });
+  expect(await core.lastBody("POST", "/rebuild")).toEqual({ node: "pve2", storage: "nas" });
+
+  await rowAction(page, "edge-1", "Delete");
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByText("No edge nodes yet")).toBeVisible({ timeout: 10_000 });
 });
 
 test("gives a new VM a free address, or the one that the user chose", async ({ page, core }) => {

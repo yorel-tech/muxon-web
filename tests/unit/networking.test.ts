@@ -9,6 +9,9 @@ import {
   outboundText,
   trafficProblem,
   edgeNodeFromForm,
+  edgeNodeState,
+  managedEdgeFromForm,
+  NEW_MANAGED_EDGE,
   fabricNetworkFromForm,
   parsePort,
   parsePorts,
@@ -267,6 +270,86 @@ describe("edge nodes", () => {
     expect(edgeNodeFromForm({ ...form, maxNics: "0" })).toMatch(/limits/);
     expect(edgeNodeFromForm({ ...form, advertisementMode: "STATIC_ROUTE" })).toMatch(/router/);
     expect(edgeNodeFromForm({ ...form, upstreamNextHop: "router" })).toMatch(/IPv4/);
+  });
+});
+
+describe("edge nodes that Muxon creates", () => {
+  const form = {
+    ...NEW_MANAGED_EDGE,
+    node: "pve1",
+    storage: "local-lvm",
+    managementBridge: "vmbr0",
+    managementAddress: " 192.168.1.5/23 ",
+    managementGateway: "192.168.0.1",
+    publicBridge: "vmbr0",
+  };
+  const node: EdgeNode = {
+    id: "n",
+    name: "edge-1",
+    host: "192.168.1.5",
+    type: "STANDARD",
+    status: "INACTIVE",
+    managed: true,
+    capabilities: { publicBridge: "vmbr0" },
+    deployment: { state: "READY", node: "pve1", storage: "local-lvm" },
+  };
+
+  it("sends what the user chose", () => {
+    expect(
+      managedEdgeFromForm({ ...form, publicVlan: "20", dnsServers: "9.9.9.9, 1.1.1.1" })
+    ).toMatchObject({
+      managementAddress: "192.168.1.5/23",
+      publicVlan: 20,
+      managementVlan: undefined,
+      dnsServers: ["9.9.9.9", "1.1.1.1"],
+      cpus: 1,
+      memoryMb: 512,
+    });
+  });
+
+  it.each([
+    [{ name: " " }, /name/],
+    [{ storage: "" }, /storage/],
+    [{ publicVlan: "5000" }, /VLAN/],
+    [{ managementVlan: "x" }, /VLAN/],
+    [{ managementAddress: "192.168.1.5" }, /prefix/],
+    [{ managementAddress: "192.168.0.0/23" }, /prefix/],
+    [{ managementAddress: "192.168.1.255/23" }, /prefix/],
+    [{ managementGateway: "192.168.2.1" }, /same network/],
+    [{ managementGateway: "192.168.1.5" }, /another address/],
+    [{ dnsServers: "dns.example.net" }, /DNS/],
+    [{ memoryMb: "100" }, /384/],
+    [{ advertisementMode: "STATIC_ROUTE" as const }, /router/],
+  ])("refuses %j", (change, reason) => {
+    expect(managedEdgeFromForm({ ...form, ...change })).toMatch(reason);
+  });
+
+  it("changes only the name and the connection of its VM", () => {
+    expect(
+      edgeNodeFromForm({ ...edgeFormOf(node), name: "west", upstreamNextHop: "192.168.0.1" }, node)
+    ).toMatchObject({
+      name: "west",
+      host: "192.168.1.5",
+      capabilities: { publicBridge: "vmbr0", upstreamNextHop: "192.168.0.1" },
+    });
+    expect(edgeNodeFromForm({ ...edgeFormOf(node), name: "" }, node)).toMatch(/name/);
+  });
+
+  it("knows what is going on", () => {
+    const deployment = (state: "UPDATING" | "ERROR") => ({ ...node.deployment!, state });
+    expect(edgeNodeState(node)).toMatchObject({ label: "Waiting for the agent", waiting: true });
+    expect(edgeNodeState({ ...node, status: "ACTIVE" })).toMatchObject({ waiting: false });
+    expect(
+      edgeNodeState({ ...node, status: "ACTIVE", deployment: deployment("UPDATING") })
+    ).toMatchObject({ label: "Updating", busy: true, waiting: true });
+    expect(edgeNodeState({ ...node, deployment: deployment("ERROR") })).toMatchObject({
+      status: "ERROR",
+      waiting: false,
+    });
+    expect(edgeNodeState({ ...node, deactivated: true })).toMatchObject({
+      label: "Deactivated",
+      waiting: false,
+    });
   });
 });
 
